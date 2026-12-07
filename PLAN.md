@@ -8,14 +8,15 @@ with fixtures, and ADRs 0001–0015. Studio uses only that public interface.
 Status values: `todo` · `in-progress` · `review` (candidate named, Claude reviews) ·
 `needs-user` (decision pending) · `done` · `blocked` (reason).
 
-**Plan status:** `needs-user`. This plan is proposed and waits for user approval. S1 starts
-once you approve it. The user decisions at the end only block the milestones named there.
+**Plan status:** `needs-user`. This plan is proposed and waits for user approval. On the user's
+instruction (2026-12-07), Studio is deferred to the end: S1 starts only after the
+Benchmark core and the upcoming Engine optimization milestones. The user decisions at the end only block the milestones named there.
 
 ## Milestones at a glance
 
 | ID | Outcome | Depends on | Status |
 |---|---|---|---|
-| S1 | Usable app: generate an image with the real Engine CLI/daemon and see and save it | Plan approval | `todo` |
+| S1 | Usable app: generate an image with the real Engine CLI/daemon and see and save it | Plan approval; Benchmark core and Engine optimization milestones | `blocked` (deferred) |
 | S2 | Complete P0 generation client: progress, metrics, provenance, every error, accessibility | S1; E1 for size preflight (optional) | `todo` |
 | S3 | Verify Engine release metadata against signed fixtures (installer core, no network) | S1; Engine follow-up E2 | `blocked` (E2) |
 | S4 | Managed Engine install, upgrade and rollback from official GitHub Releases | S3; a real signed Engine release | `blocked` (S3) |
@@ -120,7 +121,8 @@ and is additive.
 
 ## Proposed Engine follow-ups (not edited here; for the Engine plan)
 
-These are proposals only. Each needs the user's approval and an Engine milestone. Studio
+These are proposals only, and they wait with Studio: none is scheduled before Studio
+resumes. Each needs the user's approval and an Engine milestone. Studio
 does not depend on Engine internals for any of them.
 
 - **E1. Admission preflight (additive, small).** Add a read-only CLI command, for example
@@ -194,7 +196,7 @@ does not depend on Engine internals for any of them.
 
 ## S1 — First image through the real Engine
 
-- **Status:** todo · **Role:** Codex implementation session · **Branch:** `m/s1-first-image`
+- **Status:** blocked (deferred: on the user's instruction (2026-12-07), Studio starts only after the Benchmark core and the upcoming Engine optimization milestones) · **Role:** Codex implementation session · **Branch:** `m/s1-first-image`
 - **Outcome:** Resut Studio starts and finds a configured `resut` CLI, checks its version
   and capabilities, and starts the daemon on request. It generates an image with
   FLUX.2 Klein 4B or Z-Image-Turbo, shows progress, can cancel, previews the PNG and
@@ -390,11 +392,13 @@ decided above.
 | U3 | Final icon and legal name review (OD-01) | Use a simple placeholder geometric eye icon for internal builds. Decide the final icon and name review before the first public release. | S6 |
 | U4 | When to make repositories public and publish v0.1.0 | Keep everything private until S6 passes. Then decide release by release. | Publication |
 | U5 | Model setup inside Studio (import/convert UI), or CLI only | CLI only for P0. Studio shows the model state and a copyable `resut model import` command. Import moves 28–50 GiB and is a rare expert step. | None (scope) |
-| U6 | Approve the proposed Engine follow-ups and their order | E1 now (small, can run beside S1). E2 next, before S3. E3 only if S1 hits it. | S2 preflight, S3 |
+| U6 | Approve the proposed Engine follow-ups and their order | Deferred with Studio. When Studio resumes: E1 first (small, can run beside S1), E2 before S3. E3 only if S1 hits it. | S2 preflight, S3 |
 
 ## Next action
 
-When you approve the plan (U0), start one Codex implementation session for S1 on
+Deferred. On the user's instruction (2026-12-07), Studio starts only after the
+Benchmark core and the upcoming Engine optimization milestones. E1–E3 wait as well.
+When Studio resumes and you approve the plan (U0), start one Codex implementation session for S1 on
 `m/s1-first-image`, pointed at this file. That session reads only this repo plus the
-Engine public interface listed at the top. In parallel and only if you approve U6,
-the Engine plan gets an E1 milestone.
+Engine public interface listed at the top. At that point, and only if you approve
+U6, the Engine plan gets an E1 milestone.
