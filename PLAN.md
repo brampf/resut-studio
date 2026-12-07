@@ -20,7 +20,7 @@ once you approve it. The user decisions at the end only block the milestones nam
 | S3 | Verify Engine release metadata against signed fixtures (installer core, no network) | S1; Engine follow-up E2 | `blocked` (E2) |
 | S4 | Managed Engine install, upgrade and rollback from official GitHub Releases | S3; a real signed Engine release | `blocked` (S3) |
 | S5 | Studio release pipeline and Sparkle self-update (G10 for the app) | S2; decisions U1–U2 | `blocked` (U1, U2) |
-| S6 | G9 qualification: clean install, hardware/OS matrix, notices, docs | S2, S4, S5 | `todo` |
+| S6 | G9 qualification: the single final UI-test and accessibility pass, clean install, hardware/OS matrix, notices, docs | S2, S4, S5 | `todo` |
 | S7 | P1 capability controls (editing, multi-reference, LoRA) | Engine advertises them; approved P0 | `blocked` (Engine) |
 
 Each milestone is implemented by a Codex **implementation** session on its own branch
@@ -167,6 +167,16 @@ does not depend on Engine internals for any of them.
 - **No App Sandbox:** Studio must execute a user-chosen external binary and reach the
   per-user Unix socket through it. The sandbox forbids both. Studio is distributed outside
   the App Store, so Hardened Runtime still applies once it is signed (S5).
+- **UI verification:** there are no automated UI or accessibility tests before S6.
+  Automated tests cover the core framework and its non-UI logic (CLI parsing, state,
+  errors, persistence) against the mock CLI. Each milestone also delivers a few
+  screenshots of the relevant UI states in its `docs/validation/` note. Claude reviews
+  from those screenshots plus the unit tests. Accessibility is still built as UI-007
+  asks (standard controls, labels, focus and VoiceOver order). Until S6 it is checked
+  by screenshot or manual review only. S6 adds the one UI-test target and runs it as
+  few times as possible, with a manual accessibility check where automation is
+  unreliable. Reason: the user's preference. UI tests are slow and brittle,
+  especially for accessibility.
 - **Generation flow:** S1 uses `generate --request FILE --events jsonl`. The first
   `queued` event carries the job ID used for `job cancel ID --json`. If the stream
   breaks, Studio resumes with `job wait ID --events jsonl` (ADR 0001). Studio runs one
@@ -191,8 +201,8 @@ does not depend on Engine internals for any of them.
   saves it. This is the first usable app.
 - **Do:**
   - Create the Xcode project (`Resut Studio.app`, `de.brampf.resut.studio`, arm64,
-    macOS 27), the core module, unit tests, the mock-CLI helper and a minimal UI test
-    target. Build products go to `build/`. Add README build and test commands.
+    macOS 27), the core module, unit tests and the mock-CLI helper. No UI test target
+    (see UI verification). Build products go to `build/`. Add README build and test commands.
   - Vendor the Engine contracts (see Technical decisions). Add Codable types for build
     identity, capabilities, daemon status, generation request, job event, generation
     result, structured error and IPC responses for `artifact`/`job`. Add fixture tests.
@@ -211,7 +221,7 @@ does not depend on Engine internals for any of them.
   - Unit and contract tests pass. Every vendored fixture decodes or is rejected as
     labelled. Against the mock CLI: discovery, start, generate with events, cancel and
     the S1 errors.
-  - `xcodebuild test` passes for all targets.
+  - `xcodebuild test` passes for the core and unit-test targets.
   - **Real-Engine journey (reference Mac, GPU lock, observed in the running app):** use
     a release `resut` from Engine `c5b8643` or later, with the verified store selected
     through the advanced environment setting. Run: fresh launch without a configured CLI
@@ -221,8 +231,10 @@ does not depend on Engine internals for any of them.
     `resut` children and `resutd` (no Python).
   - A 2048² request at the default budget shows the refusal message rather than a
     generic error.
-  - The implementer records commands, the Engine build identity and screenshots in
-    `docs/validation/S1-first-image.md`.
+  - The implementer records commands and the Engine build identity in
+    `docs/validation/S1-first-image.md`, plus a few screenshots: first-run
+    instructions, the connected idle view, a run in progress, a finished preview, the
+    refusal message and an error state. Claude reviews the UI from these screenshots.
 - **Stop:** if `artifact export` refuses Studio's directory, stop and report (E3). Do not
   read `objects/` directly. Model import and download UI, installer and updater, and
   metrics panels are out of scope. Any change to Engine contracts goes back to the user
@@ -233,7 +245,7 @@ does not depend on Engine internals for any of them.
 - **Status:** todo · **Role:** Codex implementation session · **Branch:** `m/s2-generation-client`
 - **Outcome:** Studio meets UI-002..UI-007 and DAT-003 for P0 generation. It shows
   honest status and metrics, gives reproducible provenance and handles every documented
-  outcome. It is fully keyboard and VoiceOver usable.
+  outcome. It is built for keyboard and VoiceOver use; that is checked manually here and tested in S6.
 - **Do:**
   - Status (UI-004): queued, running and terminal; stage/step progress; elapsed time;
     the result measurements with `unavailable` and `estimated` labelled as such. A
@@ -254,13 +266,17 @@ does not depend on Engine internals for any of them.
 - **Acceptance:**
   - Core tests cover every error fixture, event ordering, stream break and resume,
     and missing telemetry.
-  - A fake long job keeps the UI responsive (mock CLI).
+  - A fake long job from the mock CLI runs off the main actor and keeps delivering
+    state updates (core test).
   - Real-Engine journey on the reference Mac: generate both models; copy the CLI
     invocation and run it in Terminal to the same PNG SHA-256 (same seed and build);
     restart the daemon mid-job and observe `interrupted`; trigger and read the 2048
     refusal.
-  - A keyboard-only workflow and a VoiceOver label smoke test are observed in the
-    running app.
+  - Screenshots in `docs/validation/S2-generation-client.md`: status with metrics,
+    unavailable telemetry, provenance and copy actions, each error class, and
+    the focus ring along the keyboard-only workflow. The implementer adds a short
+    written note on a manual VoiceOver walk-through. Automated UI and accessibility
+    tests wait for S6.
 - **Stop:** no gallery, history database, comparison or benchmark UI (UI-006). No
   automatic resubmission.
 
@@ -304,7 +320,9 @@ does not depend on Engine internals for any of them.
 - **Acceptance:** fault injection in download, extraction, stop, activation and startup
   leaves the prior or the new verified Engine usable, with no mixed CLI/daemon. An active
   job defers activation. Model store, outputs and settings survive. On the reference Mac,
-  observed end to end: clean install → generate → upgrade → generate.
+  run end to end: clean install → generate → upgrade → generate. The installer UI
+  states (offered, verifying, deferred, failed and rolled back) are shown by screenshots.
+  There are no automated UI tests.
 - **Stop:** never strip quarantine, bypass Gatekeeper or fall back to hashes alone. If
   macOS policy blocks running the installed unsigned Engine, stop and raise U1.
 
@@ -333,6 +351,12 @@ does not depend on Engine internals for any of them.
 - **Status:** todo (after S2, S4 and S5) · **Role:** Codex implementation session · **Branch:**
   `m/s6-qualification`
 - **Outcome:** Studio is release-ready on paper and on hardware. The deliverables are:
+  - **the final UI-test and accessibility pass (the only one):** add the UI-test target
+    with a few journeys: first run without an Engine, the generate/cancel/save
+    workflow, an error and the installer offer. Also a keyboard-only workflow and a
+    VoiceOver label check. Run it once on the candidate, with reruns only for a fix,
+    and no repeated full runs. Accessibility that automation cannot check reliably,
+    such as VoiceOver reading order, is checked manually and recorded (UI-007, AT-15);
   - a reproducible build;
   - a clean install on the reference Mac;
   - a verified and unverified hardware and OS matrix (NFR-001, OD-02);
@@ -340,8 +364,9 @@ does not depend on Engine internals for any of them.
   - README covering install, quickstart, compatibility, offline use and trust boundaries
     (REL-006, REL-016);
   - a release checklist covering AT-15, AT-18 and AT-26.
-- **Acceptance:** an independent reviewer follows the README for a clean install with no
-  package manager. The checklist is complete, with every claim backed by a test
+- **Acceptance:** the final UI-test run passes on the candidate. The manual
+  accessibility checklist is recorded with any gaps. An independent reviewer follows the
+  README for a clean install with no package manager. The checklist is complete, with every claim backed by a test
   (NFR-010).
 - **Stop:** the release itself waits for U4.
 
