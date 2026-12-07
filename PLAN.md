@@ -1,0 +1,375 @@
+# PLAN — Resut Studio
+
+Requirements: [docs/requirements/Resut_Studio_Requirements.md](docs/requirements/Resut_Studio_Requirements.md).
+Roles and review flow: [AGENTS.md](AGENTS.md). Engine interface baseline:
+`brampf/resut-engine` main `c5b8643` (G6 done). The baseline covers its README, `schemas/v1`
+with fixtures, and ADRs 0001–0015. Studio uses only that public interface.
+
+Status values: `todo` · `in-progress` · `review` (candidate named, Claude reviews) ·
+`needs-user` (decision pending) · `done` · `blocked` (reason).
+
+**Plan status:** `needs-user`. This plan is proposed and waits for user approval. S1 starts
+once you approve it. The user decisions at the end only block the milestones named there.
+
+## Milestones at a glance
+
+| ID | Outcome | Depends on | Status |
+|---|---|---|---|
+| S1 | Usable app: generate an image with the real Engine CLI/daemon and see and save it | Plan approval | `todo` |
+| S2 | Complete P0 generation client: progress, metrics, provenance, every error, accessibility | S1; E1 for size preflight (optional) | `todo` |
+| S3 | Verify Engine release metadata against signed fixtures (installer core, no network) | S1; Engine follow-up E2 | `blocked` (E2) |
+| S4 | Managed Engine install, upgrade and rollback from official GitHub Releases | S3; a real signed Engine release | `blocked` (S3) |
+| S5 | Studio release pipeline and Sparkle self-update (G10 for the app) | S2; decisions U1–U2 | `blocked` (U1, U2) |
+| S6 | G9 qualification: clean install, hardware/OS matrix, notices, docs | S2, S4, S5 | `todo` |
+| S7 | P1 capability controls (editing, multi-reference, LoRA) | Engine advertises them; approved P0 | `blocked` (Engine) |
+
+Each milestone is implemented by a Codex **implementation** session on its own branch
+and closed by a Claude review before merge (AGENTS.md). The implementer makes the
+technical choices inside a milestone and records them as short ADRs in `docs/adr/`.
+Only changes to confirmed requirements, scope or identity go to the user. Studio
+implements no third-party algorithm, so S1–S6 need no research role. Every session
+still records its role and the inputs it read in `docs/provenance/sessions.md`
+(GOV-001). Any check that runs real models holds the shared GPU lock
+(`lockf ../logs/gpu.lock`) on the reference Mac.
+
+## How Studio finds, starts and installs the Engine
+
+Studio builds only on the Engine's public CLI, its schemas and its release metadata
+(UI-001, REL-003). It never links Engine code, never opens the socket directly and never
+reads the Engine's private store.
+
+1. **Find.** Studio resolves one `resut` executable, in this order. First, a CLI path the
+   user configured in Settings, which is an unmanaged external install (REL-013). Second,
+   once S4 exists, the managed launcher under
+   `~/Library/Application Support/de.brampf.resut.engine/versions/` (ADR 0002 layout).
+   If neither exists, Studio shows first-run instructions. It does not search `PATH`:
+   GUI apps do not inherit the shell's `PATH`, and a guessed binary is a trust problem.
+2. **Check.** Before submitting any work, Studio runs `resut --version --json` (build
+   identity) and `resut capabilities --json`, and checks them against its declared range.
+   The range is Engine SemVer `>=0.1.0, <0.2.0`, CLI revision 1 and discovery revision 1
+   (ADR 0004). If either is out of range, Studio reports the Engine as incompatible and
+   names both versions (UI-002). Builds with `dirty: true` are accepted for development
+   but marked as such.
+3. **Start and stop.** Only an explicit user action runs `resut start --json` or
+   `resut stop --json` (UI-002, ADR 0008: only `start` launches the daemon). `status --json`
+   drives the daemon indicator. Quitting Studio never stops the daemon, because other
+   clients may use it. Stop asks for confirmation when other jobs are queued or running.
+4. **Run.** Every call is an argument array through `Process` with no shell. Studio parses
+   stdout as JSON or JSONL and branches on stable error codes and exit codes (ADR 0001).
+   Request files are written to Studio's private temporary directory. Studio applies a
+   client-side timeout only to its own child process, never to the daemon or the job:
+   a disconnect never cancels admitted work (ADR 0003).
+5. **Environment.** CLI children inherit the normal per-user defaults. An advanced
+   setting allows only `RESUT_MODEL_STORE_ROOT`, `RESUT_DATA_ROOT`, `RESUT_RUNTIME_ROOT`
+   and `RESUT_MEMORY_BUDGET_BYTES` (absolute paths or an integer). Studio applies them
+   identically to every invocation, so all calls reach the same daemon. Development
+   needs this setting to use the verified store on the reference Mac. It is also the
+   documented path to 2048 for users who choose a larger budget.
+6. **Artifacts.** Studio takes the artifact ID from the result. It exports the image with
+   `resut artifact export ID --directory <Studio session dir> --json` into
+   `~/Library/Application Support/de.brampf.resut.studio/session/` and shows that copy
+   after checking its SHA-256 and size against the result. "Save PNG" copies the staged
+   file to a location the user picks, and never touches the Engine artifact (UI-005).
+7. **Install and update (S3–S4).** Studio consumes the Engine's signed release manifest
+   and its verification fixtures (Engine REL-009/012), using the pinned Engine public key.
+   It installs into the documented user-scoped versioned directory, never into the app
+   bundle and never as root (REL-013). It drains, takes the maintenance lock and runs a
+   health check through the public lifecycle commands (`maintenance drain|lock|health`,
+   REL-014). None of this exists on the Engine side yet (ADR 0004: "no installable
+   binary release"), so S3 is blocked on Engine follow-up E2.
+
+## Decision: 2048 capability versus budget
+
+**Recommendation.** Capabilities keep the model's registered limits (256–2048). Studio
+handles `resource_refused` as a normal outcome. The Engine adds a read-only admission
+preflight (E1) so that clients can ask before submitting. Do not make `width`/`height`
+in capabilities depend on the budget.
+
+Why capabilities should not report "the largest admissible size":
+
+- **Per-dimension limits cannot express the real constraint.** Admission depends on
+  pixel area (ADR 0012/0015: activation allowance per image location). One `max` per
+  axis would either still allow refused combinations or hide sizes that fit, for example
+  2048×1024.
+- **Admissibility changes between jobs.** It depends on whether the other model stays
+  resident, on macOS memory pressure and on the daemon's start-time budget (ADR 0015
+  re-plans at FIFO dispatch). A discovery document that changes with residency is not a
+  stable capability, and clients would cache stale values.
+- **Clients must handle refusal anyway.** Pressure or residency can refuse any size at
+  any time (NFR-004, ADR 0012). The refusal arrives before queueing and allocation, so it
+  is immediate and cheap. Handling it costs Studio nothing extra.
+- **The model limits are true and tested.** 2048 succeeds on the reference Mac with a
+  56 GiB (FLUX) or 61 GiB (Z-Image) budget. Lowering the advertised maximum would make the
+  interface wrong for users who choose that budget.
+
+What Studio does (S2):
+
+- Studio offers every size the capabilities allow. When a job is refused, it shows that
+  the size needs more memory than the Engine's current budget, names the budget setting
+  and keeps the user's other settings.
+- Studio never reimplements the Engine's memory estimator, because it is private and
+  changes between builds.
+- Once E1 exists, Studio checks the selected size when it changes and marks sizes the
+  Engine would refuse before the user clicks Generate.
+- Studio does not change the budget itself. The advanced environment setting is the
+  user's explicit choice.
+
+The open Engine item is answered as **"clients handle the refusal, and the Engine helps
+with E1"**. No Engine change is required for Studio S1/S2. E1 improves the experience
+and is additive.
+
+## Proposed Engine follow-ups (not edited here; for the Engine plan)
+
+These are proposals only. Each needs the user's approval and an Engine milestone. Studio
+does not depend on Engine internals for any of them.
+
+- **E1. Admission preflight (additive, small).** Add a read-only CLI command, for example
+  `resut admission check --request FILE --json`, that runs today's admission plan without
+  creating a job. It returns admissible yes/no and the estimated peak. It also returns the
+  effective budget and whether the other model would be retained or unloaded, in the
+  same units as the existing result fields. It returns `resource_refused` context when
+  the request does not fit. Also report the effective memory budget in `status --json`.
+  Without it, a client cannot show the budget. Before 1.0, a new command or member
+  follows ADR 0004 (minor bump, schema plus fixtures). Close the item in the Engine's
+  "After G6" list as "clients handle refusal; preflight added".
+- **E2. First installable release contract (needed for S3/S4).** Studio needs:
+  - a packaged native arm64 archive per variant (REL-007);
+  - a signed release manifest schema with verification fixtures (REL-009): valid
+    packages plus tampered package, substituted manifest, wrong key, wrong repository,
+    wrong product, missing signature, unsupported platform and digest mismatch;
+  - compatibility and freshness fields (REL-012);
+  - the managed install layout and launcher contract, i.e. the `versions/` and `current`
+    rules of ADR 0002 frozen (REL-013);
+  - a documented lifecycle for drain, lock, activation and health (REL-014).
+
+  Studio needs the fixtures and the public key format first. A real signed release
+  comes later, for S4.
+- **E3. Exporting into a client-owned directory.** S1 assumes that
+  `artifact export --directory` accepts a user-owned absolute directory under Studio's
+  Application Support (ADR 0002 restricts daemon file operations to configured roots).
+  If S1 shows that export refuses it, file an Engine follow-up to make an
+  explicitly passed directory an authorized export root. Until then, Studio stops and
+  reports; it does not read the private store.
+
+## Technical decisions (recorded so they are not re-asked)
+
+- **Project form:** an Xcode app project under `macOS/` (requirements §13 layout), with a
+  core framework target without UI code, plus its unit-test target. Tests use a mock CLI executable built
+  as a separate test-helper target, which replays the vendored Engine fixtures. It uses no
+  Python and no shell scripts (ARC-002: builds without sibling checkouts).
+- **Contract pinning:** copy `schemas/v1` and `schemas/fixtures` from Engine `c5b8643`
+  into `tests/fixtures/engine/v1/`, with a `SOURCE.md` recording the Engine commit and the
+  SHA-256 of each file. Tests decode every labelled fixture with Studio's Codable types
+  and compare against `valid`. Studio rejects non-object JSON and unknown revisions.
+  Updating the copy is a deliberate commit.
+- **Deployment target:** macOS 27, arm64 only (derived default; OD-02 is settled by S6
+  testing).
+- **No App Sandbox:** Studio must execute a user-chosen external binary and reach the
+  per-user Unix socket through it. The sandbox forbids both. Studio is distributed outside
+  the App Store, so Hardened Runtime still applies once it is signed (S5).
+- **Generation flow:** S1 uses `generate --request FILE --events jsonl`. The first
+  `queued` event carries the job ID used for `job cancel ID --json`. If the stream
+  breaks, Studio resumes with `job wait ID --events jsonl` (ADR 0001). Studio runs one
+  job at a time, with no client-side queue (UI-006: no orchestration).
+- **Seed:** a random 64-bit seed per generation, shown as 16 hex digits. The user can
+  lock it or type it.
+- **Studio data:** preferences in `UserDefaults`. Session images are staged in Studio's
+  own Application Support folder. Studio clears the previous session's staging at launch
+  and never deletes user exports (DAT-003). The staging is bounded to the last few
+  outputs.
+- **Dependencies:** none for S1–S4 beyond Apple frameworks. Sparkle 2 arrives in S5
+  through a pinned package resolution and its license notice. A maintained
+  signature-verification library is chosen in S3 against the Engine's manifest
+  signature scheme. Prefer CryptoKit if the scheme is Ed25519.
+
+## S1 — First image through the real Engine
+
+- **Status:** todo · **Role:** Codex implementation session · **Branch:** `m/s1-first-image`
+- **Outcome:** Resut Studio starts and finds a configured `resut` CLI, checks its version
+  and capabilities, and starts the daemon on request. It generates an image with
+  FLUX.2 Klein 4B or Z-Image-Turbo, shows progress, can cancel, previews the PNG and
+  saves it. This is the first usable app.
+- **Do:**
+  - Create the Xcode project (`Resut Studio.app`, `de.brampf.resut.studio`, arm64,
+    macOS 27), the core module, unit tests, the mock-CLI helper and a minimal UI test
+    target. Build products go to `build/`. Add README build and test commands.
+  - Vendor the Engine contracts (see Technical decisions). Add Codable types for build
+    identity, capabilities, daemon status, generation request, job event, generation
+    result, structured error and IPC responses for `artifact`/`job`. Add fixture tests.
+  - Add an Engine connection: CLI path setting with validation, allowlisted environment
+    overrides, version/capabilities check and range check, plus status, start and stop.
+  - Add a generation view. Model picker and size come from capabilities (steps and
+    guidance only where the selected model advertises a range); add prompt and seed.
+    Add Generate and Cancel, a progress stage/step display and a terminal state.
+    Use the same job path for both models, with no model-specific branches (ARC-003).
+  - Export the artifact into the session directory, verify its digest, preview it and
+    "Save PNG…" through the standard save panel.
+  - Show a visible error for each failure class that S1 can hit: no CLI, incompatible
+    version, daemon unavailable, `resource_refused`, `cancelled`, `failed`. Full error
+    mapping is S2.
+- **Acceptance:**
+  - Unit and contract tests pass. Every vendored fixture decodes or is rejected as
+    labelled. Against the mock CLI: discovery, start, generate with events, cancel and
+    the S1 errors.
+  - `xcodebuild test` passes for all targets.
+  - **Real-Engine journey (reference Mac, GPU lock, observed in the running app):** use
+    a release `resut` from Engine `c5b8643` or later, with the verified store selected
+    through the advanced environment setting. Run: fresh launch without a configured CLI
+    shows instructions → configure the CLI → Start → generate the pear prompt at 256²
+    with FLUX and then Z-Image → both previews appear → cancel one running job → save one
+    PNG. The saved bytes match the result's SHA-256. The process tree shows only Studio,
+    `resut` children and `resutd` (no Python).
+  - A 2048² request at the default budget shows the refusal message rather than a
+    generic error.
+  - The implementer records commands, the Engine build identity and screenshots in
+    `docs/validation/S1-first-image.md`.
+- **Stop:** if `artifact export` refuses Studio's directory, stop and report (E3). Do not
+  read `objects/` directly. Model import and download UI, installer and updater, and
+  metrics panels are out of scope. Any change to Engine contracts goes back to the user
+  as an Engine follow-up.
+
+## S2 — Complete P0 generation client
+
+- **Status:** todo · **Role:** Codex implementation session · **Branch:** `m/s2-generation-client`
+- **Outcome:** Studio meets UI-002..UI-007 and DAT-003 for P0 generation. It shows
+  honest status and metrics, gives reproducible provenance and handles every documented
+  outcome. It is fully keyboard and VoiceOver usable.
+- **Do:**
+  - Status (UI-004): queued, running and terminal; stage/step progress; elapsed time;
+    the result measurements with `unavailable` and `estimated` labelled as such. A
+    Minimal-variant fixture with absent telemetry still works.
+  - Provenance (UI-005): effective settings from the result. "Copy request JSON" and
+    "Copy CLI invocation" reproduce the job. The last successful output is retained for
+    the session.
+  - Errors: map every structured error code and exit code (ADR 0001) to an actionable
+    message. Retry is offered only when `retryable` is true, and never automatically
+    after a broken submission acknowledgement. Implement the 2048 handling described
+    above. If E1 has landed, add the preflight indicator.
+  - Daemon interplay: Studio reflects jobs and daemon state changed by other CLI clients
+    and recovers from a daemon restart (orphaned job shown as `interrupted`).
+  - Accessibility (UI-007): standard controls, labels, focus order and a keyboard-only
+    basic workflow.
+  - Data (DAT-003): migration of a preferences revision, bounded staging, and disk-full
+    handling on save and export.
+- **Acceptance:**
+  - Core tests cover every error fixture, event ordering, stream break and resume,
+    and missing telemetry.
+  - A fake long job keeps the UI responsive (mock CLI).
+  - Real-Engine journey on the reference Mac: generate both models; copy the CLI
+    invocation and run it in Terminal to the same PNG SHA-256 (same seed and build);
+    restart the daemon mid-job and observe `interrupted`; trigger and read the 2048
+    refusal.
+  - A keyboard-only workflow and a VoiceOver label smoke test are observed in the
+    running app.
+- **Stop:** no gallery, history database, comparison or benchmark UI (UI-006). No
+  automatic resubmission.
+
+## S3 — Engine release metadata verification
+
+- **Status:** blocked (Engine follow-up E2: no signed manifest schema, fixtures or key
+  format yet) · **Role:** Codex implementation session · **Branch:** `m/s3-release-verify`
+- **Outcome:** a pure, tested verifier decides whether an offered Engine package may be
+  installed. It checks the signature, the bound identity, compatibility, variant and
+  freshness, and the exact size and SHA-256, before any byte is extracted or executed
+  (REL-009, REL-012, part of AT-23). This completes the installer half of Studio's G4.
+- **Do:** vendor the Engine release schema and fixtures as in S1. Implement manifest
+  decoding, signature verification against a pinned key, the compatibility, variant,
+  OS and downgrade/replay policy, and a release-discovery client limited to the official
+  `brampf/resut-engine` GitHub Releases (prerelease only by explicit opt-in).
+  Write the trust-boundary ADR.
+- **Acceptance:** every valid and tampered fixture passes or fails closed exactly as
+  labelled. Wrong repository, wrong key, missing signature, digest or size mismatch,
+  incompatible version and unexpected downgrade are all rejected, with tests. Discovery
+  is tested against recorded responses only, with no live network in tests.
+- **Stop:** no key generation (U2) and no publishing. If the Engine signature scheme
+  needs a third-party library, record its license before adding it.
+
+## S4 — Managed Engine install, upgrade and rollback
+
+- **Status:** blocked (S3, and a real signed Engine release) · **Role:** Codex implementation
+  session · **Branch:** `m/s4-engine-installer`
+- **Outcome:** from a clean Studio, the user installs a verified Engine package, generates
+  an image, later upgrades the Engine explicitly, and recovers from failures
+  (UI-009, UI-010, REL-013, REL-014, AT-21, AT-22, AT-24).
+- **Do:**
+  - A staged download with bounded size, then verification (S3) and safe extraction
+    with path, link and size checks.
+  - Install into the versioned user directory beside any external CLI, without
+    touching it.
+  - Drain and maintenance lock, with activation deferred while jobs are queued or running.
+  - Atomic activation, `start` plus health check, and rollback to the prior verified
+    version.
+  - UI for installed and offered versions, variant, compatibility, release notes and
+    progress, with decline and postpone. Generation keeps working offline.
+- **Acceptance:** fault injection in download, extraction, stop, activation and startup
+  leaves the prior or the new verified Engine usable, with no mixed CLI/daemon. An active
+  job defers activation. Model store, outputs and settings survive. On the reference Mac,
+  observed end to end: clean install → generate → upgrade → generate.
+- **Stop:** never strip quarantine, bypass Gatekeeper or fall back to hashes alone. If
+  macOS policy blocks running the installed unsigned Engine, stop and raise U1.
+
+## S5 — Studio release pipeline and self-update
+
+- **Status:** blocked (U1 signing intent, U2 key authorization) · **Role:** Codex
+  implementation session · **Branch:** `m/s5-app-release`
+- **Outcome:** GitHub Actions builds, tests and packages Studio and signs the Sparkle feed
+  and archive. Studio updates itself from its official Releases under the intended
+  signing policy (REL-004, REL-008, REL-010, REL-011, REL-015, REL-017, Studio's G10,
+  AT-16, AT-22, AT-23, AT-25).
+- **Do:** add Sparkle 2 (pinned) with EdDSA feed and archive signatures and a pinned
+  public key. Add CI with pinned Actions and least privilege, plus a staging verification
+  of the asset set, digests and signatures. Document key backup, rotation and recovery.
+  Updating the app never touches the Engine.
+- **Acceptance:** run on a physical Mac against a **private staging feed**: old→new app
+  update preserves settings and the selected Engine, and the same Engine binary hash is
+  seen before and after. An altered feed or archive is rejected. A failed build cannot
+  produce a usable update.
+- **Stop:** nothing is published or tagged and no repository is made public without the
+  user (U4). If self-update cannot work safely without Developer ID signing, disable it
+  and report; do not add a fallback.
+
+## S6 — Distribution and hardware qualification (G9)
+
+- **Status:** todo (after S2, S4 and S5) · **Role:** Codex implementation session · **Branch:**
+  `m/s6-qualification`
+- **Outcome:** Studio is release-ready on paper and on hardware. The deliverables are:
+  - a reproducible build;
+  - a clean install on the reference Mac;
+  - a verified and unverified hardware and OS matrix (NFR-001, OD-02);
+  - `THIRD_PARTY_NOTICES.md` and a dependency inventory (GOV-003, GOV-006);
+  - README covering install, quickstart, compatibility, offline use and trust boundaries
+    (REL-006, REL-016);
+  - a release checklist covering AT-15, AT-18 and AT-26.
+- **Acceptance:** an independent reviewer follows the README for a clean install with no
+  package manager. The checklist is complete, with every claim backed by a test
+  (NFR-010).
+- **Stop:** the release itself waits for U4.
+
+## S7 — P1 capability controls
+
+- **Status:** blocked (Engine advertises no editing, multi-reference or LoRA tasks; P1) ·
+  **Role:** Codex implementation session · **Branch:** `m/s7-p1-capabilities`
+- **Outcome:** controls appear only for models that advertise the capability, through the
+  same CLI-first path (UI-008). Planned when the Engine schedules MOD-008.
+
+## Decisions for the user
+
+Only product and identity choices. Each has a recommendation. Everything technical is
+decided above.
+
+| ID | Decision | Recommendation | Blocks |
+|---|---|---|---|
+| U0 | Approve this plan and the 2048 answer ("clients handle refusal; the Engine adds a preflight") | Approve | S1 start |
+| U1 | Signing intent: get an Apple Developer ID for signing and notarization, or stay unsigned (OD-13) | Get a Developer ID before S5. Unsigned apps cannot reliably self-update or run a downloaded Engine under Gatekeeper, and the requirements forbid bypasses. Until then, use manual installs only. | S5, possibly S4 |
+| U2 | Authorize generating the signing keys: a Studio Sparkle key and the Engine manifest key | Use separate keys per product (REL-011), kept in the Keychain with an offline backup. Authorize when E2 and S5 begin. | S3 fixtures (Engine side), S5 |
+| U3 | Final icon and legal name review (OD-01) | Use a simple placeholder geometric eye icon for internal builds. Decide the final icon and name review before the first public release. | S6 |
+| U4 | When to make repositories public and publish v0.1.0 | Keep everything private until S6 passes. Then decide release by release. | Publication |
+| U5 | Model setup inside Studio (import/convert UI), or CLI only | CLI only for P0. Studio shows the model state and a copyable `resut model import` command. Import moves 28–50 GiB and is a rare expert step. | None (scope) |
+| U6 | Approve the proposed Engine follow-ups and their order | E1 now (small, can run beside S1). E2 next, before S3. E3 only if S1 hits it. | S2 preflight, S3 |
+
+## Next action
+
+When you approve the plan (U0), start one Codex implementation session for S1 on
+`m/s1-first-image`, pointed at this file. That session reads only this repo plus the
+Engine public interface listed at the top. In parallel and only if you approve U6,
+the Engine plan gets an E1 milestone.
