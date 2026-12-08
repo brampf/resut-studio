@@ -31,7 +31,7 @@ Only changes to confirmed requirements, scope or identity go to the user. Studio
 implements no third-party algorithm, so S1–S6 need no research role. Every session
 still records its role and the inputs it read in `docs/provenance/sessions.md`
 (GOV-001). Any check that runs real models holds the shared GPU lock
-(`lockf ../logs/gpu.lock`) on the reference Mac.
+(`lockf "$RESUT_GPU_LOCK" <command>`) on the reference Mac.
 
 ## How Studio finds, starts and installs the Engine
 

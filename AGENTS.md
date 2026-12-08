@@ -46,6 +46,10 @@ clean-room).
 - Never change system settings, permissions or global config to make a test pass.
 - Do not publish, make repositories public, create tags/releases or generate signing
   keys without explicit user authorization.
+- These repositories are meant for public release. Never write an absolute local path
+  (home directory, user name, workspace location) into a tracked file, commit message
+  or PR. Use repository-relative paths, `$RESUT_GPU_LOCK` for the shared GPU lock, and
+  describe workspace-only material (logs, research) without its location.
 - Never relax a frozen tolerance, substitute a model, fabricate a measurement or claim a
   check ran on hardware it did not run on (requirements §15).
 
