@@ -393,7 +393,7 @@ does not depend on Engine internals for any of them.
 
 ## S3 — Engine release metadata verification
 
-- **Status** review · **Candidate** `4e77756` · **Role** Codex implementation
+- **Status** done (merged 2026-12-15) · **Candidate** `4e77756` · **Role** Codex implementation
   session · **Branch** `m/s3-release-verify` · **Engine revision** `9cebce0`
 - **Outcome:** a pure, tested verifier decides whether an offered Engine package may be
   installed. It checks the signature, the bound identity, compatibility, variant and
@@ -420,6 +420,23 @@ does not depend on Engine internals for any of them.
   a G10 pin. S4 owns downloads, extraction, activation and the in-app installer.
   See the [S3 checks](docs/validation/S3-release-verify.md) and
   [trust ADR](docs/adr/0005-engine-release-trust.md).
+- **Claude review (2026-12-15): approved and merged** at candidate `4e77756`
+  (branch tip `296318d`), no blocking findings. The Swift verifier checks the
+  CryptoKit Ed25519 signature against the compiled pins over the exact bytes before
+  reading any field. It denies the two published fixture keys in release mode and
+  ships no trusted pin (`noTrustedPin`, fail-closed until G10). It then checks
+  identity, platform, OS, version range, revisions, variant, freshness, key window,
+  sequence floor and checkpoint, and finally filename, exact size and SHA-256
+  without extracting. Discovery builds URLs only from the fixed repository and tag,
+  refuses redirects for API calls and caps response size. The reviewer re-ran
+  `xcodebuild test` through the normal test runner, unsandboxed (37 passed, opt-in
+  real-Engine test skipped); the release test iterates all 26 vendored cases from
+  Engine `9cebce0`.
+- **Non-blocking notes:** unlike the Engine reference verifier, Studio does not
+  require `dirty: false`, `profile: release` or all four variants in a release
+  manifest. ADR 0021 does not state these as normative, so the Engine should clarify
+  them (G10). S4 must allow GitHub's asset-download redirects (ADR 0021) while
+  keeping the exact signed basename and the hash check.
 
 ## S4 — Managed Engine install, upgrade and rollback
 
@@ -515,5 +532,7 @@ decided above.
 
 ## Next action
 
-Claude reviews S3 candidate `4e77756` on `m/s3-release-verify` against the
-published release contract and runs the full Xcode test command.
+S3 is done. The remaining Studio milestones wait on outside inputs: S4 needs a real
+signed Engine release (Engine G10, which provisions the production key), S5 needs
+decisions U1 (Developer ID) and U2 (Studio Sparkle key), and S6 follows S4 and S5.
+The user decides what comes next.
