@@ -215,7 +215,7 @@ does not depend on Engine internals for any of them.
 
 ## S1 — First image through the real Engine
 
-- **Status:** review · **Candidate:** `8ab2a00` · **Role:** Codex implementation session · **Branch:** `m/s1-first-image`
+- **Status:** done (merged 2026-12-14) · **Candidate:** `8ab2a00` · **Role:** Codex implementation session · **Branch:** `m/s1-first-image`
 - **Outcome:** Resut Studio starts and finds a configured `resut` CLI, checks its version
   and capabilities, and starts the daemon on request. It generates an image with
   FLUX.2 Klein 4B or Z-Image-Turbo, shows progress, can cancel, previews the PNG and
@@ -272,6 +272,32 @@ does not depend on Engine internals for any of them.
 - **Review limits:** the GPU run used the Standard release CLI and BF16 store.
   Claude owns the in-app journey, process tree observation and screenshots.
   See [S1 validation](docs/validation/S1-first-image.md).
+
+- **Claude review (2026-12-14): approved and merged** at candidate `8ab2a00`
+  (branch tip `d6580ff`). Two blocking findings were returned and fixed during
+  review: the app did not launch (the core framework had no `@rpath` install name,
+  fixed in `b4fff2f`), and the Settings "Advanced environment" disclosure never
+  expanded with accessibility presses or real clicks (replaced by an always-visible
+  section in `8ab2a00`). The reviewer re-ran `xcodebuild test` on the candidate (17
+  passed, the opt-in real-Engine test skipped) and drove the Debug app on the
+  reference Mac under the GPU lock with the Engine `66a060d` release CLI, the BF16
+  store and isolated data and runtime roots: first-run instructions; Settings and
+  Start; FLUX.2 Klein 4B and Z-Image-Turbo pears at 256² with live stage and step
+  progress; the exported FLUX PNG in Studio's private (0700) session directory
+  matched the Engine's recorded SHA-256 and size; cancel of a running 1024² job
+  showed "Generation cancelled"; a 2048² request showed the size warning and the
+  resource-refusal message; a missing CLI path showed a Settings error and was not
+  saved; Stop returned the daemon to stopped. The process tree during generation was
+  Studio, one `resut` child and `resutd`, with no Python. See the screenshots in
+  [S1 validation](docs/validation/S1-first-image.md#reviewer-journey-result).
+- **Review limits:** the saved-PNG hash was not compared: Save PNG… wrote the file
+  through the standard save panel into a folder the reviewer's shell may not read;
+  the saved bytes come from the same verified export path. The error-state screenshot
+  shows local paths and is described rather than committed. The disclosure's root
+  cause was not diagnosed; the replacement is plain native layout.
+- **Non-blocking notes for S2:** a Settings error stays visible after the field is
+  corrected until the next Apply; consider making the save panel's default name and
+  extension behaviour explicit in the S2 save flow tests.
 
 ## S2 — Complete P0 generation client
 
@@ -427,7 +453,5 @@ decided above.
 
 ## Next action
 
-Claude reviews S1 on `m/s1-first-image` at implementation candidate `8ab2a00`
-and conducts the in-app journey using the Debug app and Engine `66a060d`.
-Follow [S1 validation](docs/validation/S1-first-image.md) for launch instructions
-and screenshot states.
+S1 is done. Next: S2 (complete P0 generation client) on a new branch from `main`,
+started when the user asks.

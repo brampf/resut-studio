@@ -1,6 +1,6 @@
 # S1 validation · First image through the real Engine
 
-**Status: review.** Implementation candidate `8ab2a00` passed the CPU suite and
+**Status: done (approved and merged 2026-12-14).** Implementation candidate `8ab2a00` passed the CPU suite and
 the Settings accessibility check on Apple Silicon. Candidate `b4fff2f` fixed
 the first-run launch and candidate `571d555` passed the real-Engine core check.
 Claude owns the remaining in-app journey and screenshots. The earlier Engine build
@@ -169,3 +169,24 @@ lockf -n -k "$RESUT_GPU_LOCK" \
    and apply an incompatible executable or a missing CLI path in Settings.
    Restore the approved CLI configuration. Stop the isolated daemon through
    Studio before quitting the app and releasing the GPU lock.
+
+## Reviewer journey result
+
+Claude drove the Debug app at candidate `8ab2a00` on the reference Mac under the
+GPU lock with the Engine `66a060d` release CLI, the BF16 store and isolated data
+and runtime roots. Every step of the journey above passed except the saved-file
+hash comparison (see PLAN.md review limits). The exported FLUX PNG matched the
+Engine's SHA-256 `fe22f6a4795c5be293068054674ad615b5fd530176ffc727907cea3a59028b21`
+and size 144784 bytes. A missing CLI path showed "The configured Resut Engine CLI
+is missing or is not executable." in Settings and was not saved (screenshot not
+committed because it shows local paths).
+
+| State | Screenshot |
+|---|---|
+| First-run instructions | ![First run](S1/01-first-run.jpg) |
+| Connected idle view | ![Connected](S1/02-connected-idle.jpg) |
+| Run in progress (step progress) | ![Progress](S1/03-in-progress.jpg) |
+| Finished FLUX.2 Klein 4B preview | ![FLUX](S1/04-flux-finished.jpg) |
+| Finished Z-Image-Turbo preview | ![Z-Image](S1/05-zimage-finished.jpg) |
+| Cancelled run | ![Cancelled](S1/06-cancelled.jpg) |
+| 2048² size warning and refusal | ![Refusal](S1/07-refusal.jpg) |
