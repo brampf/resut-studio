@@ -181,3 +181,24 @@ With VoiceOver, follow the same basic flow and record labels and reading
 order for the Engine connection, generation fields, buttons, stage and step
 progress, errors, Preview, Metrics and Provenance. Check that status and
 unavailable telemetry remain understandable when read without the image.
+
+## Reviewer result
+
+Claude approved S2 on 2026-12-14 at candidate `b8a4bb6`. Details and limits are
+in PLAN.md. Real Engine `66a060d`: the copied CLI invocation reproduced Studio's
+PNG SHA-256 `70e5c45ec5e9f6a4e82e56678db9d06d9f6c555dab21a156ea672c1d1210b200`.
+
+| State | Screenshot |
+|---|---|
+| Running with stage and elapsed time | ![Running](S2/01-running.jpg) |
+| Succeeded | ![Succeeded](S2/02-succeeded.jpg) |
+| Metrics, measured and estimated (real Engine) | ![Metrics](S2/03-metrics.jpg) |
+| Provenance and copy actions | ![Provenance](S2/04-provenance.jpg) |
+| 2048² advisory warning | ![Warning](S2/05-size-warning.jpg) |
+| Resource refusal, no Retry | ![Refusal](S2/06-refusal.jpg) |
+| Telemetry unavailable (Minimal, mock) | ![Minimal](S2/07-telemetry-unavailable.jpg) |
+| Retryable error with Retry (mock `queue_full`) | ![Retry](S2/08-error-retryable.jpg) |
+| Estimated and unavailable values (mock) | ![Mock metrics](S2/09-metrics-estimated-unavailable.jpg) |
+| Lost acknowledgement, no Retry (mock) | ![Lost](S2/10-lost-submit-no-retry.jpg) |
+| Export disk full (mock) | ![Disk full](S2/11-export-disk-full.jpg) |
+| Incompatible Engine version (mock) | ![Incompatible](S2/12-incompatible.jpg) |

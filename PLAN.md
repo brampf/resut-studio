@@ -301,7 +301,7 @@ does not depend on Engine internals for any of them.
 
 ## S2 — Complete P0 generation client
 
-- **Status:** review (2026-12-14) · **Candidate:** `b8a4bb6` · **Role:** Codex implementation session · **Branch:** `m/s2-generation-client`
+- **Status:** done (merged 2026-12-14) · **Candidate:** `b8a4bb6` · **Role:** Codex implementation session · **Branch:** `m/s2-generation-client`
 - **Outcome:** Studio meets UI-002..UI-007 and DAT-003 for P0 generation. It shows
   honest status and metrics, gives reproducible provenance and handles every documented
   outcome. It is built for keyboard and VoiceOver use; that is checked manually here and tested in S6.
@@ -356,6 +356,40 @@ does not depend on Engine internals for any of them.
   Missing telemetry and disk-full behavior used simulations. E1 preflight
   is deferred. Commands and screenshot states are in the
   [S2 validation record](docs/validation/S2-generation-client.md).
+
+- **Claude review (2026-12-14): approved and merged** at candidate `b8a4bb6`
+  (branch tip `b4d2d42`), no blocking findings. Code: the copied CLI invocation
+  quotes every value with single-quote escaping and passes the request JSON through
+  `printf '%s'` into a private temporary file; Retry is offered only when the
+  Engine marks an error retryable, never after a lost acknowledgement or stream.
+  The reviewer re-ran `xcodebuild test` (25 passed, opt-in real-Engine test
+  skipped) and drove the Debug app on the reference Mac. Real Engine `66a060d`
+  (BF16 store, isolated roots, GPU lock): live stage and elapsed time, Succeeded,
+  Metrics with measured and estimated values, Provenance; the copied CLI
+  invocation, run unchanged in a separate shell, produced the same PNG SHA-256 as
+  Studio's export (`70e5c45e…`, same seed and build) and Studio then showed the
+  external job; the 2048² request showed the advisory warning and the refusal
+  without Retry, keeping inputs and the previous result; Command-Return generated;
+  Tab moved Width, Height, Steps in order. Mock CLI: Minimal telemetry ("Telemetry
+  unavailable"), labelled estimated and unavailable values, `queue_full` with
+  Retry that succeeded, `lost-submit` without Retry, export disk-full message with
+  the previous output kept, incompatible Engine version. Screenshots in
+  [S2 validation](docs/validation/S2-generation-client.md#reviewer-result).
+- **Review limits:** no audible VoiceOver walk-through was done (the reviewer
+  cannot listen to speech output); labels were checked in source and the AX tree
+  only: standard labelled SwiftUI controls. Daemon restart to `interrupted` and
+  Z-Image are covered by the implementer's GPU core test, not repeated in the app.
+  Saving a PNG and Command-period cancel were not re-observed (the warm job finished
+  first). Remaining error labels were checked in the core tests, not one by one in
+  the app.
+- **Non-blocking notes (for S6 or later polish):** Generate looks enabled while the
+  Engine is stopped or disconnected but does nothing; grouped-form text fields show
+  a caret but no visible focus ring; the multi-line prompt text is right-aligned
+  under a separate "Enter a prompt" label; metric labels are derived from keys
+  ("Mlx Active Bytes") and show raw byte counts; the incompatible-version message
+  could name the problem ("Incompatible Engine 0.2.0 …"). The validation
+  procedure's `CFFIXED_USER_HOME` isolates Application Support but not Studio's
+  preferences.
 
 ## S3 — Engine release metadata verification
 
@@ -471,5 +505,5 @@ decided above.
 
 ## Next action
 
-Claude reviews S2 candidate `b8a4bb6` on `m/s2-generation-client` using the
-[S2 validation record](docs/validation/S2-generation-client.md).
+S2 is done. Next Studio milestones per the plan: S3 is blocked on Engine follow-up
+E2 (signed release metadata); the user decides what comes next.
