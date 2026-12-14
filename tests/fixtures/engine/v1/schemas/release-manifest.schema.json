@@ -1,0 +1,272 @@
+{
+  "$id": "urn:de.brampf.resut.engine:schema:v1:release-manifest",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "ReleaseManifest",
+  "description": "Release metadata is authenticated as exact wire bytes before policy evaluation.",
+  "type": "object",
+  "properties": {
+    "architecture": {
+      "$ref": "#/$defs/Identifier"
+    },
+    "archives": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/ReleaseArchive"
+      },
+      "maxItems": 4,
+      "minItems": 1
+    },
+    "cli_revision": {
+      "$ref": "#/$defs/InterfaceRevision"
+    },
+    "commit": {
+      "$ref": "#/$defs/GitHash"
+    },
+    "discovery_revision": {
+      "$ref": "#/$defs/InterfaceRevision"
+    },
+    "expires_unix": {
+      "$ref": "#/$defs/Positive"
+    },
+    "ipc_revision": {
+      "$ref": "#/$defs/InterfaceRevision"
+    },
+    "issued_unix": {
+      "$ref": "#/$defs/Count"
+    },
+    "key_id": {
+      "$ref": "#/$defs/Identifier"
+    },
+    "manifest_revision": {
+      "$ref": "#/$defs/Revision1"
+    },
+    "minimum_os": {
+      "$ref": "#/$defs/SemVer"
+    },
+    "platform": {
+      "$ref": "#/$defs/Identifier"
+    },
+    "prerelease": {
+      "type": "boolean"
+    },
+    "product": {
+      "$ref": "#/$defs/Identifier"
+    },
+    "purpose": {
+      "$ref": "#/$defs/ReleasePurpose"
+    },
+    "repository": {
+      "$ref": "#/$defs/ModelId"
+    },
+    "sequence": {
+      "$ref": "#/$defs/Positive"
+    },
+    "tag": {
+      "$ref": "#/$defs/Identifier"
+    },
+    "version": {
+      "$ref": "#/$defs/SemVer"
+    }
+  },
+  "additionalProperties": false,
+  "required": [
+    "manifest_revision",
+    "purpose",
+    "key_id",
+    "repository",
+    "product",
+    "version",
+    "tag",
+    "commit",
+    "platform",
+    "architecture",
+    "minimum_os",
+    "cli_revision",
+    "ipc_revision",
+    "discovery_revision",
+    "prerelease",
+    "sequence",
+    "issued_unix",
+    "expires_unix",
+    "archives"
+  ],
+  "$defs": {
+    "BuildIdentity": {
+      "type": "object",
+      "properties": {
+        "binary_sha256": {
+          "$ref": "#/$defs/Sha256"
+        },
+        "cargo_lock_sha256": {
+          "$ref": "#/$defs/Sha256"
+        },
+        "compiler_flags": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Message"
+          }
+        },
+        "dirty": {
+          "type": "boolean"
+        },
+        "engine_version": {
+          "$ref": "#/$defs/SemVer"
+        },
+        "features": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Feature"
+          }
+        },
+        "git_commit": {
+          "$ref": "#/$defs/GitHash"
+        },
+        "profile": {
+          "$ref": "#/$defs/Identifier"
+        },
+        "target": {
+          "$ref": "#/$defs/Identifier"
+        },
+        "toolchain": {
+          "$ref": "#/$defs/Message"
+        },
+        "variant": {
+          "$ref": "#/$defs/BuildVariant"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "engine_version",
+        "git_commit",
+        "dirty",
+        "target",
+        "toolchain",
+        "cargo_lock_sha256",
+        "profile",
+        "variant",
+        "features",
+        "compiler_flags",
+        "binary_sha256"
+      ]
+    },
+    "BuildVariant": {
+      "type": "string",
+      "enum": [
+        "minimal",
+        "standard",
+        "observable",
+        "research"
+      ]
+    },
+    "Count": {
+      "type": "integer",
+      "maximum": 9007199254740991,
+      "minimum": 0
+    },
+    "Feature": {
+      "type": "string",
+      "enum": [
+        "telemetry",
+        "profiling",
+        "diagnostics",
+        "mcp"
+      ]
+    },
+    "GitHash": {
+      "type": "string",
+      "maxLength": 40,
+      "minLength": 40,
+      "pattern": "^[a-f0-9]{40}$"
+    },
+    "Identifier": {
+      "type": "string",
+      "maxLength": 128,
+      "minLength": 1,
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]*$"
+    },
+    "InterfaceRevision": {
+      "type": "integer",
+      "maximum": 4294967295,
+      "minimum": 1
+    },
+    "Message": {
+      "type": "string",
+      "maxLength": 4096,
+      "minLength": 1,
+      "pattern": "^[^\\x00]*$"
+    },
+    "ModelId": {
+      "type": "string",
+      "maxLength": 256,
+      "minLength": 3,
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]*/[A-Za-z0-9][A-Za-z0-9_.-]*$"
+    },
+    "Positive": {
+      "type": "integer",
+      "maximum": 9007199254740991,
+      "minimum": 1
+    },
+    "ReleaseArchive": {
+      "type": "object",
+      "properties": {
+        "cli_build": {
+          "$ref": "#/$defs/BuildIdentity"
+        },
+        "daemon_sha256": {
+          "$ref": "#/$defs/Sha256"
+        },
+        "filename": {
+          "$ref": "#/$defs/Identifier"
+        },
+        "mcp_sha256": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Sha256"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "sha256": {
+          "$ref": "#/$defs/Sha256"
+        },
+        "size": {
+          "$ref": "#/$defs/Positive"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "filename",
+        "size",
+        "sha256",
+        "cli_build",
+        "daemon_sha256"
+      ]
+    },
+    "ReleasePurpose": {
+      "type": "string",
+      "enum": [
+        "release",
+        "fixture"
+      ]
+    },
+    "Revision1": {
+      "type": "integer",
+      "maximum": 1,
+      "minimum": 1
+    },
+    "SemVer": {
+      "type": "string",
+      "maxLength": 128,
+      "minLength": 5,
+      "pattern": "^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)(-(0|[1-9][0-9]*|[0-9]*[A-Za-z-][0-9A-Za-z-]*)(\\.(0|[1-9][0-9]*|[0-9]*[A-Za-z-][0-9A-Za-z-]*))*)?(\\+[0-9A-Za-z-]+(\\.[0-9A-Za-z-]+)*)?$"
+    },
+    "Sha256": {
+      "type": "string",
+      "maxLength": 64,
+      "minLength": 64,
+      "pattern": "^[a-f0-9]{64}$"
+    }
+  }
+}

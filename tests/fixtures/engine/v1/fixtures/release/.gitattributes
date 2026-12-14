@@ -1,0 +1,5 @@
+# The detached signatures authenticate the exact manifest bytes.
+documents/*.json -text
+documents/*.sig binary
+*.tar.gz binary
+*.pem text eol=lf

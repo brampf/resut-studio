@@ -14,7 +14,7 @@ enum Wire {
             )
         }
         try ContractSchema.validate(document, as: T.schemaName)
-        try ContractSchema.checkUniqueMembers(in: data)
+        try ContractSchema.checkWireTokens(in: data, exactIntegers: T.exactIntegers)
         let decoder = JSONDecoder()
         decoder.keyDecodingStrategy = .convertFromSnakeCase
         return try decoder.decode(type, from: data)
