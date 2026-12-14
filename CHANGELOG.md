@@ -11,3 +11,13 @@
 - Verified the documented `artifact_export` reply with the Engine E3 release CLI.
   The core generated and saved verified PNGs for both models, handled cancellation
   and default-budget refusal, and stopped the isolated daemon.
+- Added queue and run status, elapsed time, and Engine measurements with
+  estimated and unavailable values identified.
+- Added effective settings, output provenance, and copy actions for the exact
+  request and a runnable CLI invocation. The last successful image remains
+  available after a later job fails.
+- Added actionable Engine errors, explicit retry for retryable outcomes, external
+  daemon and job status, and recovery of acknowledged jobs after a restart.
+- Migrated Studio preferences to revision 2, improved storage error handling
+  and bounded verified session staging. Editing a Settings field clears its
+  previous Apply error.

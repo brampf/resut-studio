@@ -6,6 +6,7 @@ public struct Preferences {
         let engine: EngineConfiguration
     }
 
+    private static let revision = 2
     private static let key = "studioPreferences"
     private let defaults: UserDefaults
 
@@ -16,15 +17,31 @@ public struct Preferences {
     public func load() throws -> EngineConfiguration {
         guard let data = defaults.data(forKey: Self.key) else { return EngineConfiguration() }
         let stored = try JSONDecoder().decode(Stored.self, from: data)
-        guard stored.revision == 1 else {
+        switch stored.revision {
+        case 1:
+            // Revision 1 permitted empty override entries. Revision 2 stores only explicit values.
+            let engine = normalized(stored.engine)
+            try store(engine)
+            return engine
+        case Self.revision:
+            return stored.engine
+        default:
             throw EngineFailure.input("This Studio preferences revision is unsupported.")
         }
-        return stored.engine
     }
 
     public func save(_ engine: EngineConfiguration) throws {
+        _ = try load()
         if !engine.cliPath.isEmpty { _ = try engine.resolve() }
-        let stored = Stored(revision: 1, engine: engine)
+        try store(normalized(engine))
+    }
+
+    private func normalized(_ engine: EngineConfiguration) -> EngineConfiguration {
+        EngineConfiguration(cliPath: engine.cliPath, overrides: engine.overrides.filter { !$0.value.isEmpty })
+    }
+
+    private func store(_ engine: EngineConfiguration) throws {
+        let stored = Stored(revision: Self.revision, engine: engine)
         defaults.set(try JSONEncoder().encode(stored), forKey: Self.key)
     }
 }

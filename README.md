@@ -6,9 +6,10 @@ public CLI to generate images, watch jobs and save PNGs. The app bundle is
 
 ## Status
 
-S1 is in review. The Debug app builds and the core passes the fixture,
-mock-CLI and real-Engine checks using Engine `66a060d`. The in-app journey
-is pending reviewer observation. See the [S1 validation record](docs/validation/S1-first-image.md).
+S1 is complete. S2 adds live job status, metrics, output provenance and
+restart recovery. Build and test the Debug app below. The
+[S2 validation record](docs/validation/S2-generation-client.md) has the
+real-Engine core results and the in-app review procedure.
 
 ## Build and test
 
@@ -21,13 +22,27 @@ xcodebuild -project 'macOS/Resut Studio.xcodeproj' -scheme 'Resut Studio' \
 
 xcodebuild -project 'macOS/Resut Studio.xcodeproj' -scheme 'Resut Studio' \
   -destination 'platform=macOS,arch=arm64' -derivedDataPath build/DerivedData \
-  -skip-testing:ResutStudioCoreTests/RealEngineTests test
+  test
 ```
 
 The Debug app is at `build/DerivedData/Build/Products/Debug/Resut Studio.app`.
 The real-Engine test requires explicit opt-in, an existing local model store and
-the shared GPU lock. The [validation record](docs/validation/S1-first-image.md)
-has the command and Settings values.
+the shared GPU lock. The [S2 validation record](docs/validation/S2-generation-client.md)
+has the opt-in command and Settings values.
+
+## Generate an image
+
+Choose a compatible `resut` executable in Settings, then select Start in the
+main window. The available models and generation controls come from the Engine.
+Select a model, enter a prompt and press Command-Return. Command-period cancels
+a running Studio job once the Engine acknowledges it. Command-S opens Save PNG
+for the most recent successful image.
+
+Metrics shows the Engine's result measurements and their availability.
+Provenance shows the last successful image's effective settings, build and
+digest. Copy request JSON or Copy CLI invocation to reproduce it with the same
+Engine build and model conversion. The invocation includes the configured CLI
+path and explicit advanced environment values.
 
 ## Documents
 

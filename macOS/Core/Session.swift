@@ -1,9 +1,10 @@
 import CryptoKit
 import Darwin
 import Foundation
+import os
 
 public struct VerifiedImage: Sendable {
-    private let directory: URL
+    fileprivate let directory: URL
     private let components: [String]
     public let artifact: Artifact
 
@@ -46,17 +47,24 @@ public struct VerifiedImage: Sendable {
         return bytes
     }
 
+    public var suggestedFilename: String { "Resut-\(artifact.sha256.prefix(8)).png" }
+
     public func save(to destination: URL) throws {
+        try save(to: destination, writing: Session.atomicWrite)
+    }
+
+    func save(to destination: URL, writing: (Data, URL) throws -> Void) throws {
         let parent = destination.deletingLastPathComponent().resolvingSymlinksInPath().standardizedFileURL
-        let sessionRoot = directory.deletingLastPathComponent().standardizedFileURL.path
+        let sessionRoot = directory.deletingLastPathComponent().resolvingSymlinksInPath().standardizedFileURL.path
         guard parent.path != sessionRoot, !parent.path.hasPrefix(sessionRoot + "/") else {
             throw EngineFailure.input("Choose a save location outside Studio’s session directory.")
         }
-        try verifiedBytes().write(to: destination, options: .atomic)
+        try Session.write(verifiedBytes(), to: destination, operation: "save the PNG", writing: writing)
     }
 }
 
 public struct Session: Sendable {
+    private let publication = OSAllocatedUnfairLock()
     public let directory: URL
 
     public init(directory: URL, clearPrevious: Bool = false) throws {
@@ -71,21 +79,64 @@ public struct Session: Sendable {
 
     func makeDirectory(prefix: String) throws -> URL {
         let url = directory.appending(path: "\(prefix)-\(UUID().uuidString)", directoryHint: .isDirectory)
-        try FileManager.default.createDirectory(at: url, withIntermediateDirectories: false,
-                                                attributes: [.posixPermissions: 0o700])
+        do {
+            try FileManager.default.createDirectory(at: url, withIntermediateDirectories: false,
+                                                    attributes: [.posixPermissions: 0o700])
+        } catch {
+            throw Self.storageError(error, operation: prefix == "request" ? "prepare the generation request" : "stage the PNG")
+        }
         return url
     }
 
-    func retainRecentImages() throws {
-        let manager = FileManager.default
-        let directories = try manager.contentsOfDirectory(
-            at: directory, includingPropertiesForKeys: [.creationDateKey]
-        ).filter { $0.lastPathComponent.hasPrefix("image-") }
-        let dated = directories.map { url in
-            (url, (try? url.resourceValues(forKeys: [.creationDateKey]).creationDate) ?? .distantPast)
+    func publish(_ image: VerifiedImage, from staging: URL, path: String,
+                 preserving displayed: VerifiedImage?) throws -> VerifiedImage {
+        try publication.withLock {
+            let manager = FileManager.default
+            let previous = try manager.contentsOfDirectory(at: directory, includingPropertiesForKeys: [.creationDateKey])
+                .filter { $0.lastPathComponent.hasPrefix("image-") }
+                .sorted {
+                    let first = try $0.resourceValues(forKeys: [.creationDateKey]).creationDate ?? .distantPast
+                    let second = try $1.resourceValues(forKeys: [.creationDateKey]).creationDate ?? .distantPast
+                    return first > second
+                }
+            // Reserve a slot for the displayed image until the new preview opens.
+            let keepDisplayed = displayed.map { previous.contains($0.directory) } == true
+            let otherImages = previous.filter { $0 != displayed?.directory }
+            for old in otherImages.dropFirst(keepDisplayed ? 1 : 2) { try manager.removeItem(at: old) }
+            let target = directory.appending(path: "image-\(UUID().uuidString)", directoryHint: .isDirectory)
+            do {
+                try manager.moveItem(at: staging, to: target)
+            } catch {
+                throw Self.storageError(error, operation: "stage the PNG")
+            }
+            return VerifiedImage(directory: target, path: path, artifact: image.artifact)
         }
-        for (url, _) in dated.sorted(by: { $0.1 > $1.1 }).dropFirst(3) {
-            try manager.removeItem(at: url)
+    }
+
+    static func atomicWrite(_ bytes: Data, to url: URL) throws {
+        try bytes.write(to: url, options: .atomic)
+    }
+
+    static func write(_ bytes: Data, to url: URL, operation: String,
+                      writing: (Data, URL) throws -> Void = atomicWrite) throws {
+        do {
+            try writing(bytes, url)
+        } catch {
+            throw storageError(error, operation: operation)
+        }
+    }
+
+    private static func storageError(_ error: any Error, operation: String) -> any Error {
+        let underlying = error as NSError
+        switch (underlying.domain, underlying.code) {
+        case (NSCocoaErrorDomain, NSFileWriteOutOfSpaceError), (NSPOSIXErrorDomain, Int(ENOSPC)):
+            return EngineFailure.storageFull(operation)
+        default:
+            if let cause = underlying.userInfo[NSUnderlyingErrorKey] as? NSError,
+               case EngineFailure.storageFull = storageError(cause, operation: operation) {
+                return EngineFailure.storageFull(operation)
+            }
+            return error
         }
     }
 }

@@ -15,8 +15,8 @@ final class MockCLITests: XCTestCase {
         do {
             _ = try await client.discover()
             XCTFail("Expected an unavailable daemon before start.")
-        } catch EngineFailure.unavailable(let message) {
-            XCTAssertFalse(message.isEmpty)
+        } catch EngineFailure.command(let error) {
+            XCTAssertEqual(error.code, .unavailable)
         }
         let started = try await client.start()
         XCTAssertEqual(started.state, .ready)
@@ -188,9 +188,196 @@ final class MockCLITests: XCTestCase {
         do {
             _ = try await harness.client.generate(request) { _ in XCTFail("Unexpected job event.") }
             XCTFail("Expected disconnected submission.")
-        } catch EngineFailure.streamLost(let id) {
-            XCTAssertNil(id)
+        } catch let failure as EngineFailure {
+            guard case .streamLost(nil) = failure else { return XCTFail("Unexpected failure: \(failure)") }
+            XCTAssertFalse(failure.retryable)
         }
+        XCTAssertEqual(try harness.attempts(), 1)
+    }
+
+    func testEveryStructuredErrorHasActionableGuidanceAndWireRetryability() async throws {
+        let file = ContractTests.directory.appending(path: "structured-error.json")
+        let rows = try JSONDecoder().decode([ContractTests.Fixture].self, from: Data(contentsOf: file))
+        var tested: Set<StructuredError.Code> = []
+        var guidance: Set<String> = []
+        for row in rows where row.valid {
+            let expected = try Wire.decode(StructuredError.self, from: JSONEncoder().encode(row.instance))
+            let harness = try Harness("error:\(row.label)")
+            defer { harness.remove() }
+            let request = try await harness.startedRequest()
+            do {
+                _ = try await harness.client.generate(request) { _ in XCTFail("Unexpected event for \(row.label)") }
+                XCTFail("Expected \(row.label)")
+            } catch let failure as EngineFailure {
+                switch failure {
+                case .command(let actual), .resourceRefused(let actual):
+                    XCTAssertEqual(actual.code, expected.code)
+                    XCTAssertEqual(failure.retryable, expected.retryable)
+                    let message = try XCTUnwrap(failure.errorDescription)
+                    XCTAssertTrue(guidance.insert(message).inserted, row.label)
+                    XCTAssertTrue(message.contains(". "), "Expected a message with an action for \(row.label)")
+                    tested.insert(actual.code)
+                default:
+                    XCTFail("Unexpected error for \(row.label): \(failure)")
+                }
+            }
+            XCTAssertEqual(try harness.attempts(), 1)
+        }
+        XCTAssertEqual(tested, Set(StructuredError.Code.allCases))
+    }
+
+    func testBareExitStatusFallbackCannotRetryUnconfirmedSubmission() async throws {
+        let actions = [2: "file paths", 3: "compatibility", 4: "access", 5: "diagnostic log",
+                       6: "interrupted", 7: "queue space", 70: "configured CLI"]
+        for (code, action) in actions {
+            let harness = try Harness("exit:\(code)")
+            defer { harness.remove() }
+            let request = try await harness.startedRequest()
+            do {
+                _ = try await harness.client.generate(request) { _ in XCTFail("Unexpected event") }
+                XCTFail("Expected an unconfirmed exit")
+            } catch let failure as EngineFailure {
+                guard case .exitStatus(let actual, true) = failure else { return XCTFail("Unexpected \(failure)") }
+                XCTAssertEqual(actual, Int32(code))
+                XCTAssertTrue(failure.localizedDescription.contains(action))
+                XCTAssertTrue(failure.localizedDescription.contains("No job ID"))
+                XCTAssertFalse(failure.retryable)
+            }
+            XCTAssertEqual(try harness.attempts(), 1)
+        }
+    }
+
+    func testOutOfOrderStreamDropsRegressiveEventAndResumesWithoutReplaying() async throws {
+        let harness = try Harness("out-of-order")
+        defer { harness.remove() }
+        let request = try await harness.startedRequest()
+        let events = EventRecorder()
+        let result = try await harness.client.generate(request) { await events.record($0) }
+        let sequences = await events.events.map(\.sequence)
+        XCTAssertEqual(sequences, [0, 1, 2, 3, 5])
+        XCTAssertEqual(result.outcome.state, .succeeded)
+        XCTAssertEqual(try harness.attempts(), 1)
+    }
+
+    func testDurableInterruptedOutcomeAfterRestartWithoutResubmitting() async throws {
+        let harness = try Harness("interrupted")
+        defer { harness.remove() }
+        let request = try await harness.startedRequest()
+        let client = harness.client
+        async let result = client.generate(request) { _ in }
+        // The mock drops its endpoint after emitting the running event.
+        let deadline = ContinuousClock.now.advanced(by: .seconds(5))
+        while try await client.status().state != .stopped {
+            if ContinuousClock.now >= deadline { throw EngineFailure.timeout }
+            try await Task.sleep(for: .milliseconds(50))
+        }
+        _ = try await client.start()
+        let interrupted = try await result
+        XCTAssertEqual(interrupted.outcome.state, .interrupted)
+        XCTAssertEqual(interrupted.outcome.error?.code, .interrupted)
+        XCTAssertEqual(try harness.attempts(), 1)
+    }
+
+    func testMinimalResultStagesPNGWithMissingMeasurements() async throws {
+        let harness = try Harness("minimal")
+        defer { harness.remove() }
+        let request = try await harness.startedRequest()
+        let result = try await harness.client.generate(request) { _ in }
+        XCTAssertEqual(result.engine.variant, "minimal")
+        XCTAssertTrue(result.engine.features.isEmpty)
+        XCTAssertNil(result.outcome.measurements)
+        let png = try await harness.client.exportPNG(result)
+        XCTAssertFalse(try png.verifiedBytes().isEmpty)
+    }
+
+    @MainActor
+    func testLongCLIJobLeavesMainActorResponsiveAndStreamsProgress() async throws {
+        let harness = try Harness("long")
+        defer { harness.remove() }
+        let request = try await harness.startedRequest()
+        let client = harness.client
+        let events = EventRecorder()
+        let heartbeat = expectation(description: "Main actor responded during the mock job")
+        async let result = client.generate(request) { event in
+            XCTAssertFalse(Thread.isMainThread)
+            await events.record(event)
+            if event.sequence == 4 {
+                await MainActor.run { heartbeat.fulfill() }
+            }
+        }
+        await fulfillment(of: [heartbeat], timeout: 5)
+        let live = try await client.status()
+        XCTAssertEqual(live.state, .ready)
+        XCTAssertNotNil(live.activeJob)
+        let liveEvents = await events.events
+        XCTAssertGreaterThanOrEqual(liveEvents.count, 5)
+        XCTAssertFalse(liveEvents.contains { $0.event.type == .result })
+
+        let complete = try await result
+        let progress = await events.events.filter { $0.sequence >= 4 }.compactMap { $0.event.progress?.completed }
+        XCTAssertEqual(progress, [1, 2, 3, 4])
+        let observations = try XCTUnwrap(complete.outcome.measurements?.map(\.observation))
+        XCTAssertEqual(observations.map(\.availability), [.estimated, .unavailable])
+        XCTAssertEqual(observations.first?.value, 4096)
+        XCTAssertNil(observations.last?.value)
+    }
+
+    func testBoundedStagingAndSimulatedDiskFullKeepPublishedFiles() async throws {
+        let harness = try Harness()
+        defer { harness.remove() }
+        let client = harness.client
+        let request = try await harness.startedRequest()
+        let result = try await client.generate(request) { _ in }
+        var images: [VerifiedImage] = []
+        for _ in 0..<4 { images.append(try await client.exportPNG(result)) }
+        XCTAssertFalse(FileManager.default.fileExists(atPath: images[0].url.path))
+        let latest = try XCTUnwrap(images.last)
+        XCTAssertEqual(latest.suggestedFilename, "Resut-03387165.png")
+        let path = harness.root.appending(path: latest.suggestedFilename)
+        try latest.save(to: path)
+        let saved = try Data(contentsOf: path)
+        XCTAssertThrowsError(try latest.save(to: path) { _, _ in
+            throw NSError(domain: NSCocoaErrorDomain, code: NSFileWriteOutOfSpaceError)
+        }) { error in
+            guard case EngineFailure.storageFull("save the PNG") = error else {
+                return XCTFail("Unexpected save error: \(error)")
+            }
+        }
+        XCTAssertEqual(try Data(contentsOf: path), saved)
+        try harness.scenario("export-full")
+        do {
+            _ = try await client.exportPNG(result)
+            XCTFail("Expected simulated destination I/O error")
+        } catch let failure as EngineFailure {
+            guard case .exportRefused(let error) = failure else { return XCTFail("Unexpected \(failure)") }
+            XCTAssertEqual(error.context.resource, "export_destination_io")
+            XCTAssertTrue(failure.localizedDescription.contains("disk space"))
+        }
+        let remaining = try FileManager.default.contentsOfDirectory(atPath: client.session.directory.path)
+        XCTAssertEqual(remaining.count, 3)
+        XCTAssertTrue(remaining.allSatisfy { $0.hasPrefix("image-") })
+        XCTAssertEqual(try latest.verifiedBytes(), saved)
+        XCTAssertEqual(try Data(contentsOf: path), saved)
+    }
+
+    func testCopiedInvocationPreservesLiteralPathsAndMultilinePrompt() async throws {
+        let harness = try Harness()
+        defer { harness.remove() }
+        let client = harness.client
+        _ = try await client.start()
+        let models = try await client.discover().models
+      let model = try XCTUnwrap(models.first)
+        let prompt = "A pear's shadow\n$(exit 99) `false` $HOME"
+        let request = try GenerationRequest(model: model, prompt: prompt, width: 256, height: 256, seed: "ffffffffffffffff")
+        let copy = try client.reproduction(of: request)
+        XCTAssertEqual(try Wire.decode(GenerationRequest.self, from: Data(copy.requestJSON.utf8)).prompt, prompt)
+        let replay = try await runCopiedInvocation(copy.invocation, temporaryDirectory: harness.root)
+        XCTAssertEqual(replay.outcome.effectiveSettings?.seed, request.seed)
+        let requestOnDisk = try Data(contentsOf: harness.data.appending(path: "request"))
+        XCTAssertEqual(requestOnDisk, Data(copy.requestJSON.utf8))
+        XCTAssertFalse(try FileManager.default.contentsOfDirectory(atPath: harness.root.path).contains {
+            $0.hasPrefix("resut-request.")
+        })
     }
 
     func testSaveRechecksBytesAndNewSessionPreservesExternalExport() async throws {
@@ -220,8 +407,19 @@ final class MockCLITests: XCTestCase {
         XCTAssertEqual(try preferences.load(), EngineConfiguration())
         try preferences.save(harness.configuration)
         XCTAssertEqual(try preferences.load(), harness.configuration)
-        defaults.bytes = Data(#"{"revision":2,"engine":{"cliPath":"","overrides":{}}}"#.utf8)
+        defaults.bytes = Data(#"{"revision":1,"engine":{"cliPath":"","overrides":{"RESUT_DATA_ROOT":"","RESUT_MEMORY_BUDGET_BYTES":"4096"}}}"#.utf8)
+        XCTAssertEqual(try preferences.load(), EngineConfiguration(overrides: ["RESUT_MEMORY_BUDGET_BYTES": "4096"]))
+        let migrated = try XCTUnwrap(defaults.bytes)
+        let object = try XCTUnwrap(JSONSerialization.jsonObject(with: migrated) as? [String: Any])
+        XCTAssertEqual(object["revision"] as? Int, 2)
+        XCTAssertEqual(try preferences.load().overrides, ["RESUT_MEMORY_BUDGET_BYTES": "4096"])
+        XCTAssertEqual(defaults.bytes, migrated)
+
+        let future = Data(#"{"revision":999,"engine":{"cliPath":"","overrides":{}}}"#.utf8)
+        defaults.bytes = future
         XCTAssertThrowsError(try preferences.load())
+        XCTAssertThrowsError(try preferences.save(harness.configuration))
+        XCTAssertEqual(defaults.bytes, future)
     }
 
     func testUnverifiedExportsAreRejectedAndRemoved() async throws {
@@ -248,6 +446,7 @@ final class MockCLITests: XCTestCase {
 
 private struct Harness {
     let root: URL
+    let data: URL
     let configuration: EngineConfiguration
     let client: EngineClient
 
@@ -255,7 +454,7 @@ private struct Harness {
         let manager = FileManager.default
         let products = Bundle(for: MockCLITests.self).bundleURL.deletingLastPathComponent()
         root = products.appending(path: "MockCLI-\(UUID().uuidString)", directoryHint: .isDirectory)
-        let data = root.appending(path: "data ; literal", directoryHint: .isDirectory)
+        data = root.appending(path: "data ; apostrophe \u{27}", directoryHint: .isDirectory)
         let executable = root.appending(path: "mock resut ; literal")
         do {
             try manager.createDirectory(at: data, withIntermediateDirectories: true)
@@ -269,6 +468,14 @@ private struct Harness {
             try? manager.removeItem(at: root)
             throw error
         }
+    }
+
+    func attempts() throws -> Int {
+        try XCTUnwrap(Int(String(contentsOf: data.appending(path: "attempts"), encoding: .utf8)))
+    }
+
+    func scenario(_ value: String) throws {
+        try value.write(to: data.appending(path: "scenario"), atomically: true, encoding: .utf8)
     }
 
     func remove() { try? FileManager.default.removeItem(at: root) }

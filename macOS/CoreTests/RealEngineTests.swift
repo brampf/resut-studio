@@ -1,3 +1,4 @@
+import Darwin
 import Foundation
 import XCTest
 @testable import ResutStudioCore
@@ -12,6 +13,11 @@ final class RealEngineTests: XCTestCase {
             .resolvingSymlinksInPath()
         let store = try XCTUnwrap(environment["RESUT_STUDIO_TEST_STORE"])
         let executable = try XCTUnwrap(environment["RESUT_STUDIO_TEST_CLI"])
+        let manager = FileManager.default
+        for name in ["d", "r"] {
+            try manager.createDirectory(at: root.appending(path: name), withIntermediateDirectories: false,
+                                        attributes: [.posixPermissions: 0o700])
+        }
         let session = try Session(directory: root.appending(path: "session"))
         let client = try EngineClient(configuration: EngineConfiguration(cliPath: executable, overrides: [
             "RESUT_MODEL_STORE_ROOT": store,
@@ -20,19 +26,19 @@ final class RealEngineTests: XCTestCase {
         ]), session: session)
 
         let before = try await client.version()
-        print("S1 discovery \(String(decoding: try Wire.encode(before), as: UTF8.self))")
+        print("S2 discovery \(String(decoding: try Wire.encode(before), as: UTF8.self))")
         let initialStatus = try await client.status()
         XCTAssertEqual(initialStatus.state, .stopped)
         let started = try await client.start()
         do {
             XCTAssertEqual(started.state, .ready)
             let capabilities = try await client.discover()
-            print("S1 daemon \(String(decoding: try Wire.encode(capabilities.engine), as: UTF8.self))")
-            try await exercise(client, capabilities: capabilities)
+            print("S2 daemon \(String(decoding: try Wire.encode(capabilities.engine), as: UTF8.self))")
+            try await exercise(client, capabilities: capabilities, root: root)
         } catch {
             do {
                 let stopped = try await client.stop()
-                print("S1 cleanup stop \(stopped.state.rawValue)")
+                print("S2 cleanup stop \(stopped.state.rawValue)")
             } catch {
                 XCTFail("Isolated Engine cleanup failed: \(error.localizedDescription)")
             }
@@ -42,10 +48,10 @@ final class RealEngineTests: XCTestCase {
         XCTAssertEqual(stopped.state, .stopped)
         let finalStatus = try await client.status()
         XCTAssertEqual(finalStatus.state, .stopped)
-        print("S1 stop confirmed")
+        print("S2 stop confirmed")
     }
 
-    private func exercise(_ client: EngineClient, capabilities: Capabilities) async throws {
+    private func exercise(_ client: EngineClient, capabilities: Capabilities, root: URL) async throws {
         let requestedModels = ["black-forest-labs/FLUX.2-klein-4B", "Tongyi-MAI/Z-Image-Turbo"]
         let models = try requestedModels.map { id in
             try XCTUnwrap(capabilities.models.first(where: { $0.model == id && $0.canGenerate }))
@@ -64,7 +70,8 @@ final class RealEngineTests: XCTestCase {
             XCTAssertFalse(model.exceedsAdmissibleSquare(width: 256, height: 256))
             XCTAssertTrue(model.exceedsAdmissibleSquare(width: 2048, height: 2048))
             let events = EventRecorder()
-            let result = try await client.generate(request(model, side: 256)) { await events.record($0) }
+            let request = try request(model, side: 256)
+            let result = try await client.generate(request) { await events.record($0) }
             let recorded = await events.events
             XCTAssertEqual(recorded.first?.event.type, .queued)
             XCTAssertTrue(recorded.contains { $0.event.transition?.to == .running })
@@ -73,12 +80,20 @@ final class RealEngineTests: XCTestCase {
             XCTAssertEqual(result.outcome.state, .succeeded)
             XCTAssertEqual(result.outcome.effectiveSettings?.model, model.model)
             let image = try await client.exportPNG(result)
+            let reproduction = try client.reproduction(of: request)
+            let copy = try await runCopiedInvocation(reproduction.invocation, temporaryDirectory: root)
+            XCTAssertNotEqual(copy.jobId, result.jobId)
+            XCTAssertEqual(copy.engine.binarySha256, result.engine.binarySha256)
+            XCTAssertEqual(copy.outcome.effectiveSettings?.seed, result.outcome.effectiveSettings?.seed)
+            let replayed = try await client.exportPNG(copy)
+            XCTAssertEqual(replayed.artifact.sha256, image.artifact.sha256)
+            XCTAssertEqual(try replayed.verifiedBytes(), try image.verifiedBytes())
             XCTAssertEqual(image.artifact.image, Artifact.Image(width: 256, height: 256))
             let saved = client.session.directory.deletingLastPathComponent().appending(path: "saved.png")
             try image.save(to: saved)
             XCTAssertEqual(try Data(contentsOf: saved), try image.verifiedBytes())
             try FileManager.default.removeItem(at: saved)
-            print("S1 verified \(model.model) 256x256, \(recorded.count) events, admissible square \(admitted), \(image.artifact.sizeBytes) bytes, SHA-256 \(image.artifact.sha256)")
+            print("S2 verified \(model.model) 256x256, \(recorded.count) events, \(result.outcome.measurements?.count ?? 0) measurements, copied invocation matched, admissible square \(admitted), \(image.artifact.sizeBytes) bytes, SHA-256 \(image.artifact.sha256)")
         }
 
         let model = models[0]
@@ -89,23 +104,76 @@ final class RealEngineTests: XCTestCase {
             XCTFail("Expected a resource refusal")
         } catch EngineFailure.resourceRefused(let error) {
             XCTAssertEqual(error.code, .resourceRefused)
-            print("S1 2048x2048: resource_refused")
+            print("S2 2048x2048: resource_refused")
         }
 
+        let pid = try await daemonPID(runtimeRoot: root.appending(path: "r"))
         let events = EventRecorder()
-        let cancelResult = try await client.generate(request(model, side: 256, steps: model.steps?.max)) { event in
+        let interrupted = try await client.generate(request(model, side: 1024, steps: model.steps?.max)) { event in
             await events.record(event)
             if event.event.transition?.to == .running {
-                let snapshot = try await client.cancel(event.jobId)
-                XCTAssertTrue([.cancelling, .cancelled].contains(snapshot.state))
+                guard kill(pid, SIGKILL) == 0 else {
+                    throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
+                }
+                try await Self.restartAfterCrash(client)
             }
         }
-        let cancelledEvents = await events.events
-        XCTAssertTrue(cancelledEvents.contains { $0.event.transition?.to == .running })
-        XCTAssertEqual(cancelResult.outcome.state, .cancelled)
-        XCTAssertEqual(cancelResult.outcome.error?.code, .cancelled)
-        print("S1 running job cancelled")
+        let recorded = await events.events
+        XCTAssertTrue(recorded.contains { $0.event.transition?.to == .running })
+        XCTAssertEqual(interrupted.outcome.state, .interrupted)
+        XCTAssertEqual(interrupted.outcome.error?.code, .interrupted)
+        let durable = try await client.jobStatus(interrupted.jobId)
+        XCTAssertEqual(durable.state, .interrupted)
+        print("S2 acknowledged running job interrupted after daemon restart")
     }
+    private static func restartAfterCrash(_ client: EngineClient) async throws {
+        let deadline = ContinuousClock.now.advanced(by: .seconds(10))
+        while ContinuousClock.now < deadline {
+            // A status RPC can race the exiting daemon and lose its response.
+            if let status = try? await client.status(), status.state == .stopped {
+                let restarted = try await client.start()
+                XCTAssertEqual(restarted.state, .ready)
+                return
+            }
+            try await Task.sleep(for: .milliseconds(50))
+        }
+        throw EngineFailure.protocolError("The isolated daemon did not reach stopped after interruption.")
+    }
+
+    private func daemonPID(runtimeRoot: URL) async throws -> pid_t {
+        // Identify only the daemon listening on this test's private endpoint.
+        let lsof = CLIProcess(executable: URL(fileURLWithPath: "/usr/sbin/lsof"), environment: [:])
+        let endpoint = runtimeRoot.appending(path: "s").path
+        var matches: Set<pid_t> = []
+        for try await output in lsof.run(["-nP", "-a", "-c", "resutd", "-U", "-Fpn"], limit: 1_048_576, timeout: 10) {
+            guard case .data(let data) = output else { continue }
+            var pid: pid_t?
+            for line in String(decoding: data, as: UTF8.self).split(separator: "\n") {
+                if line.first == "p" { pid = pid_t(line.dropFirst()) }
+                if line == "n" + endpoint, let pid, pid > 1 { matches.insert(pid) }
+            }
+        }
+        XCTAssertEqual(matches.count, 1, "Expected one daemon for the isolated endpoint.")
+        return try XCTUnwrap(matches.first)
+    }
+
+}
+
+func runCopiedInvocation(_ invocation: String, temporaryDirectory: URL) async throws -> GenerationResult {
+    let shell = CLIProcess(executable: URL(fileURLWithPath: "/bin/sh"),
+                           environment: ["TMPDIR": temporaryDirectory.path])
+    var bytes = Data()
+    var exit: Int32?
+    for try await output in shell.run(["-c", invocation], limit: 1_048_576, timeout: 180) {
+        switch output {
+        case .data(let data): bytes = data
+        case .exit(let code): exit = code
+        }
+    }
+    guard exit == 0 else { throw EngineFailure.exitStatus(exit ?? -1, submissionUnconfirmed: false) }
+    let result = try Wire.decode(GenerationResult.self, from: bytes)
+    try result.outcome.validate()
+    return result
 }
 
 actor EventRecorder {
