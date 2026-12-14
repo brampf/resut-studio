@@ -44,6 +44,17 @@ digest. Copy request JSON or Copy CLI invocation to reproduce it with the same
 Engine build and model conversion. The invocation includes the configured CLI
 path and explicit advanced environment values.
 
+## Engine release verification
+
+Studio's release verification core uses the Engine's revision 1 Ed25519
+manifest and checks the signed identity, compatibility, freshness and
+archive bytes. Discovery is limited to the official Engine GitHub Releases
+and defaults to stable versions. A production pin is pending G10, so
+production verification currently fails closed and managed installation
+will arrive in S4. The tests use the published synthetic fixtures offline.
+See the [trust decision](docs/adr/0005-engine-release-trust.md) and
+[S3 checks](docs/validation/S3-release-verify.md).
+
 ## Documents
 
 - [Requirements](docs/requirements/Resut_Studio_Requirements.md)

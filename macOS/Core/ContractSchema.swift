@@ -79,6 +79,8 @@ enum ContractJSON: Codable, Equatable, Sendable {
                    !value.conforms(to: child, definitions: definitions) { return false }
             }
         case .array(let array):
+            if let minimum = rules["minItems"]?.number, Double(array.count) < minimum { return false }
+            if let maximum = rules["maxItems"]?.number, Double(array.count) > maximum { return false }
             if let items = rules["items"],
                !array.allSatisfy({ $0.conforms(to: items, definitions: definitions) }) { return false }
         case .string(let string):
@@ -119,12 +121,12 @@ enum ContractSchema {
     static func decodeDocument(_ name: String, from data: Data) throws -> ContractJSON {
         let document = try JSONDecoder().decode(ContractJSON.self, from: data)
         try validate(document, as: name)
-        try checkUniqueMembers(in: data)
+        try checkWireTokens(in: data)
         return document
     }
 
-    /// Scan the already parsed JSON for member names that a dictionary decoder would collapse.
-    static func checkUniqueMembers(in data: Data) throws {
+    /// Validate wire details lost by Foundation when decoding JSON to native values.
+    static func checkWireTokens(in data: Data, exactIntegers: Bool = false) throws {
         let bytes = Array(data)
         var objects: [Set<String>] = []
         var position = 0
@@ -134,6 +136,11 @@ enum ContractSchema {
             switch byte {
             case 123: objects.append([])
             case 125: _ = objects.popLast()
+            case 44:
+                let next = nextToken(in: bytes, after: position)
+                guard next == bytes.count || (bytes[next] != 93 && bytes[next] != 125) else {
+                    throw EngineFailure.protocolError("Engine JSON contains a trailing comma.")
+                }
             case 34:
                 let start = position - 1
                 while position < bytes.count, bytes[position] != 34 {
@@ -141,17 +148,48 @@ enum ContractSchema {
                     position += 1
                 }
                 position += 1
-                var next = position
-                while next < bytes.count, [9, 10, 13, 32].contains(bytes[next]) { next += 1 }
+                let next = nextToken(in: bytes, after: position)
                 if next < bytes.count, bytes[next] == 58, !objects.isEmpty {
                     let key = try JSONDecoder().decode(String.self, from: Data(bytes[start..<position]))
                     guard objects[objects.count - 1].insert(key).inserted else {
                         throw EngineFailure.protocolError("Engine JSON contains a repeated member name.")
                     }
                 }
+            case 45 where exactIntegers, 48...57 where exactIntegers:
+                let start = position - 1
+                while position < bytes.count, isNumberByte(bytes[position]) { position += 1 }
+                guard isExactInteger(bytes[start..<position]) else {
+                    throw EngineFailure.protocolError("Engine JSON contains a non-integer number.")
+                }
             default: break
             }
         }
+    }
+
+    private static func nextToken(in bytes: [UInt8], after offset: Int) -> Int {
+        var next = offset
+        while next < bytes.count, [9, 10, 13, 32].contains(bytes[next]) { next += 1 }
+        return next
+    }
+
+    private static func isNumberByte(_ byte: UInt8) -> Bool {
+        switch byte {
+        case 43, 45, 46, 48...57, 69, 101: true
+        default: false
+        }
+    }
+
+    private static func isExactInteger(_ token: ArraySlice<UInt8>) -> Bool {
+        let exponentIndex = token.firstIndex { $0 == 69 || $0 == 101 } ?? token.endIndex
+        let significand = token[..<exponentIndex]
+        let digits = significand.filter { (48...57).contains($0) }
+        if digits.allSatisfy({ $0 == 48 }) { return true }
+        let fractionalCount = significand.firstIndex(of: 46).map { exponentIndex - $0 - 1 } ?? 0
+        let trailingZeros = digits.reversed().prefix { $0 == 48 }.count
+        let exponent = exponentIndex == token.endIndex
+            ? 0
+            : Int(String(decoding: token[(exponentIndex + 1)...], as: UTF8.self))
+        return exponent.map { $0 >= fractionalCount - trailingZeros } ?? false
     }
 
     static func validate(_ document: ContractJSON, as name: String) throws {
@@ -165,9 +203,12 @@ enum ContractSchema {
     }
 }
 
-protocol ContractDocument: Codable {
+protocol ContractDocument: Decodable {
     static var schemaName: String { get }
+    static var exactIntegers: Bool { get }
 }
+
+extension ContractDocument { static var exactIntegers: Bool { false } }
 
 extension BuildIdentity: ContractDocument { static let schemaName = "build-identity" }
 extension Capabilities: ContractDocument { static let schemaName = "capabilities" }

@@ -4,7 +4,8 @@ Requirements: [docs/requirements/Resut_Studio_Requirements.md](docs/requirements
 Roles and review flow: [AGENTS.md](AGENTS.md). Engine interface baseline:
 `brampf/resut-engine` main `66a060d` (E3 merged, 2026-12-14). The baseline covers its
 README, `schemas/v1` with fixtures, and ADRs 0001–0020. Studio uses only that public
-interface. (The plan was first written against G6, commit `c5b8643` before the history
+interface. S3 pins the release interface separately at Engine `9cebce0`.
+(The plan was first written against G6, commit `c5b8643` before the history
 rewrite, `9330b49` after it.)
 
 Status values: `todo` · `in-progress` · `review` (candidate named, Claude reviews) ·
@@ -35,7 +36,7 @@ The user decisions at the end only block the milestones named there.
 |---|---|---|---|
 | S1 | Usable app: generate an image with the real Engine CLI/daemon and see and save it | Plan approval (U0, given 2026-12-14) | `done` |
 | S2 | Complete P0 generation client: progress, metrics, provenance, every error, accessibility | S1; E1 for size preflight (optional) | `done` |
-| S3 | Verify Engine release metadata against signed fixtures (installer core, no network) | S1; Engine follow-up E2 (done 2026-12-15) | `in-progress` |
+| S3 | Verify Engine release metadata against signed fixtures (installer core, no network) | S1; Engine follow-up E2 (done 2026-12-15) | `review` |
 | S4 | Managed Engine install, upgrade and rollback from official GitHub Releases | S3; a real signed Engine release | `blocked` (S3) |
 | S5 | Studio release pipeline and Sparkle self-update (G10 for the app) | S2; decisions U1–U2 | `blocked` (U1, U2) |
 | S6 | G9 qualification: the single final UI-test and accessibility pass, clean install, hardware/OS matrix, notices, docs | S2, S4, S5 | `todo` |
@@ -58,8 +59,7 @@ reads the Engine's private store.
 
 1. **Find.** Studio resolves one `resut` executable, in this order. First, a CLI path the
    user configured in Settings, which is an unmanaged external install (REL-013). Second,
-   once S4 exists, the managed launcher under
-   `~/Library/Application Support/de.brampf.resut.engine/versions/` (ADR 0002 layout).
+   once S4 exists, `current/bin/resut` in the managed Engine root (ADR 0002 layout).
    If neither exists, Studio shows first-run instructions. It does not search `PATH`:
    GUI apps do not inherit the shell's `PATH`, and a guessed binary is a trust problem.
 2. **Check.** Before submitting any work, Studio runs `resut --version --json` (build
@@ -93,8 +93,8 @@ reads the Engine's private store.
    It installs into the documented user-scoped versioned directory, never into the app
    bundle and never as root (REL-013). It drains, takes the maintenance lock and runs a
    health check through the public lifecycle commands (`maintenance drain|lock|health`,
-   REL-014). None of this exists on the Engine side yet (ADR 0004: "no installable
-   binary release"), so S3 is blocked on Engine follow-up E2.
+   REL-014). E2 defines these contracts at `9cebce0`. Production installation
+   depends on a signed Engine release and a reviewed pin from G10.
 
 ## Decision: 2048 capability versus budget
 
@@ -393,8 +393,8 @@ does not depend on Engine internals for any of them.
 
 ## S3 — Engine release metadata verification
 
-- **Status:** in-progress (started 2026-12-15; Engine E2 merged at Engine main `9cebce0`: release
-  manifest and key schemas, signed fixtures and ADR 0021) · **Role:** Codex implementation session · **Branch:** `m/s3-release-verify`
+- **Status** review · **Candidate** `4e77756` · **Role** Codex implementation
+  session · **Branch** `m/s3-release-verify` · **Engine revision** `9cebce0`
 - **Outcome:** a pure, tested verifier decides whether an offered Engine package may be
   installed. It checks the signature, the bound identity, compatibility, variant and
   freshness, and the exact size and SHA-256, before any byte is extracted or executed
@@ -410,6 +410,16 @@ does not depend on Engine internals for any of them.
   is tested against recorded responses only, with no live network in tests.
 - **Stop:** no key generation (U2) and no publishing. If the Engine signature scheme
   needs a third-party library, record its license before adding it.
+- **Checks (2026-12-15).** Offline CPU tier verified all 26 signed cases and all
+  six release schema rows. The complete native XCTest bundle ran directly with
+  37 passes, one opt-in GPU skip and zero failures. Debug and Release compiled.
+  All recorded fixture hashes matched.
+- **Review limits.** The sandbox denied communication with the Xcode test
+  manager after compilation, so the reviewer still needs the ordinary
+  `xcodebuild test` invocation. Release verification fails closed without
+  a G10 pin. S4 owns downloads, extraction, activation and the in-app installer.
+  See the [S3 checks](docs/validation/S3-release-verify.md) and
+  [trust ADR](docs/adr/0005-engine-release-trust.md).
 
 ## S4 — Managed Engine install, upgrade and rollback
 
@@ -505,5 +515,5 @@ decided above.
 
 ## Next action
 
-S3 (release verification) is in progress on `m/s3-release-verify`; Claude reviews it
-when it reaches review.
+Claude reviews S3 candidate `4e77756` on `m/s3-release-verify` against the
+published release contract and runs the full Xcode test command.

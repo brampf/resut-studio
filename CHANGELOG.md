@@ -21,3 +21,6 @@
 - Migrated Studio preferences to revision 2, improved storage error handling
   and bounded verified session staging. Editing a Settings field clears its
   previous Apply error.
+- Added offline-tested Engine release discovery and Ed25519 verification for
+  signed metadata and exact archive bytes. Production verification fails
+  closed until a reviewed Engine publisher pin is provisioned at G10.

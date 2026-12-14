@@ -1,0 +1,76 @@
+{
+  "$id": "urn:de.brampf.resut.engine:schema:v1:release-key",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "ReleaseKey",
+  "description": "A local pin with an issuance window and sequence floor, provisioned\nindependently of the offered release assets.",
+  "type": "object",
+  "properties": {
+    "first_sequence": {
+      "$ref": "#/$defs/Positive"
+    },
+    "key_id": {
+      "$ref": "#/$defs/Identifier"
+    },
+    "key_revision": {
+      "$ref": "#/$defs/Revision1"
+    },
+    "public_key_base64": {
+      "$ref": "#/$defs/ReleasePublicKey"
+    },
+    "purpose": {
+      "$ref": "#/$defs/ReleasePurpose"
+    },
+    "valid_from_unix": {
+      "$ref": "#/$defs/Count"
+    },
+    "valid_until_unix": {
+      "$ref": "#/$defs/Positive"
+    }
+  },
+  "additionalProperties": false,
+  "required": [
+    "key_revision",
+    "purpose",
+    "key_id",
+    "public_key_base64",
+    "valid_from_unix",
+    "valid_until_unix",
+    "first_sequence"
+  ],
+  "$defs": {
+    "Count": {
+      "type": "integer",
+      "maximum": 9007199254740991,
+      "minimum": 0
+    },
+    "Identifier": {
+      "type": "string",
+      "maxLength": 128,
+      "minLength": 1,
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]*$"
+    },
+    "Positive": {
+      "type": "integer",
+      "maximum": 9007199254740991,
+      "minimum": 1
+    },
+    "ReleasePublicKey": {
+      "type": "string",
+      "maxLength": 44,
+      "minLength": 44,
+      "pattern": "^[A-Za-z0-9+/]{42}[AEIMQUYcgkosw048]=$"
+    },
+    "ReleasePurpose": {
+      "type": "string",
+      "enum": [
+        "release",
+        "fixture"
+      ]
+    },
+    "Revision1": {
+      "type": "integer",
+      "maximum": 1,
+      "minimum": 1
+    }
+  }
+}

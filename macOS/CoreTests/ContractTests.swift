@@ -16,8 +16,10 @@ final class ContractTests: XCTestCase {
     func testEveryPinnedFixtureMatchesItsLabel() throws {
         let files = try FileManager.default.contentsOfDirectory(at: Self.directory, includingPropertiesForKeys: nil)
             .filter { $0.pathExtension == "json" }
-        XCTAssertEqual(files.count, 18)
+        XCTAssertEqual(files.count, 20)
         let types: [String: any ContractDocument.Type] = [
+            ReleaseManifest.schemaName: ReleaseManifest.self,
+            ReleasePin.schemaName: ReleasePin.self,
             BuildIdentity.schemaName: BuildIdentity.self,
             Capabilities.schemaName: Capabilities.self,
             DaemonStatus.schemaName: DaemonStatus.self,

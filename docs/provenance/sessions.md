@@ -45,3 +45,16 @@
   The GPU check used the public release CLI and selected the existing BF16 store
   through its public environment override.
 - No research handoff or accidental exposure occurred.
+
+## 2026-12-15 · S3 implementation
+
+- Role IMPLEMENTATION. Studio baseline `110b9a5`, including `AGENTS.md`,
+  the full plan, Studio requirements, and existing Studio core and tests.
+- Engine inputs at `9cebce089294775b3133e3011ceb6a1714078f43` were the public
+  README release, install and lifecycle sections, ADRs 0001–0021, the release
+  manifest and key schemas, their conformance fixtures, and the complete
+  `schemas/fixtures/release/` directory.
+- No research handoff or accidental exposure to Engine source, build internals,
+  stores or the research corpus occurred. Per-file input hashes are in the
+  [Engine source record](../../tests/fixtures/engine/v1/SOURCE.md). The discovery
+  response fixture was authored in Studio for offline replay.
