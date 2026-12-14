@@ -1,0 +1,47 @@
+{
+  "$id": "urn:de.brampf.resut.engine:schema:v1:client-hello",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "ClientHello",
+  "type": "object",
+  "properties": {
+    "discovery_revision": {
+      "$ref": "#/$defs/Revision1"
+    },
+    "ipc": {
+      "$ref": "#/$defs/RevisionRange"
+    }
+  },
+  "additionalProperties": false,
+  "required": [
+    "discovery_revision",
+    "ipc"
+  ],
+  "$defs": {
+    "InterfaceRevision": {
+      "type": "integer",
+      "maximum": 4294967295,
+      "minimum": 1
+    },
+    "Revision1": {
+      "type": "integer",
+      "maximum": 1,
+      "minimum": 1
+    },
+    "RevisionRange": {
+      "type": "object",
+      "properties": {
+        "max": {
+          "$ref": "#/$defs/InterfaceRevision"
+        },
+        "min": {
+          "$ref": "#/$defs/InterfaceRevision"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "min",
+        "max"
+      ]
+    }
+  }
+}

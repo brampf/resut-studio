@@ -1,0 +1,276 @@
+[
+  {
+    "label": "text-to-image",
+    "valid": true,
+    "instance": {
+      "request_revision": 1,
+      "task": "text_to_image",
+      "model": "example/synthetic-model",
+      "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "prompt": "A painted fern",
+      "width": 1024,
+      "height": 1024,
+      "seed": "000000000000002a",
+      "profile": "reference",
+      "parameters": {}
+    }
+  },
+  {
+    "label": "shell-characters-are-literal",
+    "valid": true,
+    "instance": {
+      "request_revision": 1,
+      "task": "text_to_image",
+      "model": "example/synthetic-model",
+      "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "prompt": "A painted fern",
+      "width": 1024,
+      "height": 1024,
+      "seed": "000000000000002a",
+      "profile": "reference",
+      "parameters": {},
+      "output_directory": "/Users/local/Exports/my images;$(literal)"
+    }
+  },
+  {
+    "label": "full-unsigned-seed",
+    "valid": true,
+    "instance": {
+      "request_revision": 1,
+      "task": "text_to_image",
+      "model": "example/synthetic-model",
+      "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "prompt": "A painted fern",
+      "width": 1024,
+      "height": 1024,
+      "seed": "ffffffffffffffff",
+      "profile": "reference",
+      "parameters": {
+        "guidance": null,
+        "optimizations": {
+          "cache": false
+        }
+      }
+    }
+  },
+  {
+    "label": "mathematical-integer",
+    "valid": true,
+    "instance": {
+      "request_revision": 1,
+      "task": "text_to_image",
+      "model": "example/synthetic-model",
+      "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "prompt": "A painted fern",
+      "width": 1.024e3,
+      "height": 1024,
+      "seed": "000000000000002a",
+      "profile": "reference",
+      "parameters": {}
+    }
+  },
+  {
+    "label": "unsupported-root-field",
+    "valid": false,
+    "instance": {
+      "request_revision": 1,
+      "task": "text_to_image",
+      "model": "example/synthetic-model",
+      "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "prompt": "A painted fern",
+      "width": 1024,
+      "height": 1024,
+      "seed": "000000000000002a",
+      "profile": "reference",
+      "parameters": {},
+      "negative_prompt": "surprise"
+    }
+  },
+  {
+    "label": "unsupported-parameter",
+    "valid": false,
+    "instance": {
+      "request_revision": 1,
+      "task": "text_to_image",
+      "model": "example/synthetic-model",
+      "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "prompt": "A painted fern",
+      "width": 1024,
+      "height": 1024,
+      "seed": "000000000000002a",
+      "profile": "reference",
+      "parameters": {
+        "negative_prompt": "surprise"
+      }
+    }
+  },
+  {
+    "label": "incompatible-request-revision",
+    "valid": false,
+    "instance": {
+      "request_revision": 2,
+      "task": "text_to_image",
+      "model": "example/synthetic-model",
+      "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "prompt": "A painted fern",
+      "width": 1024,
+      "height": 1024,
+      "seed": "000000000000002a",
+      "profile": "reference",
+      "parameters": {}
+    }
+  },
+  {
+    "label": "old-request-without-revision",
+    "valid": false,
+    "instance": {
+      "task": "text_to_image",
+      "model": "example/synthetic-model",
+      "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "prompt": "A painted fern",
+      "width": 1024,
+      "height": 1024,
+      "seed": "000000000000002a",
+      "profile": "reference",
+      "parameters": {}
+    }
+  },
+  {
+    "label": "relative-output",
+    "valid": false,
+    "instance": {
+      "request_revision": 1,
+      "task": "text_to_image",
+      "model": "example/synthetic-model",
+      "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "prompt": "A painted fern",
+      "width": 1024,
+      "height": 1024,
+      "seed": "000000000000002a",
+      "profile": "reference",
+      "parameters": {},
+      "output_directory": "../Exports"
+    }
+  },
+  {
+    "label": "nul-path",
+    "valid": false,
+    "instance": {
+      "request_revision": 1,
+      "task": "text_to_image",
+      "model": "example/synthetic-model",
+      "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "prompt": "A painted fern",
+      "width": 1024,
+      "height": 1024,
+      "seed": "000000000000002a",
+      "profile": "reference",
+      "parameters": {},
+      "output_directory": "/tmp/ab\u0000cd"
+    }
+  },
+  {
+    "label": "unsupported-task",
+    "valid": false,
+    "instance": {
+      "request_revision": 1,
+      "task": "image_to_image",
+      "model": "example/synthetic-model",
+      "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "prompt": "A painted fern",
+      "width": 1024,
+      "height": 1024,
+      "seed": "000000000000002a",
+      "profile": "reference",
+      "parameters": {}
+    }
+  },
+  {
+    "label": "fractional-dimension",
+    "valid": false,
+    "instance": {
+      "request_revision": 1,
+      "task": "text_to_image",
+      "model": "example/synthetic-model",
+      "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "prompt": "A painted fern",
+      "width": 1.5,
+      "height": 1024,
+      "seed": "000000000000002a",
+      "profile": "reference",
+      "parameters": {}
+    }
+  },
+  {
+    "label": "zero-dimension",
+    "valid": false,
+    "instance": {
+      "request_revision": 1,
+      "task": "text_to_image",
+      "model": "example/synthetic-model",
+      "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "prompt": "A painted fern",
+      "width": 1024,
+      "height": 0,
+      "seed": "000000000000002a",
+      "profile": "reference",
+      "parameters": {}
+    }
+  },
+  {
+    "label": "unsafe-integer",
+    "valid": false,
+    "instance": {
+      "request_revision": 1,
+      "task": "text_to_image",
+      "model": "example/synthetic-model",
+      "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "prompt": "A painted fern",
+      "width": 9007199254740992,
+      "height": 1024,
+      "seed": "000000000000002a",
+      "profile": "reference",
+      "parameters": {}
+    }
+  },
+  {
+    "label": "bad-optimization-key",
+    "valid": false,
+    "instance": {
+      "request_revision": 1,
+      "task": "text_to_image",
+      "model": "example/synthetic-model",
+      "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "prompt": "A painted fern",
+      "width": 1024,
+      "height": 1024,
+      "seed": "000000000000002a",
+      "profile": "reference",
+      "parameters": {
+        "optimizations": {
+          "cache/typo": false
+        }
+      }
+    }
+  },
+  {
+    "label": "long-optimization-key",
+    "valid": false,
+    "instance": {
+      "request_revision": 1,
+      "task": "text_to_image",
+      "model": "example/synthetic-model",
+      "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "prompt": "A painted fern",
+      "width": 1024,
+      "height": 1024,
+      "seed": "000000000000002a",
+      "profile": "reference",
+      "parameters": {
+        "optimizations": {
+          "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx": false
+        }
+      }
+    }
+  }
+]

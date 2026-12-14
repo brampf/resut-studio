@@ -1,0 +1,34 @@
+[
+  {
+    "label": "queued-cancelled",
+    "valid": true,
+    "instance": {
+      "from": "queued",
+      "to": "cancelled"
+    }
+  },
+  {
+    "label": "cancelling-interrupted",
+    "valid": true,
+    "instance": {
+      "from": "cancelling",
+      "to": "interrupted"
+    }
+  },
+  {
+    "label": "terminal-immutable",
+    "valid": false,
+    "instance": {
+      "from": "succeeded",
+      "to": "failed"
+    }
+  },
+  {
+    "label": "unknown-state",
+    "valid": false,
+    "instance": {
+      "from": "waiting",
+      "to": "running"
+    }
+  }
+]

@@ -1,0 +1,217 @@
+[
+  {
+    "label": "invalid_input",
+    "valid": true,
+    "instance": {
+      "error_revision": 1,
+      "code": "invalid_input",
+      "message": "invalid input",
+      "retryable": false,
+      "context": {}
+    },
+    "exit_code": 2
+  },
+  {
+    "label": "unsafe_path",
+    "valid": true,
+    "instance": {
+      "error_revision": 1,
+      "code": "unsafe_path",
+      "message": "unsafe path",
+      "retryable": false,
+      "context": {}
+    },
+    "exit_code": 2
+  },
+  {
+    "label": "unsupported_field",
+    "valid": true,
+    "instance": {
+      "error_revision": 1,
+      "code": "unsupported_field",
+      "message": "unsupported field",
+      "retryable": false,
+      "context": {
+        "field": "/parameters/negative_prompt"
+      }
+    },
+    "exit_code": 3
+  },
+  {
+    "label": "unsupported_capability",
+    "valid": true,
+    "instance": {
+      "error_revision": 1,
+      "code": "unsupported_capability",
+      "message": "unsupported capability",
+      "retryable": false,
+      "context": {}
+    },
+    "exit_code": 3
+  },
+  {
+    "label": "incompatible_version",
+    "valid": true,
+    "instance": {
+      "error_revision": 1,
+      "code": "incompatible_version",
+      "message": "incompatible version",
+      "retryable": false,
+      "context": {}
+    },
+    "exit_code": 3
+  },
+  {
+    "label": "unavailable",
+    "valid": true,
+    "instance": {
+      "error_revision": 1,
+      "code": "unavailable",
+      "message": "unavailable",
+      "retryable": false,
+      "context": {}
+    },
+    "exit_code": 4
+  },
+  {
+    "label": "not_found",
+    "valid": true,
+    "instance": {
+      "error_revision": 1,
+      "code": "not_found",
+      "message": "not found",
+      "retryable": false,
+      "context": {}
+    },
+    "exit_code": 4
+  },
+  {
+    "label": "permission_denied",
+    "valid": true,
+    "instance": {
+      "error_revision": 1,
+      "code": "permission_denied",
+      "message": "permission denied",
+      "retryable": false,
+      "context": {}
+    },
+    "exit_code": 4
+  },
+  {
+    "label": "execution_failed",
+    "valid": true,
+    "instance": {
+      "error_revision": 1,
+      "code": "execution_failed",
+      "message": "execution failed",
+      "retryable": false,
+      "context": {}
+    },
+    "exit_code": 5
+  },
+  {
+    "label": "integrity_failed",
+    "valid": true,
+    "instance": {
+      "error_revision": 1,
+      "code": "integrity_failed",
+      "message": "integrity failed",
+      "retryable": false,
+      "context": {}
+    },
+    "exit_code": 5
+  },
+  {
+    "label": "deadline_exceeded",
+    "valid": true,
+    "instance": {
+      "error_revision": 1,
+      "code": "deadline_exceeded",
+      "message": "deadline exceeded",
+      "retryable": false,
+      "context": {}
+    },
+    "exit_code": 5
+  },
+  {
+    "label": "cancelled",
+    "valid": true,
+    "instance": {
+      "error_revision": 1,
+      "code": "cancelled",
+      "message": "cancelled",
+      "retryable": false,
+      "context": {}
+    },
+    "exit_code": 6
+  },
+  {
+    "label": "interrupted",
+    "valid": true,
+    "instance": {
+      "error_revision": 1,
+      "code": "interrupted",
+      "message": "interrupted",
+      "retryable": false,
+      "context": {}
+    },
+    "exit_code": 6
+  },
+  {
+    "label": "queue_full",
+    "valid": true,
+    "instance": {
+      "error_revision": 1,
+      "code": "queue_full",
+      "message": "queue full",
+      "retryable": true,
+      "context": {}
+    },
+    "exit_code": 7
+  },
+  {
+    "label": "resource_refused",
+    "valid": true,
+    "instance": {
+      "error_revision": 1,
+      "code": "resource_refused",
+      "message": "resource refused",
+      "retryable": false,
+      "context": {}
+    },
+    "exit_code": 7
+  },
+  {
+    "label": "size_limit_exceeded",
+    "valid": true,
+    "instance": {
+      "error_revision": 1,
+      "code": "size_limit_exceeded",
+      "message": "size limit exceeded",
+      "retryable": false,
+      "context": {}
+    },
+    "exit_code": 7
+  },
+  {
+    "label": "unrecognized-code",
+    "valid": false,
+    "instance": {
+      "error_revision": 1,
+      "code": "unrecognized",
+      "message": "unrecognized",
+      "retryable": false,
+      "context": {}
+    }
+  },
+  {
+    "label": "missing-retryability",
+    "valid": false,
+    "instance": {
+      "error_revision": 1,
+      "code": "invalid_input",
+      "message": "invalid input",
+      "context": {}
+    }
+  }
+]

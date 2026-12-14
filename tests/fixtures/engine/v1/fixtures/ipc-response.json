@@ -1,0 +1,46 @@
+[
+  {
+    "label": "accepted",
+    "valid": true,
+    "instance": {
+      "ipc_revision": 1,
+      "reply": {
+        "kind": "accepted",
+        "submission": {
+          "job_id": "job-fixture",
+          "accepted_at_unix_ms": 1760000000000
+        }
+      }
+    }
+  },
+  {
+    "label": "queue-refusal",
+    "valid": true,
+    "instance": {
+      "ipc_revision": 1,
+      "reply": {
+        "kind": "error",
+        "error": {
+          "error_revision": 1,
+          "code": "queue_full",
+          "message": "queue full",
+          "retryable": true,
+          "context": {
+            "resource": "queue",
+            "limit": 16
+          }
+        }
+      }
+    }
+  },
+  {
+    "label": "unrecognized-reply",
+    "valid": false,
+    "instance": {
+      "ipc_revision": 1,
+      "reply": {
+        "kind": "debug_printf"
+      }
+    }
+  }
+]

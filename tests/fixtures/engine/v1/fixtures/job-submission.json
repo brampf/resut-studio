@@ -1,0 +1,17 @@
+[
+  {
+    "label": "acknowledged",
+    "valid": true,
+    "instance": {
+      "job_id": "job-fixture",
+      "accepted_at_unix_ms": 1760000000000
+    }
+  },
+  {
+    "label": "acknowledgement-requires-id",
+    "valid": false,
+    "instance": {
+      "accepted_at_unix_ms": 1760000000000
+    }
+  }
+]

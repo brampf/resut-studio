@@ -1,0 +1,218 @@
+[
+  {
+    "label": "succeeded",
+    "valid": true,
+    "instance": {
+      "result_revision": 1,
+      "engine": {
+        "engine_version": "0.1.0",
+        "git_commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "dirty": false,
+        "target": "aarch64-apple-darwin",
+        "toolchain": "rustc fixture",
+        "cargo_lock_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "profile": "release",
+        "variant": "minimal",
+        "features": [],
+        "compiler_flags": [],
+        "binary_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+      },
+      "job_id": "job-fixture",
+      "outcome": {
+        "state": "succeeded",
+        "outputs": [
+          {
+            "id": "image-fixture",
+            "media_type": "image/png",
+            "size_bytes": 123,
+            "sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "image": {
+              "width": 1024,
+              "height": 1024
+            }
+          }
+        ],
+        "effective_settings": {
+          "model": "example/synthetic-model",
+          "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "width": 1024,
+          "height": 1024,
+          "seed": "000000000000002a",
+          "profile": "reference",
+          "steps": 4,
+          "guidance": 0,
+          "scheduler": "fixture-schedule",
+          "hardware_path": "mlx_gpu",
+          "precision": [
+            {
+              "component": "transformer",
+              "weights": "bf16",
+              "arithmetic": "bf16",
+              "accumulator": "f32"
+            }
+          ],
+          "optimizations": {}
+        },
+        "warnings": []
+      }
+    },
+    "exit_code": 0
+  },
+  {
+    "label": "failed",
+    "valid": true,
+    "instance": {
+      "result_revision": 1,
+      "engine": {
+        "engine_version": "0.1.0",
+        "git_commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "dirty": false,
+        "target": "aarch64-apple-darwin",
+        "toolchain": "rustc fixture",
+        "cargo_lock_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "profile": "release",
+        "variant": "minimal",
+        "features": [],
+        "compiler_flags": [],
+        "binary_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+      },
+      "job_id": "job-fixture",
+      "outcome": {
+        "state": "failed",
+        "error": {
+          "error_revision": 1,
+          "code": "execution_failed",
+          "message": "execution failed",
+          "retryable": false,
+          "context": {
+            "job_id": "job-fixture"
+          }
+        }
+      }
+    },
+    "exit_code": 5
+  },
+  {
+    "label": "cancelled",
+    "valid": true,
+    "instance": {
+      "result_revision": 1,
+      "engine": {
+        "engine_version": "0.1.0",
+        "git_commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "dirty": false,
+        "target": "aarch64-apple-darwin",
+        "toolchain": "rustc fixture",
+        "cargo_lock_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "profile": "release",
+        "variant": "minimal",
+        "features": [],
+        "compiler_flags": [],
+        "binary_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+      },
+      "job_id": "job-fixture",
+      "outcome": {
+        "state": "cancelled",
+        "error": {
+          "error_revision": 1,
+          "code": "cancelled",
+          "message": "cancelled",
+          "retryable": false,
+          "context": {
+            "job_id": "job-fixture"
+          }
+        }
+      }
+    },
+    "exit_code": 6
+  },
+  {
+    "label": "interrupted",
+    "valid": true,
+    "instance": {
+      "result_revision": 1,
+      "engine": {
+        "engine_version": "0.1.0",
+        "git_commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "dirty": false,
+        "target": "aarch64-apple-darwin",
+        "toolchain": "rustc fixture",
+        "cargo_lock_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "profile": "release",
+        "variant": "minimal",
+        "features": [],
+        "compiler_flags": [],
+        "binary_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+      },
+      "job_id": "job-fixture",
+      "outcome": {
+        "state": "interrupted",
+        "error": {
+          "error_revision": 1,
+          "code": "interrupted",
+          "message": "interrupted",
+          "retryable": false,
+          "context": {
+            "job_id": "job-fixture"
+          }
+        }
+      }
+    },
+    "exit_code": 6
+  },
+  {
+    "label": "queued-is-not-final",
+    "valid": false,
+    "instance": {
+      "result_revision": 1,
+      "engine": {
+        "engine_version": "0.1.0",
+        "git_commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "dirty": false,
+        "target": "aarch64-apple-darwin",
+        "toolchain": "rustc fixture",
+        "cargo_lock_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "profile": "release",
+        "variant": "minimal",
+        "features": [],
+        "compiler_flags": [],
+        "binary_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+      },
+      "job_id": "job-fixture",
+      "outcome": {
+        "state": "queued"
+      }
+    }
+  },
+  {
+    "label": "mismatched-terminal-error",
+    "valid": false,
+    "instance": {
+      "result_revision": 1,
+      "engine": {
+        "engine_version": "0.1.0",
+        "git_commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "dirty": false,
+        "target": "aarch64-apple-darwin",
+        "toolchain": "rustc fixture",
+        "cargo_lock_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "profile": "release",
+        "variant": "minimal",
+        "features": [],
+        "compiler_flags": [],
+        "binary_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+      },
+      "job_id": "job-fixture",
+      "outcome": {
+        "state": "cancelled",
+        "error": {
+          "error_revision": 1,
+          "code": "interrupted",
+          "message": "interrupted",
+          "retryable": false,
+          "context": {}
+        }
+      }
+    }
+  }
+]

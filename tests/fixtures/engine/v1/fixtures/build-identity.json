@@ -1,0 +1,36 @@
+[
+  {
+    "label": "version-with-build-metadata",
+    "valid": true,
+    "instance": {
+      "engine_version": "0.1.0-rc.2+fixture.8",
+      "git_commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "dirty": false,
+      "target": "aarch64-apple-darwin",
+      "toolchain": "rustc fixture",
+      "cargo_lock_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "profile": "release",
+      "variant": "minimal",
+      "features": [],
+      "compiler_flags": [],
+      "binary_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+    }
+  },
+  {
+    "label": "semver-leading-zero",
+    "valid": false,
+    "instance": {
+      "engine_version": "00.1.0",
+      "git_commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "dirty": false,
+      "target": "aarch64-apple-darwin",
+      "toolchain": "rustc fixture",
+      "cargo_lock_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "profile": "release",
+      "variant": "minimal",
+      "features": [],
+      "compiler_flags": [],
+      "binary_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+    }
+  }
+]

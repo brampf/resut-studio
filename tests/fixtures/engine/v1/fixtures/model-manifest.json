@@ -1,0 +1,147 @@
+[
+  {
+    "label": "original-checkpoint",
+    "valid": true,
+    "instance": {
+      "manifest_revision": 1,
+      "model": "example/synthetic-model",
+      "upstream_repository": "example/synthetic-model",
+      "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "license": "Apache-2.0",
+      "pipeline": "fixture-pipeline",
+      "pipeline_revision": 1,
+      "files": [
+        {
+          "path": "transformer/example.safetensors",
+          "role": "transformer",
+          "size_bytes": 1024,
+          "sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "tensors": [
+            {
+              "name": "fixture.weight",
+              "shape": [
+                32,
+                32
+              ],
+              "dtype": "bf16"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "label": "converted-checkpoint",
+    "valid": true,
+    "instance": {
+      "manifest_revision": 1,
+      "model": "example/synthetic-model",
+      "upstream_repository": "example/synthetic-model",
+      "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "license": "Apache-2.0",
+      "pipeline": "fixture-pipeline",
+      "pipeline_revision": 1,
+      "files": [
+        {
+          "path": "transformer/example.safetensors",
+          "role": "transformer",
+          "size_bytes": 1024,
+          "sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "tensors": [
+            {
+              "name": "fixture.weight",
+              "shape": [
+                32,
+                32
+              ],
+              "dtype": "bf16"
+            }
+          ]
+        }
+      ],
+      "conversion": {
+        "format": "fixture",
+        "revision": 1,
+        "files": [
+          {
+            "path": "transformer/example.safetensors",
+            "role": "transformer",
+            "size_bytes": 1024,
+            "sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "tensors": [
+              {
+                "name": "fixture.weight",
+                "shape": [
+                  32,
+                  32
+                ],
+                "dtype": "bf16"
+              }
+            ]
+          }
+        ],
+        "quantization": {
+          "mode": "none"
+        }
+      }
+    }
+  },
+  {
+    "label": "missing-upstream-revision",
+    "valid": false,
+    "instance": {
+      "manifest_revision": 1,
+      "model": "example/synthetic-model",
+      "upstream_repository": "example/synthetic-model",
+      "license": "Apache-2.0",
+      "pipeline": "fixture-pipeline",
+      "pipeline_revision": 1,
+      "files": [
+        {
+          "path": "transformer/example.safetensors",
+          "role": "transformer",
+          "size_bytes": 1024,
+          "sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "tensors": [
+            {
+              "name": "fixture.weight",
+              "shape": [
+                32,
+                32
+              ],
+              "dtype": "bf16"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "label": "unknown-dtype",
+    "valid": false,
+    "instance": {
+      "manifest_revision": 1,
+      "model": "example/synthetic-model",
+      "upstream_repository": "example/synthetic-model",
+      "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "license": "Apache-2.0",
+      "pipeline": "fixture-pipeline",
+      "pipeline_revision": 1,
+      "files": [
+        {
+          "path": "transformer/example.safetensors",
+          "role": "transformer",
+          "size_bytes": 1024,
+          "sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "tensors": [
+            {
+              "name": "weight",
+              "shape": [],
+              "dtype": "float128"
+            }
+          ]
+        }
+      ]
+    }
+  }
+]

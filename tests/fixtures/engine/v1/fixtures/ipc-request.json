@@ -1,0 +1,69 @@
+[
+  {
+    "label": "detached-generation",
+    "valid": true,
+    "instance": {
+      "ipc_revision": 1,
+      "command": {
+        "op": "generate",
+        "request": {
+          "request_revision": 1,
+          "task": "text_to_image",
+          "model": "example/synthetic-model",
+          "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "prompt": "A painted fern",
+          "width": 1024,
+          "height": 1024,
+          "seed": "000000000000002a",
+          "profile": "reference",
+          "parameters": {}
+        },
+        "delivery": "detach"
+      }
+    }
+  },
+  {
+    "label": "positional-page-in-tagged-command",
+    "valid": false,
+    "instance": {
+      "ipc_revision": 1,
+      "command": {
+        "op": "model_list",
+        "page": [25, null]
+      }
+    }
+  },
+  {
+    "label": "job-wait-events",
+    "valid": true,
+    "instance": {
+      "ipc_revision": 1,
+      "command": {
+        "op": "job_wait",
+        "job_id": "job-fixture",
+        "events": true
+      }
+    }
+  },
+  {
+    "label": "incompatible-ipc-revision",
+    "valid": false,
+    "instance": {
+      "ipc_revision": 2,
+      "command": {
+        "op": "status"
+      }
+    }
+  },
+  {
+    "label": "unknown-field-on-empty-command",
+    "valid": false,
+    "instance": {
+      "ipc_revision": 1,
+      "command": {
+        "op": "status",
+        "unexpected": true
+      }
+    }
+  }
+]

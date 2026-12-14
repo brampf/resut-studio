@@ -33,7 +33,7 @@ The user decisions at the end only block the milestones named there.
 
 | ID | Outcome | Depends on | Status |
 |---|---|---|---|
-| S1 | Usable app: generate an image with the real Engine CLI/daemon and see and save it | Plan approval (U0, given 2026-12-14) | `in-progress` |
+| S1 | Usable app: generate an image with the real Engine CLI/daemon and see and save it | Plan approval (U0, given 2026-12-14) | `needs-user` (E3) |
 | S2 | Complete P0 generation client: progress, metrics, provenance, every error, accessibility | S1; E1 for size preflight (optional) | `todo` |
 | S3 | Verify Engine release metadata against signed fixtures (installer core, no network) | S1; Engine follow-up E2 | `blocked` (E2) |
 | S4 | Managed Engine install, upgrade and rollback from official GitHub Releases | S3; a real signed Engine release | `blocked` (S3) |
@@ -213,7 +213,7 @@ does not depend on Engine internals for any of them.
 
 ## S1 — First image through the real Engine
 
-- **Status:** in-progress (started 2026-12-14 after U0) · **Role:** Codex implementation session · **Branch:** `m/s1-first-image`
+- **Status:** needs-user (E3) · **Role:** Codex implementation session · **Branch:** `m/s1-first-image`
 - **Outcome:** Resut Studio starts and finds a configured `resut` CLI, checks its version
   and capabilities, and starts the daemon on request. It generates an image with
   FLUX.2 Klein 4B or Z-Image-Turbo, shows progress, can cancel, previews the PNG and
@@ -258,6 +258,12 @@ does not depend on Engine internals for any of them.
   read `objects/` directly. Model import and download UI, installer and updater, and
   metrics panels are out of scope. Any change to Engine contracts goes back to the user
   as an Engine follow-up.
+
+- **Checkpoint (2026-12-14):** Debug build and fixture SHA-256 checks passed.
+  The GPU core test connected and generated FLUX at 256². The Engine CLI
+  rejected the documented export command at parsing, so S1 paused at E3.
+  See [S1 validation](docs/validation/S1-first-image.md) for reproduction,
+  remaining test coverage and the reviewer journey.
 
 ## S2 — Complete P0 generation client
 
@@ -413,6 +419,7 @@ decided above.
 
 ## Next action
 
-S1 is in progress in a Codex implementation session on `m/s1-first-image`, pointed
-at this file and the Engine public interface at `20fcaff`. E1–E3 still wait: the
-Engine plan gets an E1 milestone only if the user approves U6.
+S1 is paused at E3. The decision owner can authorize an Engine follow-up to
+expose and verify the documented artifact export command. Resume from
+`m/s1-first-image` once an approved Engine build supports the client-owned
+export directory.
