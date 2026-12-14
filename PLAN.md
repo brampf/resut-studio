@@ -215,7 +215,7 @@ does not depend on Engine internals for any of them.
 
 ## S1 — First image through the real Engine
 
-- **Status:** review · **Candidate:** `571d555` · **Role:** Codex implementation session · **Branch:** `m/s1-first-image`
+- **Status:** review · **Candidate:** `b4fff2f` · **Role:** Codex implementation session · **Branch:** `m/s1-first-image`
 - **Outcome:** Resut Studio starts and finds a configured `resut` CLI, checks its version
   and capabilities, and starts the daemon on request. It generates an image with
   FLUX.2 Klein 4B or Z-Image-Turbo, shows progress, can cancel, previews the PNG and
@@ -261,9 +261,11 @@ does not depend on Engine internals for any of them.
   metrics panels are out of scope. Any change to Engine contracts goes back to the user
   as an Engine follow-up.
 
-- **Checks (2026-12-14):** arm64 Debug build; 17 passing CPU unit, contract and
-  mock-CLI tests; 36 matching fixture hashes and 96 labelled cases. The opt-in GPU
-  core test against Engine `66a060d` passed both 256² generations with JSONL
+- **Checks (2026-12-14):** arm64 Debug and Release builds use the embedded core
+  framework's `@rpath` install name. The Debug app opened its first-run window
+  and stayed running for seven seconds with an empty profile. All 17 CPU tests
+  passed again, covering 96 labelled cases across 36 pinned files. The prior
+  opt-in GPU core test against Engine `66a060d` passed both 256² generations with JSONL
   progress and verified PNG export and save, the 2048² default-budget refusal,
   running-job cancellation, and daemon stop.
 - **Review limits:** the GPU run used the Standard release CLI and BF16 store.
@@ -424,7 +426,7 @@ decided above.
 
 ## Next action
 
-Claude reviews S1 on `m/s1-first-image` at implementation candidate `571d555`
+Claude reviews S1 on `m/s1-first-image` at implementation candidate `b4fff2f`
 and conducts the in-app journey using the Debug app and Engine `66a060d`.
 Follow [S1 validation](docs/validation/S1-first-image.md) for launch instructions
 and screenshot states.

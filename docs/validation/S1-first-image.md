@@ -1,16 +1,18 @@
 # S1 validation · First image through the real Engine
 
-**Status: review.** Implementation candidate `571d555` passed the CPU and
-real-Engine core checks on Apple Silicon. Claude owns the in-app journey and
-screenshots. The earlier Engine build at `20fcaff` rejected the export command
+**Status: review.** Implementation candidate `b4fff2f` passed the CPU suite and
+the first-run launch check on Apple Silicon. The previous implementation
+candidate `571d555` passed the real-Engine core check. Claude owns the remaining
+in-app journey and screenshots. The earlier Engine build at `20fcaff` rejected the export command
 during parsing. E3 implemented that command, and Studio completed the journey
 against `66a060d` through the public CLI.
 
 ## Commands and results
 
-- **Build.** The [README build command](../../README.md#build-and-test) succeeded
-  with Xcode 27.2 (27B52) on macOS 27.2.1 (26B131), native arm64. The Debug app is
-  at `build/DerivedData/Build/Products/Debug/Resut Studio.app`.
+- **Build and launch.** Debug and Release built with Xcode 27.2 (27B52) on
+  macOS 27.2.1 (26B131), native arm64. The Debug app is at
+  `build/DerivedData/Build/Products/Debug/Resut Studio.app`. See the install-name
+  and launch check below.
 - **CPU unit and contract tier.** The [README test command](../../README.md#build-and-test)
   ran 17 tests with zero failures and explicitly excluded `RealEngineTests`.
   All 36 file hashes matched. All 96 fixture cases matched their labels
@@ -29,8 +31,9 @@ against `66a060d` through the public CLI.
   job after its running event and received a terminal `cancelled` result. The
   final explicit stop and status both reported `stopped`.
 - **Review limits.** The GPU check used the Standard release build, existing
-  BF16 store, and isolated data and runtime roots. The reference app launch,
-  screenshots, UI controls and process tree are for the reviewer to observe.
+  BF16 store, and isolated data and runtime roots. The packaging fix was checked
+  with CPU tests and a first-run launch. The in-app generation, save, cancellation,
+  refusal and process tree, along with screenshots, remain with the reviewer.
 
 | Model | JSONL events | Admissible square side | PNG bytes | PNG SHA-256 |
 |---|---:|---:|---:|---|
@@ -47,6 +50,40 @@ Both executables reported Engine 0.1.0, commit
 |---|---|
 | `resut` | `412faaa002054f4e1e50b00a238a7a99c61a1ec40f0afdaee24db106ab84128a` |
 | `resutd` | `b61d854e9ce5cdb11f4a5a561ecded50dfd990ec0f6f47b2aed76eaa125cb8bb` |
+
+### Framework install name and first-run launch
+
+The review of `8f09f28` found that dyld aborted because the Debug app's dylib
+referenced the embedded framework under `/Library/Frameworks`. The
+`ResutStudioCore` target now sets `DYLIB_INSTALL_NAME_BASE = @rpath` in both
+configurations. The built framework ID and the app's dependency matched the
+relative install name in Debug and Release. The test target can load the
+framework from the build products directory, so run this check after rebuilding
+both configurations whenever framework packaging changes.
+
+```sh
+(
+  set -eu
+  products=build/DerivedData/Build/Products
+  framework=ResutStudioCore.framework/Versions/A/ResutStudioCore
+  expected="@rpath/$framework"
+  for configuration in Debug Release; do
+    app="$products/$configuration/Resut Studio.app"
+    otool -D "$app/Contents/Frameworks/$framework" | grep -Fx "$expected"
+    binary='Resut Studio'
+    if [ "$configuration" = Debug ]; then binary='Resut Studio.debug.dylib'; fi
+    otool -L "$app/Contents/MacOS/$binary" |
+      awk -v expected="$expected" '$1 == expected { print $1; found = 1 } END { exit !found }'
+  done
+)
+```
+
+The launch check ran the Debug executable with an isolated home under `build/`
+and an empty Studio preference override. Read-only WindowServer metadata showed
+an on-screen window belonging to that process at three and seven seconds, and
+the isolated session directory existed and remained empty. The probe then
+terminated and reaped only the process it started. The check used no Engine
+launch, GPU work, screenshots or GUI automation.
 
 ### Reproduce the core check
 
