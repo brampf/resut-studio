@@ -1,0 +1,190 @@
+{
+  "$id": "urn:de.brampf.resut.engine:schema:v1:daemon-status",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "DaemonStatus",
+  "type": "object",
+  "properties": {
+    "active_job": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Identifier"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "engine": {
+      "$ref": "#/$defs/BuildIdentity"
+    },
+    "maintenance_locked": {
+      "type": "boolean"
+    },
+    "measurement_lease": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/MeasurementLease"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "state": {
+      "$ref": "#/$defs/DaemonState"
+    },
+    "waiting_jobs": {
+      "$ref": "#/$defs/Count"
+    }
+  },
+  "additionalProperties": false,
+  "required": [
+    "state",
+    "engine",
+    "waiting_jobs",
+    "maintenance_locked"
+  ],
+  "$defs": {
+    "BuildIdentity": {
+      "type": "object",
+      "properties": {
+        "binary_sha256": {
+          "$ref": "#/$defs/Sha256"
+        },
+        "cargo_lock_sha256": {
+          "$ref": "#/$defs/Sha256"
+        },
+        "compiler_flags": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Message"
+          }
+        },
+        "dirty": {
+          "type": "boolean"
+        },
+        "engine_version": {
+          "$ref": "#/$defs/SemVer"
+        },
+        "features": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Feature"
+          }
+        },
+        "git_commit": {
+          "$ref": "#/$defs/GitHash"
+        },
+        "profile": {
+          "$ref": "#/$defs/Identifier"
+        },
+        "target": {
+          "$ref": "#/$defs/Identifier"
+        },
+        "toolchain": {
+          "$ref": "#/$defs/Message"
+        },
+        "variant": {
+          "$ref": "#/$defs/BuildVariant"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "engine_version",
+        "git_commit",
+        "dirty",
+        "target",
+        "toolchain",
+        "cargo_lock_sha256",
+        "profile",
+        "variant",
+        "features",
+        "compiler_flags",
+        "binary_sha256"
+      ]
+    },
+    "BuildVariant": {
+      "type": "string",
+      "enum": [
+        "minimal",
+        "standard",
+        "observable",
+        "research"
+      ]
+    },
+    "Count": {
+      "type": "integer",
+      "maximum": 9007199254740991,
+      "minimum": 0
+    },
+    "DaemonState": {
+      "type": "string",
+      "enum": [
+        "stopped",
+        "starting",
+        "ready",
+        "draining",
+        "stopping"
+      ]
+    },
+    "Feature": {
+      "type": "string",
+      "enum": [
+        "telemetry",
+        "profiling",
+        "diagnostics",
+        "mcp"
+      ]
+    },
+    "GitHash": {
+      "type": "string",
+      "maxLength": 40,
+      "minLength": 40,
+      "pattern": "^[a-f0-9]{40}$"
+    },
+    "Identifier": {
+      "type": "string",
+      "maxLength": 128,
+      "minLength": 1,
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]*$"
+    },
+    "MeasurementLease": {
+      "type": "object",
+      "properties": {
+        "acquired_unix_ms": {
+          "$ref": "#/$defs/Count"
+        },
+        "expires_unix_ms": {
+          "$ref": "#/$defs/Count"
+        },
+        "holder": {
+          "$ref": "#/$defs/Identifier"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "holder",
+        "acquired_unix_ms",
+        "expires_unix_ms"
+      ]
+    },
+    "Message": {
+      "type": "string",
+      "maxLength": 4096,
+      "minLength": 1,
+      "pattern": "^[^\\x00]*$"
+    },
+    "SemVer": {
+      "type": "string",
+      "maxLength": 128,
+      "minLength": 5,
+      "pattern": "^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)(-(0|[1-9][0-9]*|[0-9]*[A-Za-z-][0-9A-Za-z-]*)(\\.(0|[1-9][0-9]*|[0-9]*[A-Za-z-][0-9A-Za-z-]*))*)?(\\+[0-9A-Za-z-]+(\\.[0-9A-Za-z-]+)*)?$"
+    },
+    "Sha256": {
+      "type": "string",
+      "maxLength": 64,
+      "minLength": 64,
+      "pattern": "^[a-f0-9]{64}$"
+    }
+  }
+}

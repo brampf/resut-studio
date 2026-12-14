@@ -1,0 +1,554 @@
+{
+  "$id": "urn:de.brampf.resut.engine:schema:v1:evidence-bundle",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "EvidenceBundle",
+  "type": "object",
+  "properties": {
+    "bundle_revision": {
+      "$ref": "#/$defs/Revision1"
+    },
+    "engine": {
+      "$ref": "#/$defs/BuildIdentity"
+    },
+    "environment": {
+      "$ref": "#/$defs/Environment"
+    },
+    "job_id": {
+      "$ref": "#/$defs/Identifier"
+    },
+    "measurements": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/Measurement"
+      }
+    },
+    "model": {
+      "$ref": "#/$defs/ModelId"
+    },
+    "model_revision": {
+      "$ref": "#/$defs/GitHash"
+    },
+    "outputs": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/BundleArtifact"
+      }
+    },
+    "run_id": {
+      "$ref": "#/$defs/Identifier"
+    },
+    "suite": {
+      "$ref": "#/$defs/Identifier"
+    },
+    "suite_revision": {
+      "$ref": "#/$defs/Identifier"
+    },
+    "trial_id": {
+      "$ref": "#/$defs/Identifier"
+    }
+  },
+  "additionalProperties": false,
+  "required": [
+    "bundle_revision",
+    "run_id",
+    "trial_id",
+    "job_id",
+    "suite",
+    "suite_revision",
+    "model",
+    "model_revision",
+    "engine",
+    "environment",
+    "measurements",
+    "outputs"
+  ],
+  "$defs": {
+    "Artifact": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/Identifier"
+        },
+        "image": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ImageSize"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "media_type": {
+          "$ref": "#/$defs/MimeType"
+        },
+        "sha256": {
+          "$ref": "#/$defs/Sha256"
+        },
+        "size_bytes": {
+          "$ref": "#/$defs/Count"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "media_type",
+        "size_bytes",
+        "sha256"
+      ]
+    },
+    "BuildIdentity": {
+      "type": "object",
+      "properties": {
+        "binary_sha256": {
+          "$ref": "#/$defs/Sha256"
+        },
+        "cargo_lock_sha256": {
+          "$ref": "#/$defs/Sha256"
+        },
+        "compiler_flags": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Message"
+          }
+        },
+        "dirty": {
+          "type": "boolean"
+        },
+        "engine_version": {
+          "$ref": "#/$defs/SemVer"
+        },
+        "features": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Feature"
+          }
+        },
+        "git_commit": {
+          "$ref": "#/$defs/GitHash"
+        },
+        "profile": {
+          "$ref": "#/$defs/Identifier"
+        },
+        "target": {
+          "$ref": "#/$defs/Identifier"
+        },
+        "toolchain": {
+          "$ref": "#/$defs/Message"
+        },
+        "variant": {
+          "$ref": "#/$defs/BuildVariant"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "engine_version",
+        "git_commit",
+        "dirty",
+        "target",
+        "toolchain",
+        "cargo_lock_sha256",
+        "profile",
+        "variant",
+        "features",
+        "compiler_flags",
+        "binary_sha256"
+      ]
+    },
+    "BuildVariant": {
+      "type": "string",
+      "enum": [
+        "minimal",
+        "standard",
+        "observable",
+        "research"
+      ]
+    },
+    "BundleArtifact": {
+      "type": "object",
+      "properties": {
+        "artifact": {
+          "$ref": "#/$defs/Artifact"
+        },
+        "path": {
+          "$ref": "#/$defs/PortablePath"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "artifact",
+        "path"
+      ]
+    },
+    "Clock": {
+      "type": "string",
+      "enum": [
+        "none",
+        "host_monotonic",
+        "device"
+      ]
+    },
+    "Count": {
+      "type": "integer",
+      "maximum": 9007199254740991,
+      "minimum": 0
+    },
+    "DurationClock": {
+      "type": "string",
+      "enum": [
+        "host_monotonic",
+        "device"
+      ]
+    },
+    "Environment": {
+      "type": "object",
+      "properties": {
+        "architecture": {
+          "$ref": "#/$defs/Identifier"
+        },
+        "hardware": {
+          "$ref": "#/$defs/Message"
+        },
+        "memory_bytes": {
+          "$ref": "#/$defs/Positive"
+        },
+        "os": {
+          "$ref": "#/$defs/Identifier"
+        },
+        "os_version": {
+          "$ref": "#/$defs/Identifier"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "os",
+        "os_version",
+        "architecture",
+        "hardware",
+        "memory_bytes"
+      ]
+    },
+    "Feature": {
+      "type": "string",
+      "enum": [
+        "telemetry",
+        "profiling",
+        "diagnostics",
+        "mcp"
+      ]
+    },
+    "FiniteNumber": {
+      "type": "number"
+    },
+    "GitHash": {
+      "type": "string",
+      "maxLength": 40,
+      "minLength": 40,
+      "pattern": "^[a-f0-9]{40}$"
+    },
+    "Identifier": {
+      "type": "string",
+      "maxLength": 128,
+      "minLength": 1,
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]*$"
+    },
+    "ImageSize": {
+      "type": "object",
+      "properties": {
+        "height": {
+          "$ref": "#/$defs/Positive"
+        },
+        "width": {
+          "$ref": "#/$defs/Positive"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "width",
+        "height"
+      ]
+    },
+    "Measurement": {
+      "type": "object",
+      "properties": {
+        "metric": {
+          "$ref": "#/$defs/Identifier"
+        },
+        "observation": {
+          "$ref": "#/$defs/Observation"
+        },
+        "source": {
+          "$ref": "#/$defs/Identifier"
+        },
+        "stage": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Identifier"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "unit": {
+          "$ref": "#/$defs/Unit"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "metric",
+        "unit",
+        "source",
+        "observation"
+      ]
+    },
+    "MeasurementMethod": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "aggregation": {
+              "type": "string",
+              "const": "instant"
+            },
+            "clock": {
+              "$ref": "#/$defs/Clock"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "aggregation",
+            "clock"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "aggregation": {
+              "type": "string",
+              "const": "duration"
+            },
+            "clock": {
+              "$ref": "#/$defs/DurationClock"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "aggregation",
+            "clock"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "aggregation": {
+              "type": "string",
+              "const": "sum"
+            },
+            "clock": {
+              "$ref": "#/$defs/Clock"
+            },
+            "sample_count": {
+              "$ref": "#/$defs/Positive"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "aggregation",
+            "clock",
+            "sample_count"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "aggregation": {
+              "type": "string",
+              "const": "mean"
+            },
+            "clock": {
+              "$ref": "#/$defs/Clock"
+            },
+            "sample_count": {
+              "$ref": "#/$defs/Positive"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "aggregation",
+            "clock",
+            "sample_count"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "aggregation": {
+              "type": "string",
+              "const": "sampled_peak"
+            },
+            "clock": {
+              "$ref": "#/$defs/DurationClock"
+            },
+            "sample_count": {
+              "$ref": "#/$defs/Positive"
+            },
+            "target_interval_ns": {
+              "$ref": "#/$defs/Positive"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "aggregation",
+            "clock",
+            "sample_count",
+            "target_interval_ns"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "aggregation": {
+              "type": "string",
+              "const": "high_water"
+            },
+            "clock": {
+              "$ref": "#/$defs/Clock"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "aggregation",
+            "clock"
+          ]
+        }
+      ]
+    },
+    "Message": {
+      "type": "string",
+      "maxLength": 4096,
+      "minLength": 1,
+      "pattern": "^[^\\x00]*$"
+    },
+    "MimeType": {
+      "type": "string",
+      "maxLength": 128,
+      "minLength": 3,
+      "pattern": "^[a-z0-9][a-z0-9.+-]*/[a-z0-9][a-z0-9.+-]*$"
+    },
+    "ModelId": {
+      "type": "string",
+      "maxLength": 256,
+      "minLength": 3,
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]*/[A-Za-z0-9][A-Za-z0-9_.-]*$"
+    },
+    "Observation": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "availability": {
+              "type": "string",
+              "const": "measured"
+            },
+            "method": {
+              "$ref": "#/$defs/MeasurementMethod"
+            },
+            "value": {
+              "$ref": "#/$defs/FiniteNumber"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "availability",
+            "value",
+            "method"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "availability": {
+              "type": "string",
+              "const": "estimated"
+            },
+            "method": {
+              "$ref": "#/$defs/MeasurementMethod"
+            },
+            "reason": {
+              "$ref": "#/$defs/Message"
+            },
+            "value": {
+              "$ref": "#/$defs/FiniteNumber"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "availability",
+            "value",
+            "method",
+            "reason"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "availability": {
+              "type": "string",
+              "const": "unavailable"
+            },
+            "reason": {
+              "$ref": "#/$defs/Message"
+            },
+            "value": {
+              "type": "null"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "availability",
+            "value",
+            "reason"
+          ]
+        }
+      ]
+    },
+    "PortablePath": {
+      "type": "string",
+      "maxLength": 240,
+      "minLength": 1,
+      "pattern": "^[A-Za-z0-9_-]([A-Za-z0-9_.-]*[A-Za-z0-9_-])?(/[A-Za-z0-9_-]([A-Za-z0-9_.-]*[A-Za-z0-9_-])?)*$"
+    },
+    "Positive": {
+      "type": "integer",
+      "maximum": 9007199254740991,
+      "minimum": 1
+    },
+    "Revision1": {
+      "type": "integer",
+      "maximum": 1,
+      "minimum": 1
+    },
+    "SemVer": {
+      "type": "string",
+      "maxLength": 128,
+      "minLength": 5,
+      "pattern": "^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)(-(0|[1-9][0-9]*|[0-9]*[A-Za-z-][0-9A-Za-z-]*)(\\.(0|[1-9][0-9]*|[0-9]*[A-Za-z-][0-9A-Za-z-]*))*)?(\\+[0-9A-Za-z-]+(\\.[0-9A-Za-z-]+)*)?$"
+    },
+    "Sha256": {
+      "type": "string",
+      "maxLength": 64,
+      "minLength": 64,
+      "pattern": "^[a-f0-9]{64}$"
+    },
+    "Unit": {
+      "type": "string",
+      "enum": [
+        "nanoseconds",
+        "bytes",
+        "count",
+        "ratio"
+      ]
+    }
+  }
+}

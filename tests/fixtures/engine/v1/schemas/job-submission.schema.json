@@ -1,0 +1,32 @@
+{
+  "$id": "urn:de.brampf.resut.engine:schema:v1:job-submission",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "JobSubmission",
+  "type": "object",
+  "properties": {
+    "accepted_at_unix_ms": {
+      "$ref": "#/$defs/Count"
+    },
+    "job_id": {
+      "$ref": "#/$defs/Identifier"
+    }
+  },
+  "additionalProperties": false,
+  "required": [
+    "job_id",
+    "accepted_at_unix_ms"
+  ],
+  "$defs": {
+    "Count": {
+      "type": "integer",
+      "maximum": 9007199254740991,
+      "minimum": 0
+    },
+    "Identifier": {
+      "type": "string",
+      "maxLength": 128,
+      "minLength": 1,
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]*$"
+    }
+  }
+}

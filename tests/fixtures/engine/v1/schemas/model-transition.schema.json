@@ -1,0 +1,113 @@
+{
+  "$id": "urn:de.brampf.resut.engine:schema:v1:model-transition",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "ModelTransition",
+  "type": "object",
+  "properties": {
+    "from": {
+      "$ref": "#/$defs/ModelState"
+    },
+    "to": {
+      "$ref": "#/$defs/ModelState"
+    }
+  },
+  "additionalProperties": false,
+  "oneOf": [
+    {
+      "properties": {
+        "from": {
+          "const": "absent"
+        },
+        "to": {
+          "enum": [
+            "available"
+          ]
+        }
+      }
+    },
+    {
+      "properties": {
+        "from": {
+          "const": "available"
+        },
+        "to": {
+          "enum": [
+            "absent",
+            "loading",
+            "error"
+          ]
+        }
+      }
+    },
+    {
+      "properties": {
+        "from": {
+          "const": "loading"
+        },
+        "to": {
+          "enum": [
+            "resident",
+            "available",
+            "error"
+          ]
+        }
+      }
+    },
+    {
+      "properties": {
+        "from": {
+          "const": "resident"
+        },
+        "to": {
+          "enum": [
+            "unloading",
+            "error"
+          ]
+        }
+      }
+    },
+    {
+      "properties": {
+        "from": {
+          "const": "unloading"
+        },
+        "to": {
+          "enum": [
+            "available",
+            "error"
+          ]
+        }
+      }
+    },
+    {
+      "properties": {
+        "from": {
+          "const": "error"
+        },
+        "to": {
+          "enum": [
+            "absent",
+            "available"
+          ]
+        }
+      }
+    }
+  ],
+  "required": [
+    "from",
+    "to"
+  ],
+  "$defs": {
+    "ModelState": {
+      "type": "string",
+      "enum": [
+        "absent",
+        "available",
+        "loading",
+        "resident",
+        "unloading",
+        "error"
+      ]
+    }
+  }
+}

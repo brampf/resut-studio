@@ -1,0 +1,36 @@
+# Session provenance
+
+## 2026-12-14 · S1 implementation
+
+- Role: IMPLEMENTATION. Studio baseline `a4bbb14`, including `AGENTS.md`,
+  `PLAN.md`, `README.md` and the Studio requirements.
+- Engine inputs: public README, `schemas/v1/`, `schemas/fixtures/` and ADRs
+  0001–0020 at `20fcaff55cffe4e88c12d342e073c0766830ecec`. Public CLI runtime
+  responses from a release build of that revision. The test selected the verified
+  BF16 store via its public environment override.
+- Handoffs: no research handoff. Vendored public inputs and SHA-256 values are
+  recorded in [the fixture source record](../../tests/fixtures/engine/v1/SOURCE.md).
+  The public Engine README identifies pear assets outside the permitted inputs.
+  The Studio test uses its own pear prompt.
+- Exposure: no accidental research, third-party target source, Engine source,
+  build internals, Benchmark material or Engine private store exposure observed.
+
+## 2026-12-14 · S1 implementation continuation
+
+- Role: IMPLEMENTATION. Studio checkpoint `138c454`, the user-approved E3
+  decision, and the already vendored Engine public schemas and conformance
+  fixtures. Input hashes remain in the [fixture source record](../../tests/fixtures/engine/v1/SOURCE.md).
+- Tests used the local Swift mock CLI and generated test data. The real Engine,
+  model store and GPU were outside this run. No research handoff or accidental
+  exposure occurred.
+
+## 2026-12-14 · S1 E3 verification
+
+- Role: IMPLEMENTATION. Studio checkpoint `709402c` and the user-approved
+  E3 continuation. Engine inputs were revision `66a060d9fea7a21790c86808e2080bae9d39f001`,
+  its public schemas and fixtures, the README export instructions, the amended
+  ADR 0002 and public release CLI output.
+- The refreshed [fixture source record](../../tests/fixtures/engine/v1/SOURCE.md)
+  records each public input hash. The existing BF16 store was selected through
+  its public environment override for the isolated GPU check.
+- No research handoff or accidental exposure occurred.

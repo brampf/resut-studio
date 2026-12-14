@@ -1,0 +1,296 @@
+{
+  "$id": "urn:de.brampf.resut.engine:schema:v1:model-manifest",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "ModelManifest",
+  "type": "object",
+  "properties": {
+    "conversion": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Conversion"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "files": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/ModelFile"
+      }
+    },
+    "license": {
+      "$ref": "#/$defs/Message"
+    },
+    "manifest_revision": {
+      "$ref": "#/$defs/Revision1"
+    },
+    "model": {
+      "$ref": "#/$defs/ModelId"
+    },
+    "pipeline": {
+      "$ref": "#/$defs/Identifier"
+    },
+    "pipeline_revision": {
+      "$ref": "#/$defs/Positive"
+    },
+    "revision": {
+      "$ref": "#/$defs/GitHash"
+    },
+    "upstream_repository": {
+      "$ref": "#/$defs/ModelId"
+    }
+  },
+  "additionalProperties": false,
+  "required": [
+    "manifest_revision",
+    "model",
+    "upstream_repository",
+    "revision",
+    "license",
+    "pipeline",
+    "pipeline_revision",
+    "files"
+  ],
+  "$defs": {
+    "ComponentRole": {
+      "type": "string",
+      "enum": [
+        "transformer",
+        "text_encoder",
+        "tokenizer",
+        "vae",
+        "scheduler",
+        "pipeline_config",
+        "license"
+      ]
+    },
+    "Conversion": {
+      "type": "object",
+      "properties": {
+        "files": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ModelFile"
+          }
+        },
+        "format": {
+          "$ref": "#/$defs/Identifier"
+        },
+        "quantization": {
+          "$ref": "#/$defs/Quantization"
+        },
+        "revision": {
+          "$ref": "#/$defs/Positive"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "format",
+        "revision",
+        "files",
+        "quantization"
+      ]
+    },
+    "Count": {
+      "type": "integer",
+      "maximum": 9007199254740991,
+      "minimum": 0
+    },
+    "DType": {
+      "type": "string",
+      "enum": [
+        "bf16",
+        "f16",
+        "f32",
+        "f64",
+        "i8",
+        "i16",
+        "i32",
+        "i64",
+        "u4",
+        "u8",
+        "u16",
+        "u32",
+        "u64",
+        "bool"
+      ]
+    },
+    "GitHash": {
+      "type": "string",
+      "maxLength": 40,
+      "minLength": 40,
+      "pattern": "^[a-f0-9]{40}$"
+    },
+    "Identifier": {
+      "type": "string",
+      "maxLength": 128,
+      "minLength": 1,
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]*$"
+    },
+    "Message": {
+      "type": "string",
+      "maxLength": 4096,
+      "minLength": 1,
+      "pattern": "^[^\\x00]*$"
+    },
+    "ModelFile": {
+      "type": "object",
+      "properties": {
+        "path": {
+          "$ref": "#/$defs/PortablePath"
+        },
+        "role": {
+          "$ref": "#/$defs/ComponentRole"
+        },
+        "sha256": {
+          "$ref": "#/$defs/Sha256"
+        },
+        "size_bytes": {
+          "$ref": "#/$defs/Count"
+        },
+        "tensors": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Tensor"
+          }
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "path",
+        "role",
+        "size_bytes",
+        "sha256"
+      ]
+    },
+    "ModelId": {
+      "type": "string",
+      "maxLength": 256,
+      "minLength": 3,
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]*/[A-Za-z0-9][A-Za-z0-9_.-]*$"
+    },
+    "PortablePath": {
+      "type": "string",
+      "maxLength": 240,
+      "minLength": 1,
+      "pattern": "^[A-Za-z0-9_-]([A-Za-z0-9_.-]*[A-Za-z0-9_-])?(/[A-Za-z0-9_-]([A-Za-z0-9_.-]*[A-Za-z0-9_-])?)*$"
+    },
+    "Positive": {
+      "type": "integer",
+      "maximum": 9007199254740991,
+      "minimum": 1
+    },
+    "Quantization": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "mode": {
+              "type": "string",
+              "const": "none"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "mode"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "algorithm": {
+              "$ref": "#/$defs/Identifier"
+            },
+            "algorithm_revision": {
+              "$ref": "#/$defs/Positive"
+            },
+            "bits": {
+              "$ref": "#/$defs/QuantizedBits"
+            },
+            "exceptions": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/Message"
+              }
+            },
+            "group_size": {
+              "$ref": "#/$defs/Positive"
+            },
+            "mode": {
+              "type": "string",
+              "const": "grouped"
+            },
+            "packing": {
+              "$ref": "#/$defs/Identifier"
+            },
+            "scale_dtype": {
+              "$ref": "#/$defs/DType"
+            },
+            "source_sha256": {
+              "$ref": "#/$defs/Sha256"
+            },
+            "zero_point": {
+              "$ref": "#/$defs/Identifier"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "mode",
+            "bits",
+            "group_size",
+            "algorithm",
+            "algorithm_revision",
+            "scale_dtype",
+            "zero_point",
+            "packing",
+            "exceptions",
+            "source_sha256"
+          ]
+        }
+      ]
+    },
+    "QuantizedBits": {
+      "type": "string",
+      "enum": [
+        "int4",
+        "int8"
+      ]
+    },
+    "Revision1": {
+      "type": "integer",
+      "maximum": 1,
+      "minimum": 1
+    },
+    "Sha256": {
+      "type": "string",
+      "maxLength": 64,
+      "minLength": 64,
+      "pattern": "^[a-f0-9]{64}$"
+    },
+    "Tensor": {
+      "type": "object",
+      "properties": {
+        "dtype": {
+          "$ref": "#/$defs/DType"
+        },
+        "name": {
+          "$ref": "#/$defs/Message"
+        },
+        "shape": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Count"
+          }
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "shape",
+        "dtype"
+      ]
+    }
+  }
+}

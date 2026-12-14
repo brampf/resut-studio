@@ -1,0 +1,111 @@
+{
+  "$id": "urn:de.brampf.resut.engine:schema:v1:build-identity",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "BuildIdentity",
+  "type": "object",
+  "properties": {
+    "binary_sha256": {
+      "$ref": "#/$defs/Sha256"
+    },
+    "cargo_lock_sha256": {
+      "$ref": "#/$defs/Sha256"
+    },
+    "compiler_flags": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/Message"
+      }
+    },
+    "dirty": {
+      "type": "boolean"
+    },
+    "engine_version": {
+      "$ref": "#/$defs/SemVer"
+    },
+    "features": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/Feature"
+      }
+    },
+    "git_commit": {
+      "$ref": "#/$defs/GitHash"
+    },
+    "profile": {
+      "$ref": "#/$defs/Identifier"
+    },
+    "target": {
+      "$ref": "#/$defs/Identifier"
+    },
+    "toolchain": {
+      "$ref": "#/$defs/Message"
+    },
+    "variant": {
+      "$ref": "#/$defs/BuildVariant"
+    }
+  },
+  "additionalProperties": false,
+  "required": [
+    "engine_version",
+    "git_commit",
+    "dirty",
+    "target",
+    "toolchain",
+    "cargo_lock_sha256",
+    "profile",
+    "variant",
+    "features",
+    "compiler_flags",
+    "binary_sha256"
+  ],
+  "$defs": {
+    "BuildVariant": {
+      "type": "string",
+      "enum": [
+        "minimal",
+        "standard",
+        "observable",
+        "research"
+      ]
+    },
+    "Feature": {
+      "type": "string",
+      "enum": [
+        "telemetry",
+        "profiling",
+        "diagnostics",
+        "mcp"
+      ]
+    },
+    "GitHash": {
+      "type": "string",
+      "maxLength": 40,
+      "minLength": 40,
+      "pattern": "^[a-f0-9]{40}$"
+    },
+    "Identifier": {
+      "type": "string",
+      "maxLength": 128,
+      "minLength": 1,
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]*$"
+    },
+    "Message": {
+      "type": "string",
+      "maxLength": 4096,
+      "minLength": 1,
+      "pattern": "^[^\\x00]*$"
+    },
+    "SemVer": {
+      "type": "string",
+      "maxLength": 128,
+      "minLength": 5,
+      "pattern": "^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)(-(0|[1-9][0-9]*|[0-9]*[A-Za-z-][0-9A-Za-z-]*)(\\.(0|[1-9][0-9]*|[0-9]*[A-Za-z-][0-9A-Za-z-]*))*)?(\\+[0-9A-Za-z-]+(\\.[0-9A-Za-z-]+)*)?$"
+    },
+    "Sha256": {
+      "type": "string",
+      "maxLength": 64,
+      "minLength": 64,
+      "pattern": "^[a-f0-9]{64}$"
+    }
+  }
+}

@@ -1,0 +1,170 @@
+[
+  {
+    "label": "queued",
+    "valid": true,
+    "instance": {
+      "event_revision": 1,
+      "job_id": "job-fixture",
+      "sequence": 0,
+      "timestamp_unix_ms": 1760000000000,
+      "event": {
+        "type": "queued"
+      }
+    }
+  },
+  {
+    "label": "running",
+    "valid": true,
+    "instance": {
+      "event_revision": 1,
+      "job_id": "job-fixture",
+      "sequence": 1,
+      "timestamp_unix_ms": 1760000000001,
+      "event": {
+        "type": "transition",
+        "transition": {
+          "from": "queued",
+          "to": "running"
+        }
+      }
+    }
+  },
+  {
+    "label": "progress-unknown",
+    "valid": true,
+    "instance": {
+      "event_revision": 1,
+      "job_id": "job-fixture",
+      "sequence": 2,
+      "timestamp_unix_ms": 1760000000002,
+      "event": {
+        "type": "progress",
+        "stage": "load",
+        "progress": {
+          "kind": "indeterminate"
+        }
+      }
+    }
+  },
+  {
+    "label": "progress-steps",
+    "valid": true,
+    "instance": {
+      "event_revision": 1,
+      "job_id": "job-fixture",
+      "sequence": 3,
+      "timestamp_unix_ms": 1760000000003,
+      "event": {
+        "type": "progress",
+        "stage": "denoise",
+        "progress": {
+          "kind": "steps",
+          "completed": 0,
+          "total": 4
+        }
+      }
+    }
+  },
+  {
+    "label": "terminal-result",
+    "valid": true,
+    "instance": {
+      "event_revision": 1,
+      "job_id": "job-fixture",
+      "sequence": 5,
+      "timestamp_unix_ms": 1760000000005,
+      "event": {
+        "type": "result",
+        "result": {
+          "result_revision": 1,
+          "engine": {
+            "engine_version": "0.1.0",
+            "git_commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "dirty": false,
+            "target": "aarch64-apple-darwin",
+            "toolchain": "rustc fixture",
+            "cargo_lock_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "profile": "release",
+            "variant": "minimal",
+            "features": [],
+            "compiler_flags": [],
+            "binary_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+          },
+          "job_id": "job-fixture",
+          "outcome": {
+            "state": "succeeded",
+            "outputs": [
+              {
+                "id": "image-fixture",
+                "media_type": "image/png",
+                "size_bytes": 123,
+                "sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+                "image": {
+                  "width": 1024,
+                  "height": 1024
+                }
+              }
+            ],
+            "effective_settings": {
+              "model": "example/synthetic-model",
+              "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "width": 1024,
+              "height": 1024,
+              "seed": "000000000000002a",
+              "profile": "reference",
+              "steps": 4,
+              "guidance": 0,
+              "scheduler": "fixture-schedule",
+              "hardware_path": "mlx_gpu",
+              "precision": [
+                {
+                  "component": "transformer",
+                  "weights": "bf16",
+                  "arithmetic": "bf16",
+                  "accumulator": "f32"
+                }
+              ],
+              "optimizations": {}
+            },
+            "warnings": []
+          }
+        }
+      }
+    }
+  },
+  {
+    "label": "invalid-transition",
+    "valid": false,
+    "instance": {
+      "event_revision": 1,
+      "job_id": "job-fixture",
+      "sequence": 1,
+      "timestamp_unix_ms": 1760000000001,
+      "event": {
+        "type": "transition",
+        "transition": {
+          "from": "succeeded",
+          "to": "running"
+        }
+      }
+    }
+  },
+  {
+    "label": "indeterminate-has-no-total",
+    "valid": false,
+    "instance": {
+      "event_revision": 1,
+      "job_id": "job-fixture",
+      "sequence": 3,
+      "timestamp_unix_ms": 1760000000003,
+      "event": {
+        "type": "progress",
+        "stage": "load",
+        "progress": {
+          "kind": "indeterminate",
+          "total": 3
+        }
+      }
+    }
+  }
+]

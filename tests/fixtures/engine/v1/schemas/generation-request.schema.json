@@ -1,0 +1,200 @@
+{
+  "$id": "urn:de.brampf.resut.engine:schema:v1:generation-request",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "GenerationRequest",
+  "type": "object",
+  "properties": {
+    "height": {
+      "$ref": "#/$defs/Positive"
+    },
+    "model": {
+      "$ref": "#/$defs/ModelId"
+    },
+    "output_directory": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/AbsolutePath"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "parameters": {
+      "$ref": "#/$defs/GenerationParameters"
+    },
+    "profile": {
+      "$ref": "#/$defs/Profile"
+    },
+    "prompt": {
+      "$ref": "#/$defs/Prompt"
+    },
+    "request_revision": {
+      "$ref": "#/$defs/Revision1"
+    },
+    "revision": {
+      "$ref": "#/$defs/GitHash"
+    },
+    "seed": {
+      "$ref": "#/$defs/Seed"
+    },
+    "task": {
+      "$ref": "#/$defs/Task"
+    },
+    "width": {
+      "$ref": "#/$defs/Positive"
+    }
+  },
+  "additionalProperties": false,
+  "required": [
+    "request_revision",
+    "task",
+    "model",
+    "revision",
+    "prompt",
+    "width",
+    "height",
+    "seed",
+    "profile",
+    "parameters"
+  ],
+  "$defs": {
+    "AbsolutePath": {
+      "type": "string",
+      "maxLength": 1024,
+      "minLength": 2,
+      "pattern": "^/[^/\\x00\\r\\n][^\\x00\\r\\n]*$"
+    },
+    "DType": {
+      "type": "string",
+      "enum": [
+        "bf16",
+        "f16",
+        "f32",
+        "f64",
+        "i8",
+        "i16",
+        "i32",
+        "i64",
+        "u4",
+        "u8",
+        "u16",
+        "u32",
+        "u64",
+        "bool"
+      ]
+    },
+    "FiniteNumber": {
+      "type": "number"
+    },
+    "GenerationParameters": {
+      "type": "object",
+      "properties": {
+        "guidance": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/FiniteNumber"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "optimizations": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "boolean"
+          },
+          "propertyNames": {
+            "$ref": "#/$defs/Identifier"
+          }
+        },
+        "precision": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/DType"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "scheduler": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Identifier"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "steps": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Positive"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "GitHash": {
+      "type": "string",
+      "maxLength": 40,
+      "minLength": 40,
+      "pattern": "^[a-f0-9]{40}$"
+    },
+    "Identifier": {
+      "type": "string",
+      "maxLength": 128,
+      "minLength": 1,
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]*$"
+    },
+    "ModelId": {
+      "type": "string",
+      "maxLength": 256,
+      "minLength": 3,
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]*/[A-Za-z0-9][A-Za-z0-9_.-]*$"
+    },
+    "Positive": {
+      "type": "integer",
+      "maximum": 9007199254740991,
+      "minimum": 1
+    },
+    "Profile": {
+      "type": "string",
+      "enum": [
+        "reference",
+        "optimized",
+        "experimental"
+      ]
+    },
+    "Prompt": {
+      "type": "string",
+      "maxLength": 16384,
+      "minLength": 0,
+      "pattern": "^[^\\x00]*$"
+    },
+    "Revision1": {
+      "type": "integer",
+      "maximum": 1,
+      "minimum": 1
+    },
+    "Seed": {
+      "type": "string",
+      "maxLength": 16,
+      "minLength": 16,
+      "pattern": "^[a-f0-9]{16}$"
+    },
+    "Task": {
+      "type": "string",
+      "enum": [
+        "text_to_image"
+      ]
+    }
+  }
+}

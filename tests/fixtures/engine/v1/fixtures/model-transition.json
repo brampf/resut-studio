@@ -1,0 +1,18 @@
+[
+  {
+    "label": "validation-succeeded",
+    "valid": true,
+    "instance": {
+      "from": "absent",
+      "to": "available"
+    }
+  },
+  {
+    "label": "unvalidated-load",
+    "valid": false,
+    "instance": {
+      "from": "absent",
+      "to": "loading"
+    }
+  }
+]

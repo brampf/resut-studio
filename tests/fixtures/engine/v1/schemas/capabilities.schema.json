@@ -1,0 +1,447 @@
+{
+  "$id": "urn:de.brampf.resut.engine:schema:v1:capabilities",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Capabilities",
+  "description": "This discovery document is stable across revision negotiations.",
+  "type": "object",
+  "properties": {
+    "discovery_revision": {
+      "$ref": "#/$defs/Revision1"
+    },
+    "engine": {
+      "$ref": "#/$defs/BuildIdentity"
+    },
+    "interfaces": {
+      "$ref": "#/$defs/InterfaceSupport"
+    },
+    "limits": {
+      "$ref": "#/$defs/ProtocolLimits"
+    },
+    "models": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/ModelCapability"
+      }
+    }
+  },
+  "additionalProperties": false,
+  "required": [
+    "discovery_revision",
+    "engine",
+    "interfaces",
+    "models",
+    "limits"
+  ],
+  "$defs": {
+    "BuildIdentity": {
+      "type": "object",
+      "properties": {
+        "binary_sha256": {
+          "$ref": "#/$defs/Sha256"
+        },
+        "cargo_lock_sha256": {
+          "$ref": "#/$defs/Sha256"
+        },
+        "compiler_flags": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Message"
+          }
+        },
+        "dirty": {
+          "type": "boolean"
+        },
+        "engine_version": {
+          "$ref": "#/$defs/SemVer"
+        },
+        "features": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Feature"
+          }
+        },
+        "git_commit": {
+          "$ref": "#/$defs/GitHash"
+        },
+        "profile": {
+          "$ref": "#/$defs/Identifier"
+        },
+        "target": {
+          "$ref": "#/$defs/Identifier"
+        },
+        "toolchain": {
+          "$ref": "#/$defs/Message"
+        },
+        "variant": {
+          "$ref": "#/$defs/BuildVariant"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "engine_version",
+        "git_commit",
+        "dirty",
+        "target",
+        "toolchain",
+        "cargo_lock_sha256",
+        "profile",
+        "variant",
+        "features",
+        "compiler_flags",
+        "binary_sha256"
+      ]
+    },
+    "BuildVariant": {
+      "type": "string",
+      "enum": [
+        "minimal",
+        "standard",
+        "observable",
+        "research"
+      ]
+    },
+    "Count": {
+      "type": "integer",
+      "maximum": 9007199254740991,
+      "minimum": 0
+    },
+    "DType": {
+      "type": "string",
+      "enum": [
+        "bf16",
+        "f16",
+        "f32",
+        "f64",
+        "i8",
+        "i16",
+        "i32",
+        "i64",
+        "u4",
+        "u8",
+        "u16",
+        "u32",
+        "u64",
+        "bool"
+      ]
+    },
+    "DimensionLimit": {
+      "type": "object",
+      "properties": {
+        "max": {
+          "$ref": "#/$defs/Positive"
+        },
+        "min": {
+          "$ref": "#/$defs/Positive"
+        },
+        "multiple_of": {
+          "$ref": "#/$defs/Positive"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "min",
+        "max",
+        "multiple_of"
+      ]
+    },
+    "Feature": {
+      "type": "string",
+      "enum": [
+        "telemetry",
+        "profiling",
+        "diagnostics",
+        "mcp"
+      ]
+    },
+    "FiniteNumber": {
+      "type": "number"
+    },
+    "GitHash": {
+      "type": "string",
+      "maxLength": 40,
+      "minLength": 40,
+      "pattern": "^[a-f0-9]{40}$"
+    },
+    "Identifier": {
+      "type": "string",
+      "maxLength": 128,
+      "minLength": 1,
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]*$"
+    },
+    "InterfaceRevision": {
+      "type": "integer",
+      "maximum": 4294967295,
+      "minimum": 1
+    },
+    "InterfaceSupport": {
+      "type": "object",
+      "properties": {
+        "cli": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/InterfaceRevision"
+          }
+        },
+        "evidence_bundle": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/InterfaceRevision"
+          }
+        },
+        "ipc": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/InterfaceRevision"
+          }
+        },
+        "mcp_tools": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/InterfaceRevision"
+          }
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "cli",
+        "ipc",
+        "evidence_bundle",
+        "mcp_tools"
+      ]
+    },
+    "Message": {
+      "type": "string",
+      "maxLength": 4096,
+      "minLength": 1,
+      "pattern": "^[^\\x00]*$"
+    },
+    "ModelCapability": {
+      "type": "object",
+      "properties": {
+        "admissible_max_square": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Count"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "guidance": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/NumberRange"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "height": {
+          "$ref": "#/$defs/DimensionLimit"
+        },
+        "model": {
+          "$ref": "#/$defs/ModelId"
+        },
+        "optimizations": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Identifier"
+          }
+        },
+        "precision": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/DType"
+          }
+        },
+        "profiles": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Profile"
+          }
+        },
+        "revision": {
+          "$ref": "#/$defs/GitHash"
+        },
+        "schedulers": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Identifier"
+          }
+        },
+        "state": {
+          "$ref": "#/$defs/ModelState"
+        },
+        "steps": {
+          "$ref": "#/$defs/PositiveRange"
+        },
+        "tasks": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Task"
+          }
+        },
+        "width": {
+          "$ref": "#/$defs/DimensionLimit"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "model",
+        "revision",
+        "state",
+        "tasks",
+        "profiles",
+        "precision",
+        "schedulers",
+        "optimizations",
+        "width",
+        "height",
+        "steps"
+      ]
+    },
+    "ModelId": {
+      "type": "string",
+      "maxLength": 256,
+      "minLength": 3,
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]*/[A-Za-z0-9][A-Za-z0-9_.-]*$"
+    },
+    "ModelState": {
+      "type": "string",
+      "enum": [
+        "absent",
+        "available",
+        "loading",
+        "resident",
+        "unloading",
+        "error"
+      ]
+    },
+    "NumberRange": {
+      "type": "object",
+      "properties": {
+        "max": {
+          "$ref": "#/$defs/FiniteNumber"
+        },
+        "min": {
+          "$ref": "#/$defs/FiniteNumber"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "min",
+        "max"
+      ]
+    },
+    "Positive": {
+      "type": "integer",
+      "maximum": 9007199254740991,
+      "minimum": 1
+    },
+    "PositiveRange": {
+      "type": "object",
+      "properties": {
+        "max": {
+          "$ref": "#/$defs/Positive"
+        },
+        "min": {
+          "$ref": "#/$defs/Positive"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "min",
+        "max"
+      ]
+    },
+    "Profile": {
+      "type": "string",
+      "enum": [
+        "reference",
+        "optimized",
+        "experimental"
+      ]
+    },
+    "ProtocolLimits": {
+      "type": "object",
+      "properties": {
+        "concurrent_connections": {
+          "$ref": "#/$defs/Positive"
+        },
+        "drain_timeout_ms": {
+          "$ref": "#/$defs/Positive"
+        },
+        "event_bytes": {
+          "$ref": "#/$defs/Positive"
+        },
+        "frame_timeout_ms": {
+          "$ref": "#/$defs/Positive"
+        },
+        "handshake_timeout_ms": {
+          "$ref": "#/$defs/Positive"
+        },
+        "job_timeout_ms": {
+          "$ref": "#/$defs/Positive"
+        },
+        "queue_timeout_ms": {
+          "$ref": "#/$defs/Positive"
+        },
+        "request_bytes": {
+          "$ref": "#/$defs/Positive"
+        },
+        "response_bytes": {
+          "$ref": "#/$defs/Positive"
+        },
+        "rpc_timeout_ms": {
+          "$ref": "#/$defs/Positive"
+        },
+        "startup_timeout_ms": {
+          "$ref": "#/$defs/Positive"
+        },
+        "waiting_jobs": {
+          "$ref": "#/$defs/Positive"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "request_bytes",
+        "response_bytes",
+        "event_bytes",
+        "waiting_jobs",
+        "concurrent_connections",
+        "handshake_timeout_ms",
+        "frame_timeout_ms",
+        "rpc_timeout_ms",
+        "startup_timeout_ms",
+        "queue_timeout_ms",
+        "job_timeout_ms",
+        "drain_timeout_ms"
+      ]
+    },
+    "Revision1": {
+      "type": "integer",
+      "maximum": 1,
+      "minimum": 1
+    },
+    "SemVer": {
+      "type": "string",
+      "maxLength": 128,
+      "minLength": 5,
+      "pattern": "^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)(-(0|[1-9][0-9]*|[0-9]*[A-Za-z-][0-9A-Za-z-]*)(\\.(0|[1-9][0-9]*|[0-9]*[A-Za-z-][0-9A-Za-z-]*))*)?(\\+[0-9A-Za-z-]+(\\.[0-9A-Za-z-]+)*)?$"
+    },
+    "Sha256": {
+      "type": "string",
+      "maxLength": 64,
+      "minLength": 64,
+      "pattern": "^[a-f0-9]{64}$"
+    },
+    "Task": {
+      "type": "string",
+      "enum": [
+        "text_to_image"
+      ]
+    }
+  }
+}

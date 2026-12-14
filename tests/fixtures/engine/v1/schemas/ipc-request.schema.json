@@ -1,0 +1,730 @@
+{
+  "$id": "urn:de.brampf.resut.engine:schema:v1:ipc-request",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "IpcRequest",
+  "type": "object",
+  "properties": {
+    "command": {
+      "$ref": "#/$defs/Command"
+    },
+    "ipc_revision": {
+      "$ref": "#/$defs/Revision1"
+    }
+  },
+  "additionalProperties": false,
+  "required": [
+    "ipc_revision",
+    "command"
+  ],
+  "$defs": {
+    "AbsolutePath": {
+      "type": "string",
+      "maxLength": 1024,
+      "minLength": 2,
+      "pattern": "^/[^/\\x00\\r\\n][^\\x00\\r\\n]*$"
+    },
+    "Command": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "op": {
+              "type": "string",
+              "const": "status"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "op"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "op": {
+              "type": "string",
+              "const": "stop"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "op"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "op": {
+              "type": "string",
+              "const": "hardware"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "op"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "delivery": {
+              "$ref": "#/$defs/Delivery"
+            },
+            "op": {
+              "type": "string",
+              "const": "generate"
+            },
+            "request": {
+              "$ref": "#/$defs/GenerationRequest"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "op",
+            "request",
+            "delivery"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "op": {
+              "type": "string",
+              "const": "job_list"
+            },
+            "page": {
+              "$ref": "#/$defs/Page"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "op",
+            "page"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "job_id": {
+              "$ref": "#/$defs/Identifier"
+            },
+            "op": {
+              "type": "string",
+              "const": "job_status"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "op",
+            "job_id"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "events": {
+              "type": "boolean"
+            },
+            "job_id": {
+              "$ref": "#/$defs/Identifier"
+            },
+            "op": {
+              "type": "string",
+              "const": "job_wait"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "op",
+            "job_id",
+            "events"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "job_id": {
+              "$ref": "#/$defs/Identifier"
+            },
+            "op": {
+              "type": "string",
+              "const": "job_cancel"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "op",
+            "job_id"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "op": {
+              "type": "string",
+              "const": "model_list"
+            },
+            "page": {
+              "$ref": "#/$defs/Page"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "op",
+            "page"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "model": {
+              "$ref": "#/$defs/ModelId"
+            },
+            "op": {
+              "type": "string",
+              "const": "model_inspect"
+            },
+            "revision": {
+              "$ref": "#/$defs/GitHash"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "op",
+            "model",
+            "revision"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "directory": {
+              "$ref": "#/$defs/AbsolutePath"
+            },
+            "model": {
+              "$ref": "#/$defs/ModelId"
+            },
+            "op": {
+              "type": "string",
+              "const": "model_import"
+            },
+            "revision": {
+              "$ref": "#/$defs/GitHash"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "op",
+            "model",
+            "revision",
+            "directory"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "model": {
+              "$ref": "#/$defs/ModelId"
+            },
+            "op": {
+              "type": "string",
+              "const": "model_download"
+            },
+            "revision": {
+              "$ref": "#/$defs/GitHash"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "op",
+            "model",
+            "revision"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "model": {
+              "$ref": "#/$defs/ModelId"
+            },
+            "op": {
+              "type": "string",
+              "const": "model_convert"
+            },
+            "revision": {
+              "$ref": "#/$defs/GitHash"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "op",
+            "model",
+            "revision"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "model": {
+              "$ref": "#/$defs/ModelId"
+            },
+            "op": {
+              "type": "string",
+              "const": "model_load"
+            },
+            "revision": {
+              "$ref": "#/$defs/GitHash"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "op",
+            "model",
+            "revision"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "model": {
+              "$ref": "#/$defs/ModelId"
+            },
+            "op": {
+              "type": "string",
+              "const": "model_unload"
+            },
+            "revision": {
+              "$ref": "#/$defs/GitHash"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "op",
+            "model",
+            "revision"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "model": {
+              "$ref": "#/$defs/ModelId"
+            },
+            "op": {
+              "type": "string",
+              "const": "model_remove"
+            },
+            "revision": {
+              "$ref": "#/$defs/GitHash"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "op",
+            "model",
+            "revision"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "artifact_id": {
+              "$ref": "#/$defs/Identifier"
+            },
+            "op": {
+              "type": "string",
+              "const": "artifact_inspect"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "op",
+            "artifact_id"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "artifact_id": {
+              "$ref": "#/$defs/Identifier"
+            },
+            "directory": {
+              "$ref": "#/$defs/AbsolutePath"
+            },
+            "op": {
+              "type": "string",
+              "const": "artifact_export"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "op",
+            "artifact_id",
+            "directory"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "op": {
+              "type": "string",
+              "const": "maintenance_status"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "op"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "op": {
+              "type": "string",
+              "const": "maintenance_drain"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "op"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "op": {
+              "type": "string",
+              "const": "maintenance_resume"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "op"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "op": {
+              "type": "string",
+              "const": "maintenance_lock"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "op"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "op": {
+              "type": "string",
+              "const": "maintenance_health"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "op"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "holder": {
+              "$ref": "#/$defs/Identifier"
+            },
+            "op": {
+              "type": "string",
+              "const": "measurement_lock"
+            },
+            "ttl_seconds": {
+              "$ref": "#/$defs/MeasurementTtl"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "op",
+            "holder",
+            "ttl_seconds"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "op": {
+              "type": "string",
+              "const": "metrics"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "op"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "op": {
+              "type": "string",
+              "const": "trace_list"
+            },
+            "page": {
+              "$ref": "#/$defs/Page"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "op",
+            "page"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "directory": {
+              "$ref": "#/$defs/AbsolutePath"
+            },
+            "op": {
+              "type": "string",
+              "const": "trace_export"
+            },
+            "trace_id": {
+              "$ref": "#/$defs/Identifier"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "op",
+            "trace_id",
+            "directory"
+          ]
+        }
+      ]
+    },
+    "DType": {
+      "type": "string",
+      "enum": [
+        "bf16",
+        "f16",
+        "f32",
+        "f64",
+        "i8",
+        "i16",
+        "i32",
+        "i64",
+        "u4",
+        "u8",
+        "u16",
+        "u32",
+        "u64",
+        "bool"
+      ]
+    },
+    "Delivery": {
+      "type": "string",
+      "enum": [
+        "detach",
+        "wait",
+        "events"
+      ]
+    },
+    "FiniteNumber": {
+      "type": "number"
+    },
+    "GenerationParameters": {
+      "type": "object",
+      "properties": {
+        "guidance": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/FiniteNumber"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "optimizations": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "boolean"
+          },
+          "propertyNames": {
+            "$ref": "#/$defs/Identifier"
+          }
+        },
+        "precision": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/DType"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "scheduler": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Identifier"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "steps": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Positive"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "GenerationRequest": {
+      "type": "object",
+      "properties": {
+        "height": {
+          "$ref": "#/$defs/Positive"
+        },
+        "model": {
+          "$ref": "#/$defs/ModelId"
+        },
+        "output_directory": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/AbsolutePath"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "parameters": {
+          "$ref": "#/$defs/GenerationParameters"
+        },
+        "profile": {
+          "$ref": "#/$defs/Profile"
+        },
+        "prompt": {
+          "$ref": "#/$defs/Prompt"
+        },
+        "request_revision": {
+          "$ref": "#/$defs/Revision1"
+        },
+        "revision": {
+          "$ref": "#/$defs/GitHash"
+        },
+        "seed": {
+          "$ref": "#/$defs/Seed"
+        },
+        "task": {
+          "$ref": "#/$defs/Task"
+        },
+        "width": {
+          "$ref": "#/$defs/Positive"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "request_revision",
+        "task",
+        "model",
+        "revision",
+        "prompt",
+        "width",
+        "height",
+        "seed",
+        "profile",
+        "parameters"
+      ]
+    },
+    "GitHash": {
+      "type": "string",
+      "maxLength": 40,
+      "minLength": 40,
+      "pattern": "^[a-f0-9]{40}$"
+    },
+    "Identifier": {
+      "type": "string",
+      "maxLength": 128,
+      "minLength": 1,
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]*$"
+    },
+    "MeasurementTtl": {
+      "type": "integer",
+      "maximum": 3600,
+      "minimum": 1
+    },
+    "ModelId": {
+      "type": "string",
+      "maxLength": 256,
+      "minLength": 3,
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]*/[A-Za-z0-9][A-Za-z0-9_.-]*$"
+    },
+    "Page": {
+      "type": "object",
+      "properties": {
+        "cursor": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Identifier"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "limit": {
+          "$ref": "#/$defs/Positive"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "limit"
+      ]
+    },
+    "Positive": {
+      "type": "integer",
+      "maximum": 9007199254740991,
+      "minimum": 1
+    },
+    "Profile": {
+      "type": "string",
+      "enum": [
+        "reference",
+        "optimized",
+        "experimental"
+      ]
+    },
+    "Prompt": {
+      "type": "string",
+      "maxLength": 16384,
+      "minLength": 0,
+      "pattern": "^[^\\x00]*$"
+    },
+    "Revision1": {
+      "type": "integer",
+      "maximum": 1,
+      "minimum": 1
+    },
+    "Seed": {
+      "type": "string",
+      "maxLength": 16,
+      "minLength": 16,
+      "pattern": "^[a-f0-9]{16}$"
+    },
+    "Task": {
+      "type": "string",
+      "enum": [
+        "text_to_image"
+      ]
+    }
+  }
+}

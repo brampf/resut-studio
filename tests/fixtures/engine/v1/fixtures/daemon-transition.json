@@ -1,0 +1,18 @@
+[
+  {
+    "label": "graceful-drain",
+    "valid": true,
+    "instance": {
+      "from": "ready",
+      "to": "draining"
+    }
+  },
+  {
+    "label": "cannot-ready-before-start",
+    "valid": false,
+    "instance": {
+      "from": "stopped",
+      "to": "ready"
+    }
+  }
+]

@@ -1,0 +1,394 @@
+import Foundation
+
+enum Wire {
+    static func decode<T: ContractDocument>(_ type: T.Type, from data: Data) throws -> T {
+        guard data.first(where: { ![9, 10, 13, 32].contains($0) }) == 123 else {
+            throw EngineFailure.protocolError("Expected an Engine JSON object.")
+        }
+        let document = try JSONDecoder().decode(ContractJSON.self, from: data)
+        if T.schemaName == Capabilities.schemaName,
+           let revision = document["discovery_revision"]?.number, revision != 1 {
+            let version = document["engine"]?["engine_version"]?.text ?? "unknown"
+            throw EngineFailure.incompatible(
+                "Engine \(version) advertises discovery revision \(revision.formatted()). Studio requires revision 1."
+            )
+        }
+        try ContractSchema.validate(document, as: T.schemaName)
+        try ContractSchema.checkUniqueMembers(in: data)
+        let decoder = JSONDecoder()
+        decoder.keyDecodingStrategy = .convertFromSnakeCase
+        return try decoder.decode(type, from: data)
+    }
+
+    static func encode<T: Encodable>(_ value: T) throws -> Data {
+        let encoder = JSONEncoder()
+        encoder.keyEncodingStrategy = .convertToSnakeCase
+        return try encoder.encode(value)
+    }
+
+    static func requireRevision(_ revision: Int) throws {
+        guard revision == 1 else {
+            throw EngineFailure.incompatible("Engine document revision \(revision). Studio supports revision 1.")
+        }
+    }
+
+    static func matches(_ value: String, _ pattern: String) -> Bool {
+        value.range(of: pattern, options: .regularExpression) != nil
+    }
+}
+
+public struct BuildIdentity: Codable, Sendable {
+    public let engineVersion: String
+    public let gitCommit: String
+    public let dirty: Bool
+    public let target: String
+    public let toolchain: String
+    public let cargoLockSha256: String
+    public let profile: String
+    public let variant: String
+    public let features: [String]
+    public let compilerFlags: [String]
+    public let binarySha256: String?
+
+    private static let semver = #"\A(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(?:-((?:0|[1-9][0-9]*|[0-9]*[A-Za-z-][0-9A-Za-z-]*)(?:\.(?:0|[1-9][0-9]*|[0-9]*[A-Za-z-][0-9A-Za-z-]*))*))?(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?\z"#
+
+    public func checkCompatibility() throws {
+        let base = engineVersion.split(separator: "+", maxSplits: 1)[0].split(separator: "-", maxSplits: 1)
+        let version = base[0].split(separator: ".")
+        guard Wire.matches(engineVersion, Self.semver), version.count == 3,
+              version[0] == "0", version[1] == "1", version[2] != "0" || base.count == 1 else {
+            throw EngineFailure.incompatible("Engine \(engineVersion). Studio supports Engine >=0.1.0, <0.2.0.")
+        }
+    }
+}
+
+public struct Capabilities: Codable, Sendable {
+    public struct Interfaces: Codable, Sendable {
+        public let cli: [Int]
+        public let ipc: [Int]
+        public let evidenceBundle: [Int]
+        public let mcpTools: [Int]
+    }
+
+    public struct Limits: Codable, Sendable {
+        public let requestBytes: Int
+        public let responseBytes: Int
+        public let eventBytes: Int
+        public let queueTimeoutMs: UInt64
+        public let jobTimeoutMs: UInt64
+    }
+
+    public let discoveryRevision: Int
+    public let engine: BuildIdentity
+    public let interfaces: Interfaces
+    public let models: [ModelCapability]
+    public let limits: Limits
+
+    func checkCompatibility() throws {
+        try engine.checkCompatibility()
+        guard discoveryRevision == 1, interfaces.cli.contains(1) else {
+            throw EngineFailure.incompatible(
+                "Engine \(engine.engineVersion) advertises discovery \(discoveryRevision) and CLI \(interfaces.cli). Studio requires revision 1 for both."
+            )
+        }
+    }
+}
+
+public struct ModelCapability: Codable, Identifiable, Sendable {
+    public struct Dimension: Codable, Sendable {
+        public let min: Int
+        public let max: Int
+        public let multipleOf: Int
+
+        public func contains(_ value: Int) -> Bool {
+            multipleOf > 0 && value > 0 && value >= min && value <= max && value.isMultiple(of: multipleOf)
+        }
+    }
+
+    public struct Steps: Codable, Sendable {
+        public let min: Int
+        public let max: Int
+    }
+
+    public struct Guidance: Codable, Sendable {
+        public let min: Double
+        public let max: Double
+    }
+
+    public let model: String
+    public let revision: String
+    public let state: String
+    public let tasks: [String]
+    public let profiles: [String]
+    public let precision: [String]
+    public let schedulers: [String]
+    public let optimizations: [String]
+    public let width: Dimension
+    public let height: Dimension
+    public let steps: Steps?
+    public let guidance: Guidance?
+    public let admissibleMaxSquare: Int?
+
+    public var id: String { "\(model)@\(revision)" }
+    public var name: String { model.split(separator: "/").last.map(String.init) ?? model }
+    public var canGenerate: Bool {
+        ["available", "resident", "loading", "unloading"].contains(state) &&
+        tasks.contains("text_to_image") && !profiles.isEmpty && !precision.isEmpty
+    }
+
+    public func exceedsAdmissibleSquare(width: Int, height: Int) -> Bool {
+        guard let side = admissibleMaxSquare, width > 0, height > 0 else { return false }
+        return Double(width) * Double(height) > Double(side) * Double(side)
+    }
+}
+
+public enum JobState: String, Codable, Sendable {
+    case queued, running, cancelling, succeeded, failed, cancelled, interrupted
+}
+
+public struct DaemonStatus: Codable, Sendable {
+    public enum State: String, Codable, Sendable {
+        case stopped, starting, ready, draining, stopping
+    }
+
+    public let state: State
+    public let engine: BuildIdentity
+    public let activeJob: String?
+    public let waitingJobs: Int
+    public let maintenanceLocked: Bool
+
+    public var hasWork: Bool { activeJob != nil || waitingJobs > 0 }
+}
+
+public struct GenerationRequest: Codable, Sendable {
+    public struct Parameters: Codable, Sendable {
+        public let steps: Int?
+        public let guidance: Double?
+        public let precision: String?
+        public var scheduler: String? = nil
+        public var optimizations: [String: Bool]? = nil
+    }
+
+    public let requestRevision: Int
+    public let task: String
+    public let model: String
+    public let revision: String
+    public let prompt: String
+    public let width: Int
+    public let height: Int
+    public let seed: String
+    public let profile: String
+    public let parameters: Parameters
+    public var outputDirectory: String? = nil
+
+    public init(model: ModelCapability, prompt: String, width: Int, height: Int,
+                seed: String, steps: Int? = nil, guidance: Double? = nil) throws {
+        guard model.canGenerate, let profile = model.profiles.first, let precision = model.precision.first else {
+            throw EngineFailure.input("Choose an available text-to-image model.")
+        }
+        guard !prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+              prompt.unicodeScalars.count <= 16_384 else {
+            throw EngineFailure.input("Enter a prompt of up to 16,384 characters.")
+        }
+        guard model.width.contains(width), model.height.contains(height) else {
+            throw EngineFailure.input("Choose dimensions within the selected model’s advertised limits.")
+        }
+        guard Wire.matches(seed, #"\A[0-9a-f]{16}\z"#) else {
+            throw EngineFailure.input("Enter a seed with 16 hexadecimal digits.")
+        }
+        if let steps {
+            guard let limit = model.steps, steps >= limit.min, steps <= limit.max else {
+                throw EngineFailure.input("Choose a step count within the model’s advertised range.")
+            }
+        }
+        if let guidance {
+            guard let limit = model.guidance, guidance >= limit.min, guidance <= limit.max else {
+                throw EngineFailure.input("Choose guidance within the model’s advertised range.")
+            }
+        }
+        requestRevision = 1
+        task = "text_to_image"
+        self.model = model.model
+        revision = model.revision
+        self.prompt = prompt
+        self.width = width
+        self.height = height
+        self.seed = seed
+        self.profile = profile
+        parameters = Parameters(steps: steps, guidance: guidance, precision: precision)
+    }
+
+    public static func randomSeed() -> String {
+        String(format: "%016llx", UInt64.random(in: .min ... .max))
+    }
+}
+
+public struct StructuredError: Codable, Error, Sendable {
+    public enum Code: String, Codable, Sendable {
+        case invalidInput = "invalid_input"
+        case unsafePath = "unsafe_path"
+        case unsupportedField = "unsupported_field"
+        case unsupportedCapability = "unsupported_capability"
+        case incompatibleVersion = "incompatible_version"
+        case unavailable
+        case notFound = "not_found"
+        case permissionDenied = "permission_denied"
+        case executionFailed = "execution_failed"
+        case integrityFailed = "integrity_failed"
+        case deadlineExceeded = "deadline_exceeded"
+        case cancelled, interrupted
+        case queueFull = "queue_full"
+        case resourceRefused = "resource_refused"
+        case sizeLimitExceeded = "size_limit_exceeded"
+    }
+
+    public struct Context: Codable, Sendable {
+        public let field: String?
+        public let jobId: String?
+        public let model: String?
+        public let resource: String?
+        public let limit: UInt64?
+        public let supportedRevisions: [Int]?
+        public let retryAfterMs: UInt64?
+    }
+
+    public let errorRevision: Int
+    public let code: Code
+    public let message: String
+    public let retryable: Bool
+    public let context: Context
+}
+
+public struct Artifact: Codable, Equatable, Sendable {
+    public struct Image: Codable, Equatable, Sendable {
+        public let width: Int
+        public let height: Int
+    }
+
+    public let id: String
+    public let mediaType: String
+    public let sizeBytes: UInt64
+    public let sha256: String
+    public let image: Image?
+}
+
+public struct EffectiveSettings: Codable, Sendable {
+    public struct ComponentPrecision: Codable, Sendable {
+        public let component: String
+        public let weights: String
+        public let arithmetic: String
+        public let accumulator: String?
+    }
+
+    public let model: String
+    public let revision: String
+    public let width: Int
+    public let height: Int
+    public let seed: String
+    public let profile: String
+    public let steps: Int
+    public let guidance: Double
+    public let scheduler: String
+    public let hardwarePath: String
+    public let precision: [ComponentPrecision]
+    public let optimizations: [String: Bool]
+}
+
+public struct GenerationResult: Codable, Sendable {
+    public struct Outcome: Codable, Sendable {
+        public let state: JobState
+        public let outputs: [Artifact]?
+        public let effectiveSettings: EffectiveSettings?
+        public let warnings: [String]?
+        public let error: StructuredError?
+
+        func validate() throws {
+            switch state {
+            case .succeeded:
+                guard outputs != nil, effectiveSettings != nil, warnings != nil, error == nil else {
+                    throw EngineFailure.protocolError("Incomplete success result.")
+                }
+            case .failed, .cancelled, .interrupted:
+                guard let error else { throw EngineFailure.protocolError("Missing terminal job error.") }
+                try Wire.requireRevision(error.errorRevision)
+                let validFailureCodes: Set<StructuredError.Code> = [
+                    .executionFailed, .integrityFailed, .deadlineExceeded, .resourceRefused, .unavailable
+                ]
+                guard (state == .failed && validFailureCodes.contains(error.code)) ||
+                      (state == .cancelled && error.code == .cancelled) ||
+                      (state == .interrupted && error.code == .interrupted) else {
+                    throw EngineFailure.protocolError("Job state and terminal error disagree.")
+                }
+            default:
+                throw EngineFailure.protocolError("Expected a terminal job state.")
+            }
+        }
+    }
+
+    public let resultRevision: Int
+    public let engine: BuildIdentity
+    public let jobId: String
+    public let outcome: Outcome
+    public let exitCode: Int?
+}
+
+public struct JobEvent: Codable, Sendable {
+    public struct Event: Codable, Sendable {
+        public enum Kind: String, Codable, Sendable { case queued, transition, progress, result }
+        public let type: Kind
+        public let transition: Transition?
+        public let stage: String?
+        public let progress: Progress?
+        public let result: GenerationResult?
+    }
+
+    public struct Transition: Codable, Sendable {
+        public let from: JobState
+        public let to: JobState
+    }
+
+    public struct Progress: Codable, Sendable {
+        public enum Kind: String, Codable, Sendable { case indeterminate, steps }
+        public let kind: Kind
+        public let completed: Int?
+        public let total: Int?
+    }
+
+    public let eventRevision: Int
+    public let jobId: String
+    public let sequence: UInt64
+    public let timestampUnixMs: UInt64
+    public let event: Event
+}
+
+public struct JobSnapshot: Codable, Sendable {
+    public let jobId: String
+    public let engine: BuildIdentity
+    public let state: JobState
+    public let request: GenerationRequest
+    public let effectiveSettings: EffectiveSettings?
+    public let outcome: GenerationResult.Outcome?
+}
+
+struct JobSubmission: Codable {
+    let jobId: String
+    let acceptedAtUnixMs: UInt64
+}
+
+struct IPCResponse: Codable {
+    struct Reply: Codable {
+        enum Kind: String, Codable {
+            case artifact, job, accepted, error
+            case artifactExport = "artifact_export"
+        }
+        let kind: Kind
+        let artifact: Artifact?
+        let path: String?
+        let job: JobSnapshot?
+        let submission: JobSubmission?
+        let error: StructuredError?
+    }
+
+    let ipcRevision: Int
+    let reply: Reply
+}

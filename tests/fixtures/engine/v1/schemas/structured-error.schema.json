@@ -1,0 +1,162 @@
+{
+  "$id": "urn:de.brampf.resut.engine:schema:v1:structured-error",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "StructuredError",
+  "type": "object",
+  "properties": {
+    "code": {
+      "$ref": "#/$defs/ErrorCode"
+    },
+    "context": {
+      "$ref": "#/$defs/ErrorContext"
+    },
+    "error_revision": {
+      "$ref": "#/$defs/Revision1"
+    },
+    "message": {
+      "$ref": "#/$defs/Message"
+    },
+    "retryable": {
+      "type": "boolean"
+    }
+  },
+  "additionalProperties": false,
+  "required": [
+    "error_revision",
+    "code",
+    "message",
+    "retryable",
+    "context"
+  ],
+  "$defs": {
+    "Count": {
+      "type": "integer",
+      "maximum": 9007199254740991,
+      "minimum": 0
+    },
+    "ErrorCode": {
+      "type": "string",
+      "enum": [
+        "invalid_input",
+        "unsafe_path",
+        "unsupported_field",
+        "unsupported_capability",
+        "incompatible_version",
+        "unavailable",
+        "not_found",
+        "permission_denied",
+        "execution_failed",
+        "integrity_failed",
+        "deadline_exceeded",
+        "cancelled",
+        "interrupted",
+        "queue_full",
+        "resource_refused",
+        "size_limit_exceeded"
+      ]
+    },
+    "ErrorContext": {
+      "type": "object",
+      "properties": {
+        "field": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Message"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "job_id": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Identifier"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "limit": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Count"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "model": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ModelId"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "resource": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Identifier"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "retry_after_ms": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Count"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "supported_revisions": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "$ref": "#/$defs/InterfaceRevision"
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "Identifier": {
+      "type": "string",
+      "maxLength": 128,
+      "minLength": 1,
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]*$"
+    },
+    "InterfaceRevision": {
+      "type": "integer",
+      "maximum": 4294967295,
+      "minimum": 1
+    },
+    "Message": {
+      "type": "string",
+      "maxLength": 4096,
+      "minLength": 1,
+      "pattern": "^[^\\x00]*$"
+    },
+    "ModelId": {
+      "type": "string",
+      "maxLength": 256,
+      "minLength": 3,
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]*/[A-Za-z0-9][A-Za-z0-9_.-]*$"
+    },
+    "Revision1": {
+      "type": "integer",
+      "maximum": 1,
+      "minimum": 1
+    }
+  }
+}

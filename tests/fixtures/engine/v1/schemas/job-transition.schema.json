@@ -1,0 +1,78 @@
+{
+  "$id": "urn:de.brampf.resut.engine:schema:v1:job-transition",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "JobTransition",
+  "type": "object",
+  "properties": {
+    "from": {
+      "$ref": "#/$defs/JobState"
+    },
+    "to": {
+      "$ref": "#/$defs/JobState"
+    }
+  },
+  "additionalProperties": false,
+  "oneOf": [
+    {
+      "properties": {
+        "from": {
+          "const": "queued"
+        },
+        "to": {
+          "enum": [
+            "running",
+            "failed",
+            "cancelled",
+            "interrupted"
+          ]
+        }
+      }
+    },
+    {
+      "properties": {
+        "from": {
+          "const": "running"
+        },
+        "to": {
+          "enum": [
+            "cancelling",
+            "succeeded",
+            "failed",
+            "interrupted"
+          ]
+        }
+      }
+    },
+    {
+      "properties": {
+        "from": {
+          "const": "cancelling"
+        },
+        "to": {
+          "enum": [
+            "cancelled",
+            "interrupted"
+          ]
+        }
+      }
+    }
+  ],
+  "required": [
+    "from",
+    "to"
+  ],
+  "$defs": {
+    "JobState": {
+      "type": "string",
+      "enum": [
+        "queued",
+        "running",
+        "cancelling",
+        "succeeded",
+        "failed",
+        "cancelled",
+        "interrupted"
+      ]
+    }
+  }
+}

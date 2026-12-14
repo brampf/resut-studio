@@ -1,0 +1,48 @@
+[
+  {
+    "label": "ready-with-work",
+    "valid": true,
+    "instance": {
+      "state": "ready",
+      "engine": {
+        "engine_version": "0.1.0",
+        "git_commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "dirty": false,
+        "target": "aarch64-apple-darwin",
+        "toolchain": "rustc fixture",
+        "cargo_lock_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "profile": "release",
+        "variant": "minimal",
+        "features": [],
+        "compiler_flags": [],
+        "binary_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+      },
+      "active_job": "job-fixture",
+      "waiting_jobs": 1,
+      "maintenance_locked": false
+    }
+  },
+  {
+    "label": "idle-with-lock",
+    "valid": true,
+    "instance": {
+      "state": "draining",
+      "engine": {
+        "engine_version": "0.1.0",
+        "git_commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "dirty": false,
+        "target": "aarch64-apple-darwin",
+        "toolchain": "rustc fixture",
+        "cargo_lock_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "profile": "release",
+        "variant": "minimal",
+        "features": [],
+        "compiler_flags": [],
+        "binary_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+      },
+      "active_job": null,
+      "waiting_jobs": 0,
+      "maintenance_locked": true
+    }
+  }
+]

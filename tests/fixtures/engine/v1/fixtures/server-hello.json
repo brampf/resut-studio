@@ -1,0 +1,270 @@
+[
+  {
+    "label": "accepted",
+    "valid": true,
+    "instance": {
+      "status": "compatible",
+      "capabilities": {
+        "discovery_revision": 1,
+        "engine": {
+          "engine_version": "0.1.0",
+          "git_commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "dirty": false,
+          "target": "aarch64-apple-darwin",
+          "toolchain": "rustc fixture",
+          "cargo_lock_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "profile": "release",
+          "variant": "minimal",
+          "features": [],
+          "compiler_flags": [],
+          "binary_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+        },
+        "interfaces": {
+          "cli": [
+            1
+          ],
+          "ipc": [
+            1
+          ],
+          "evidence_bundle": [
+            1
+          ],
+          "mcp_tools": []
+        },
+        "models": [
+          {
+            "model": "example/synthetic-model",
+            "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "state": "available",
+            "tasks": [
+              "text_to_image"
+            ],
+            "profiles": [
+              "reference"
+            ],
+            "precision": [
+              "bf16"
+            ],
+            "schedulers": [
+              "fixture-schedule"
+            ],
+            "optimizations": [],
+            "width": {
+              "min": 256,
+              "max": 2048,
+              "multiple_of": 16
+            },
+            "height": {
+              "min": 256,
+              "max": 2048,
+              "multiple_of": 16
+            },
+            "steps": {
+              "min": 1,
+              "max": 50
+            }
+          }
+        ],
+        "limits": {
+          "request_bytes": 65536,
+          "response_bytes": 1048576,
+          "event_bytes": 65536,
+          "waiting_jobs": 16,
+          "concurrent_connections": 32,
+          "handshake_timeout_ms": 5000,
+          "frame_timeout_ms": 5000,
+          "rpc_timeout_ms": 30000,
+          "startup_timeout_ms": 30000,
+          "queue_timeout_ms": 3600000,
+          "job_timeout_ms": 1800000,
+          "drain_timeout_ms": 60000
+        }
+      },
+      "selected_ipc": 1
+    }
+  },
+  {
+    "label": "rejected-before-command",
+    "valid": true,
+    "instance": {
+      "status": "incompatible",
+      "capabilities": {
+        "discovery_revision": 1,
+        "engine": {
+          "engine_version": "0.1.0",
+          "git_commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "dirty": false,
+          "target": "aarch64-apple-darwin",
+          "toolchain": "rustc fixture",
+          "cargo_lock_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "profile": "release",
+          "variant": "minimal",
+          "features": [],
+          "compiler_flags": [],
+          "binary_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+        },
+        "interfaces": {
+          "cli": [
+            1
+          ],
+          "ipc": [
+            1
+          ],
+          "evidence_bundle": [
+            1
+          ],
+          "mcp_tools": []
+        },
+        "models": [
+          {
+            "model": "example/synthetic-model",
+            "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "state": "available",
+            "tasks": [
+              "text_to_image"
+            ],
+            "profiles": [
+              "reference"
+            ],
+            "precision": [
+              "bf16"
+            ],
+            "schedulers": [
+              "fixture-schedule"
+            ],
+            "optimizations": [],
+            "width": {
+              "min": 256,
+              "max": 2048,
+              "multiple_of": 16
+            },
+            "height": {
+              "min": 256,
+              "max": 2048,
+              "multiple_of": 16
+            },
+            "steps": {
+              "min": 1,
+              "max": 50
+            }
+          }
+        ],
+        "limits": {
+          "request_bytes": 65536,
+          "response_bytes": 1048576,
+          "event_bytes": 65536,
+          "waiting_jobs": 16,
+          "concurrent_connections": 32,
+          "handshake_timeout_ms": 5000,
+          "frame_timeout_ms": 5000,
+          "rpc_timeout_ms": 30000,
+          "startup_timeout_ms": 30000,
+          "queue_timeout_ms": 3600000,
+          "job_timeout_ms": 1800000,
+          "drain_timeout_ms": 60000
+        }
+      },
+      "error": {
+        "error_revision": 1,
+        "code": "incompatible_version",
+        "message": "incompatible version",
+        "retryable": false,
+        "context": {
+          "supported_revisions": [
+            1
+          ]
+        }
+      }
+    }
+  },
+  {
+    "label": "rejection-with-unrelated-error",
+    "valid": false,
+    "instance": {
+      "status": "incompatible",
+      "capabilities": {
+        "discovery_revision": 1,
+        "engine": {
+          "engine_version": "0.1.0",
+          "git_commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "dirty": false,
+          "target": "aarch64-apple-darwin",
+          "toolchain": "rustc fixture",
+          "cargo_lock_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "profile": "release",
+          "variant": "minimal",
+          "features": [],
+          "compiler_flags": [],
+          "binary_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+        },
+        "interfaces": {
+          "cli": [
+            1
+          ],
+          "ipc": [
+            1
+          ],
+          "evidence_bundle": [
+            1
+          ],
+          "mcp_tools": []
+        },
+        "models": [
+          {
+            "model": "example/synthetic-model",
+            "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "state": "available",
+            "tasks": [
+              "text_to_image"
+            ],
+            "profiles": [
+              "reference"
+            ],
+            "precision": [
+              "bf16"
+            ],
+            "schedulers": [
+              "fixture-schedule"
+            ],
+            "optimizations": [],
+            "width": {
+              "min": 256,
+              "max": 2048,
+              "multiple_of": 16
+            },
+            "height": {
+              "min": 256,
+              "max": 2048,
+              "multiple_of": 16
+            },
+            "steps": {
+              "min": 1,
+              "max": 50
+            }
+          }
+        ],
+        "limits": {
+          "request_bytes": 65536,
+          "response_bytes": 1048576,
+          "event_bytes": 65536,
+          "waiting_jobs": 16,
+          "concurrent_connections": 32,
+          "handshake_timeout_ms": 5000,
+          "frame_timeout_ms": 5000,
+          "rpc_timeout_ms": 30000,
+          "startup_timeout_ms": 30000,
+          "queue_timeout_ms": 3600000,
+          "job_timeout_ms": 1800000,
+          "drain_timeout_ms": 60000
+        }
+      },
+      "error": {
+        "error_revision": 1,
+        "code": "execution_failed",
+        "message": "execution failed",
+        "retryable": false,
+        "context": {}
+      }
+    }
+  }
+]

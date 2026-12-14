@@ -1,0 +1,797 @@
+[
+  {
+    "label": "external-measurements",
+    "valid": true,
+    "instance": {
+      "bundle_revision": 1,
+      "run_id": "run-fixture",
+      "trial_id": "trial-fixture",
+      "job_id": "job-fixture",
+      "suite": "fixture-suite",
+      "suite_revision": "1",
+      "model": "example/synthetic-model",
+      "model_revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "engine": {
+        "engine_version": "0.1.0",
+        "git_commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "dirty": false,
+        "target": "aarch64-apple-darwin",
+        "toolchain": "rustc fixture",
+        "cargo_lock_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "profile": "release",
+        "variant": "minimal",
+        "features": [],
+        "compiler_flags": [],
+        "binary_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+      },
+      "environment": {
+        "os": "macos",
+        "os_version": "27.2.1",
+        "architecture": "aarch64",
+        "hardware": "Synthetic host",
+        "memory_bytes": 68719476736
+      },
+      "measurements": [
+        {
+          "metric": "queue_wait",
+          "unit": "nanoseconds",
+          "source": "external_fixture",
+          "observation": {
+            "availability": "measured",
+            "value": 0,
+            "method": {
+              "aggregation": "duration",
+              "clock": "host_monotonic"
+            }
+          }
+        },
+        {
+          "metric": "peak_memory",
+          "unit": "bytes",
+          "source": "external_fixture",
+          "observation": {
+            "availability": "measured",
+            "value": 48000,
+            "method": {
+              "aggregation": "sampled_peak",
+              "clock": "host_monotonic",
+              "sample_count": 3,
+              "target_interval_ns": 10000000
+            }
+          }
+        },
+        {
+          "metric": "admission_peak",
+          "unit": "bytes",
+          "source": "fixture_plan",
+          "observation": {
+            "availability": "estimated",
+            "value": 65536,
+            "reason": "Static plan",
+            "method": {
+              "aggregation": "high_water",
+              "clock": "none"
+            }
+          }
+        },
+        {
+          "metric": "kernel_time",
+          "unit": "nanoseconds",
+          "source": "device_fixture",
+          "observation": {
+            "availability": "unavailable",
+            "value": null,
+            "reason": "Collector absent"
+          }
+        }
+      ],
+      "outputs": [
+        {
+          "artifact": {
+            "id": "notes-fixture",
+            "media_type": "text/plain",
+            "size_bytes": 33,
+            "sha256": "eb7e2ea0a754bc647c7048506ab57881b3cf00de6bc3fb7c8240bab6e97fb6d1"
+          },
+          "path": "outputs/notes.txt"
+        }
+      ]
+    }
+  },
+  {
+    "label": "future-revision",
+    "valid": false,
+    "instance": {
+      "bundle_revision": 2,
+      "run_id": "run-fixture",
+      "trial_id": "trial-fixture",
+      "job_id": "job-fixture",
+      "suite": "fixture-suite",
+      "suite_revision": "1",
+      "model": "example/synthetic-model",
+      "model_revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "engine": {
+        "engine_version": "0.1.0",
+        "git_commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "dirty": false,
+        "target": "aarch64-apple-darwin",
+        "toolchain": "rustc fixture",
+        "cargo_lock_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "profile": "release",
+        "variant": "minimal",
+        "features": [],
+        "compiler_flags": [],
+        "binary_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+      },
+      "environment": {
+        "os": "macos",
+        "os_version": "27.2.1",
+        "architecture": "aarch64",
+        "hardware": "Synthetic host",
+        "memory_bytes": 68719476736
+      },
+      "measurements": [
+        {
+          "metric": "queue_wait",
+          "unit": "nanoseconds",
+          "source": "external_fixture",
+          "observation": {
+            "availability": "measured",
+            "value": 0,
+            "method": {
+              "aggregation": "duration",
+              "clock": "host_monotonic"
+            }
+          }
+        },
+        {
+          "metric": "peak_memory",
+          "unit": "bytes",
+          "source": "external_fixture",
+          "observation": {
+            "availability": "measured",
+            "value": 48000,
+            "method": {
+              "aggregation": "sampled_peak",
+              "clock": "host_monotonic",
+              "sample_count": 3,
+              "target_interval_ns": 10000000
+            }
+          }
+        },
+        {
+          "metric": "admission_peak",
+          "unit": "bytes",
+          "source": "fixture_plan",
+          "observation": {
+            "availability": "estimated",
+            "value": 65536,
+            "reason": "Static plan",
+            "method": {
+              "aggregation": "high_water",
+              "clock": "none"
+            }
+          }
+        },
+        {
+          "metric": "kernel_time",
+          "unit": "nanoseconds",
+          "source": "device_fixture",
+          "observation": {
+            "availability": "unavailable",
+            "value": null,
+            "reason": "Collector absent"
+          }
+        }
+      ],
+      "outputs": [
+        {
+          "artifact": {
+            "id": "image-fixture",
+            "media_type": "image/png",
+            "size_bytes": 123,
+            "sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "image": {
+              "width": 1024,
+              "height": 1024
+            }
+          },
+          "path": "images/image-001.png"
+        }
+      ]
+    }
+  },
+  {
+    "label": "absolute-artifact",
+    "valid": false,
+    "instance": {
+      "bundle_revision": 1,
+      "run_id": "run-fixture",
+      "trial_id": "trial-fixture",
+      "job_id": "job-fixture",
+      "suite": "fixture-suite",
+      "suite_revision": "1",
+      "model": "example/synthetic-model",
+      "model_revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "engine": {
+        "engine_version": "0.1.0",
+        "git_commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "dirty": false,
+        "target": "aarch64-apple-darwin",
+        "toolchain": "rustc fixture",
+        "cargo_lock_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "profile": "release",
+        "variant": "minimal",
+        "features": [],
+        "compiler_flags": [],
+        "binary_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+      },
+      "environment": {
+        "os": "macos",
+        "os_version": "27.2.1",
+        "architecture": "aarch64",
+        "hardware": "Synthetic host",
+        "memory_bytes": 68719476736
+      },
+      "measurements": [
+        {
+          "metric": "queue_wait",
+          "unit": "nanoseconds",
+          "source": "external_fixture",
+          "observation": {
+            "availability": "measured",
+            "value": 0,
+            "method": {
+              "aggregation": "duration",
+              "clock": "host_monotonic"
+            }
+          }
+        },
+        {
+          "metric": "peak_memory",
+          "unit": "bytes",
+          "source": "external_fixture",
+          "observation": {
+            "availability": "measured",
+            "value": 48000,
+            "method": {
+              "aggregation": "sampled_peak",
+              "clock": "host_monotonic",
+              "sample_count": 3,
+              "target_interval_ns": 10000000
+            }
+          }
+        },
+        {
+          "metric": "admission_peak",
+          "unit": "bytes",
+          "source": "fixture_plan",
+          "observation": {
+            "availability": "estimated",
+            "value": 65536,
+            "reason": "Static plan",
+            "method": {
+              "aggregation": "high_water",
+              "clock": "none"
+            }
+          }
+        },
+        {
+          "metric": "kernel_time",
+          "unit": "nanoseconds",
+          "source": "device_fixture",
+          "observation": {
+            "availability": "unavailable",
+            "value": null,
+            "reason": "Collector absent"
+          }
+        }
+      ],
+      "outputs": [
+        {
+          "artifact": {
+            "id": "image-fixture",
+            "media_type": "image/png",
+            "size_bytes": 123,
+            "sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "image": {
+              "width": 1024,
+              "height": 1024
+            }
+          },
+          "path": "/tmp/image.png"
+        }
+      ]
+    }
+  },
+  {
+    "label": "traversal",
+    "valid": false,
+    "instance": {
+      "bundle_revision": 1,
+      "run_id": "run-fixture",
+      "trial_id": "trial-fixture",
+      "job_id": "job-fixture",
+      "suite": "fixture-suite",
+      "suite_revision": "1",
+      "model": "example/synthetic-model",
+      "model_revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "engine": {
+        "engine_version": "0.1.0",
+        "git_commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "dirty": false,
+        "target": "aarch64-apple-darwin",
+        "toolchain": "rustc fixture",
+        "cargo_lock_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "profile": "release",
+        "variant": "minimal",
+        "features": [],
+        "compiler_flags": [],
+        "binary_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+      },
+      "environment": {
+        "os": "macos",
+        "os_version": "27.2.1",
+        "architecture": "aarch64",
+        "hardware": "Synthetic host",
+        "memory_bytes": 68719476736
+      },
+      "measurements": [
+        {
+          "metric": "queue_wait",
+          "unit": "nanoseconds",
+          "source": "external_fixture",
+          "observation": {
+            "availability": "measured",
+            "value": 0,
+            "method": {
+              "aggregation": "duration",
+              "clock": "host_monotonic"
+            }
+          }
+        },
+        {
+          "metric": "peak_memory",
+          "unit": "bytes",
+          "source": "external_fixture",
+          "observation": {
+            "availability": "measured",
+            "value": 48000,
+            "method": {
+              "aggregation": "sampled_peak",
+              "clock": "host_monotonic",
+              "sample_count": 3,
+              "target_interval_ns": 10000000
+            }
+          }
+        },
+        {
+          "metric": "admission_peak",
+          "unit": "bytes",
+          "source": "fixture_plan",
+          "observation": {
+            "availability": "estimated",
+            "value": 65536,
+            "reason": "Static plan",
+            "method": {
+              "aggregation": "high_water",
+              "clock": "none"
+            }
+          }
+        },
+        {
+          "metric": "kernel_time",
+          "unit": "nanoseconds",
+          "source": "device_fixture",
+          "observation": {
+            "availability": "unavailable",
+            "value": null,
+            "reason": "Collector absent"
+          }
+        }
+      ],
+      "outputs": [
+        {
+          "artifact": {
+            "id": "image-fixture",
+            "media_type": "image/png",
+            "size_bytes": 123,
+            "sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "image": {
+              "width": 1024,
+              "height": 1024
+            }
+          },
+          "path": "images/../image.png"
+        }
+      ]
+    }
+  },
+  {
+    "label": "windows-separator",
+    "valid": false,
+    "instance": {
+      "bundle_revision": 1,
+      "run_id": "run-fixture",
+      "trial_id": "trial-fixture",
+      "job_id": "job-fixture",
+      "suite": "fixture-suite",
+      "suite_revision": "1",
+      "model": "example/synthetic-model",
+      "model_revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "engine": {
+        "engine_version": "0.1.0",
+        "git_commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "dirty": false,
+        "target": "aarch64-apple-darwin",
+        "toolchain": "rustc fixture",
+        "cargo_lock_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "profile": "release",
+        "variant": "minimal",
+        "features": [],
+        "compiler_flags": [],
+        "binary_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+      },
+      "environment": {
+        "os": "macos",
+        "os_version": "27.2.1",
+        "architecture": "aarch64",
+        "hardware": "Synthetic host",
+        "memory_bytes": 68719476736
+      },
+      "measurements": [
+        {
+          "metric": "queue_wait",
+          "unit": "nanoseconds",
+          "source": "external_fixture",
+          "observation": {
+            "availability": "measured",
+            "value": 0,
+            "method": {
+              "aggregation": "duration",
+              "clock": "host_monotonic"
+            }
+          }
+        },
+        {
+          "metric": "peak_memory",
+          "unit": "bytes",
+          "source": "external_fixture",
+          "observation": {
+            "availability": "measured",
+            "value": 48000,
+            "method": {
+              "aggregation": "sampled_peak",
+              "clock": "host_monotonic",
+              "sample_count": 3,
+              "target_interval_ns": 10000000
+            }
+          }
+        },
+        {
+          "metric": "admission_peak",
+          "unit": "bytes",
+          "source": "fixture_plan",
+          "observation": {
+            "availability": "estimated",
+            "value": 65536,
+            "reason": "Static plan",
+            "method": {
+              "aggregation": "high_water",
+              "clock": "none"
+            }
+          }
+        },
+        {
+          "metric": "kernel_time",
+          "unit": "nanoseconds",
+          "source": "device_fixture",
+          "observation": {
+            "availability": "unavailable",
+            "value": null,
+            "reason": "Collector absent"
+          }
+        }
+      ],
+      "outputs": [
+        {
+          "artifact": {
+            "id": "image-fixture",
+            "media_type": "image/png",
+            "size_bytes": 123,
+            "sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "image": {
+              "width": 1024,
+              "height": 1024
+            }
+          },
+          "path": "images\\image.png"
+        }
+      ]
+    }
+  },
+  {
+    "label": "bad-checksum",
+    "valid": false,
+    "instance": {
+      "bundle_revision": 1,
+      "run_id": "run-fixture",
+      "trial_id": "trial-fixture",
+      "job_id": "job-fixture",
+      "suite": "fixture-suite",
+      "suite_revision": "1",
+      "model": "example/synthetic-model",
+      "model_revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "engine": {
+        "engine_version": "0.1.0",
+        "git_commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "dirty": false,
+        "target": "aarch64-apple-darwin",
+        "toolchain": "rustc fixture",
+        "cargo_lock_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "profile": "release",
+        "variant": "minimal",
+        "features": [],
+        "compiler_flags": [],
+        "binary_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+      },
+      "environment": {
+        "os": "macos",
+        "os_version": "27.2.1",
+        "architecture": "aarch64",
+        "hardware": "Synthetic host",
+        "memory_bytes": 68719476736
+      },
+      "measurements": [
+        {
+          "metric": "queue_wait",
+          "unit": "nanoseconds",
+          "source": "external_fixture",
+          "observation": {
+            "availability": "measured",
+            "value": 0,
+            "method": {
+              "aggregation": "duration",
+              "clock": "host_monotonic"
+            }
+          }
+        },
+        {
+          "metric": "peak_memory",
+          "unit": "bytes",
+          "source": "external_fixture",
+          "observation": {
+            "availability": "measured",
+            "value": 48000,
+            "method": {
+              "aggregation": "sampled_peak",
+              "clock": "host_monotonic",
+              "sample_count": 3,
+              "target_interval_ns": 10000000
+            }
+          }
+        },
+        {
+          "metric": "admission_peak",
+          "unit": "bytes",
+          "source": "fixture_plan",
+          "observation": {
+            "availability": "estimated",
+            "value": 65536,
+            "reason": "Static plan",
+            "method": {
+              "aggregation": "high_water",
+              "clock": "none"
+            }
+          }
+        },
+        {
+          "metric": "kernel_time",
+          "unit": "nanoseconds",
+          "source": "device_fixture",
+          "observation": {
+            "availability": "unavailable",
+            "value": null,
+            "reason": "Collector absent"
+          }
+        }
+      ],
+      "outputs": [
+        {
+          "artifact": {
+            "id": "image-fixture",
+            "media_type": "image/png",
+            "size_bytes": 123,
+            "sha256": "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB",
+            "image": {
+              "width": 1024,
+              "height": 1024
+            }
+          },
+          "path": "images/image.png"
+        }
+      ]
+    }
+  },
+  {
+    "label": "missing-unavailable-reason",
+    "valid": false,
+    "instance": {
+      "bundle_revision": 1,
+      "run_id": "run-fixture",
+      "trial_id": "trial-fixture",
+      "job_id": "job-fixture",
+      "suite": "fixture-suite",
+      "suite_revision": "1",
+      "model": "example/synthetic-model",
+      "model_revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "engine": {
+        "engine_version": "0.1.0",
+        "git_commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "dirty": false,
+        "target": "aarch64-apple-darwin",
+        "toolchain": "rustc fixture",
+        "cargo_lock_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "profile": "release",
+        "variant": "minimal",
+        "features": [],
+        "compiler_flags": [],
+        "binary_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+      },
+      "environment": {
+        "os": "macos",
+        "os_version": "27.2.1",
+        "architecture": "aarch64",
+        "hardware": "Synthetic host",
+        "memory_bytes": 68719476736
+      },
+      "measurements": [
+        {
+          "metric": "kernel_time",
+          "unit": "nanoseconds",
+          "source": "device_fixture",
+          "observation": {
+            "availability": "unavailable",
+            "value": null
+          }
+        }
+      ],
+      "outputs": [
+        {
+          "artifact": {
+            "id": "image-fixture",
+            "media_type": "image/png",
+            "size_bytes": 123,
+            "sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "image": {
+              "width": 1024,
+              "height": 1024
+            }
+          },
+          "path": "images/image-001.png"
+        }
+      ]
+    }
+  },
+  {
+    "label": "missing-unavailable-value",
+    "valid": false,
+    "instance": {
+      "bundle_revision": 1,
+      "run_id": "run-fixture",
+      "trial_id": "trial-fixture",
+      "job_id": "job-fixture",
+      "suite": "fixture-suite",
+      "suite_revision": "1",
+      "model": "example/synthetic-model",
+      "model_revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "engine": {
+        "engine_version": "0.1.0",
+        "git_commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "dirty": false,
+        "target": "aarch64-apple-darwin",
+        "toolchain": "rustc fixture",
+        "cargo_lock_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "profile": "release",
+        "variant": "minimal",
+        "features": [],
+        "compiler_flags": [],
+        "binary_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+      },
+      "environment": {
+        "os": "macos",
+        "os_version": "27.2.1",
+        "architecture": "aarch64",
+        "hardware": "Synthetic host",
+        "memory_bytes": 68719476736
+      },
+      "measurements": [
+        {
+          "metric": "kernel_time",
+          "unit": "nanoseconds",
+          "source": "device_fixture",
+          "observation": {
+            "availability": "unavailable",
+            "reason": "Collector absent"
+          }
+        }
+      ],
+      "outputs": [
+        {
+          "artifact": {
+            "id": "image-fixture",
+            "media_type": "image/png",
+            "size_bytes": 123,
+            "sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "image": {
+              "width": 1024,
+              "height": 1024
+            }
+          },
+          "path": "images/image-001.png"
+        }
+      ]
+    }
+  },
+  {
+    "label": "zero-is-not-unavailable",
+    "valid": false,
+    "instance": {
+      "bundle_revision": 1,
+      "run_id": "run-fixture",
+      "trial_id": "trial-fixture",
+      "job_id": "job-fixture",
+      "suite": "fixture-suite",
+      "suite_revision": "1",
+      "model": "example/synthetic-model",
+      "model_revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "engine": {
+        "engine_version": "0.1.0",
+        "git_commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "dirty": false,
+        "target": "aarch64-apple-darwin",
+        "toolchain": "rustc fixture",
+        "cargo_lock_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "profile": "release",
+        "variant": "minimal",
+        "features": [],
+        "compiler_flags": [],
+        "binary_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+      },
+      "environment": {
+        "os": "macos",
+        "os_version": "27.2.1",
+        "architecture": "aarch64",
+        "hardware": "Synthetic host",
+        "memory_bytes": 68719476736
+      },
+      "measurements": [
+        {
+          "metric": "kernel_time",
+          "unit": "nanoseconds",
+          "source": "device_fixture",
+          "observation": {
+            "availability": "unavailable",
+            "value": 0,
+            "reason": "Collector absent"
+          }
+        }
+      ],
+      "outputs": [
+        {
+          "artifact": {
+            "id": "image-fixture",
+            "media_type": "image/png",
+            "size_bytes": 123,
+            "sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "image": {
+              "width": 1024,
+              "height": 1024
+            }
+          },
+          "path": "images/image-001.png"
+        }
+      ]
+    }
+  }
+]
