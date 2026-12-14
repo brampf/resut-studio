@@ -35,7 +35,7 @@ The user decisions at the end only block the milestones named there.
 |---|---|---|---|
 | S1 | Usable app: generate an image with the real Engine CLI/daemon and see and save it | Plan approval (U0, given 2026-12-14) | `done` |
 | S2 | Complete P0 generation client: progress, metrics, provenance, every error, accessibility | S1; E1 for size preflight (optional) | `done` |
-| S3 | Verify Engine release metadata against signed fixtures (installer core, no network) | S1; Engine follow-up E2 (done 2026-12-15) | `todo` |
+| S3 | Verify Engine release metadata against signed fixtures (installer core, no network) | S1; Engine follow-up E2 (done 2026-12-15) | `in-progress` |
 | S4 | Managed Engine install, upgrade and rollback from official GitHub Releases | S3; a real signed Engine release | `blocked` (S3) |
 | S5 | Studio release pipeline and Sparkle self-update (G10 for the app) | S2; decisions U1–U2 | `blocked` (U1, U2) |
 | S6 | G9 qualification: the single final UI-test and accessibility pass, clean install, hardware/OS matrix, notices, docs | S2, S4, S5 | `todo` |
@@ -393,7 +393,7 @@ does not depend on Engine internals for any of them.
 
 ## S3 — Engine release metadata verification
 
-- **Status:** todo (Engine E2 merged 2026-12-15 at Engine main `9cebce0`: release
+- **Status:** in-progress (started 2026-12-15; Engine E2 merged at Engine main `9cebce0`: release
   manifest and key schemas, signed fixtures and ADR 0021) · **Role:** Codex implementation session · **Branch:** `m/s3-release-verify`
 - **Outcome:** a pure, tested verifier decides whether an offered Engine package may be
   installed. It checks the signature, the bound identity, compatibility, variant and
@@ -505,5 +505,5 @@ decided above.
 
 ## Next action
 
-S2 is done and Engine E2 is merged, so S3 (release verification) can start when the
-user asks.
+S3 (release verification) is in progress on `m/s3-release-verify`; Claude reviews it
+when it reaches review.
