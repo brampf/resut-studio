@@ -2,21 +2,38 @@
 
 Requirements: [docs/requirements/Resut_Studio_Requirements.md](docs/requirements/Resut_Studio_Requirements.md).
 Roles and review flow: [AGENTS.md](AGENTS.md). Engine interface baseline:
-`brampf/resut-engine` main `c5b8643` (G6 done). The baseline covers its README, `schemas/v1`
-with fixtures, and ADRs 0001–0015. Studio uses only that public interface.
+`brampf/resut-engine` main `20fcaff` (G8 closed, 2026-12-14). The baseline covers its
+README, `schemas/v1` with fixtures, and ADRs 0001–0020. Studio uses only that public
+interface. (The plan was first written against G6, commit `c5b8643` before the history
+rewrite, `9330b49` after it.)
 
 Status values: `todo` · `in-progress` · `review` (candidate named, Claude reviews) ·
 `needs-user` (decision pending) · `done` · `blocked` (reason).
 
-**Plan status:** `needs-user`. This plan is proposed and waits for user approval. On the user's
-instruction (2026-12-07), Studio is deferred to the end: S1 starts only after the
-Benchmark core and the upcoming Engine optimization milestones. The user decisions at the end only block the milestones named there.
+**Plan status:** approved by the user on 2026-12-14 ("Resume Studio", decision U0),
+after the Benchmark core (M1–M12) and the Engine optimization milestones (G7–G8) closed.
+The user decisions at the end only block the milestones named there.
+
+**Engine changes since the first draft (G7–G8), binding for S1 onward:**
+- Capabilities report `admissible_max_square` per model next to the registered
+  limits (Engine decision D1, G7a). It reflects the running daemon's budget and
+  residency. Studio offers every size the limits allow, marks sizes above
+  `admissible_max_square` as likely to be refused, and still handles
+  `resource_refused` as a normal outcome. E1 stays an optional improvement.
+- A model store holds one conversion per model: BF16 (`reference`/`bf16`), 8-bit
+  (`optimized`/`u8`) or 4-bit (`optimized`/`u4`). Capabilities list the profile and
+  precision the running daemon serves; a request for another mode returns
+  `unsupported_capability` with no fallback. Studio builds requests from the advertised
+  profile and precision and never hard-codes `reference`/`bf16`. Choosing a store stays
+  the advanced environment setting.
+- Optional build variants (Minimal, Standard, Observable, Research) and the read-only
+  `resut-mcp` exist. Studio needs neither; essential job events exist in every build.
 
 ## Milestones at a glance
 
 | ID | Outcome | Depends on | Status |
 |---|---|---|---|
-| S1 | Usable app: generate an image with the real Engine CLI/daemon and see and save it | Plan approval; Benchmark core and Engine optimization milestones | `blocked` (deferred) |
+| S1 | Usable app: generate an image with the real Engine CLI/daemon and see and save it | Plan approval (U0, given 2026-12-14) | `in-progress` |
 | S2 | Complete P0 generation client: progress, metrics, provenance, every error, accessibility | S1; E1 for size preflight (optional) | `todo` |
 | S3 | Verify Engine release metadata against signed fixtures (installer core, no network) | S1; Engine follow-up E2 | `blocked` (E2) |
 | S4 | Managed Engine install, upgrade and rollback from official GitHub Releases | S3; a real signed Engine release | `blocked` (S3) |
@@ -159,7 +176,7 @@ does not depend on Engine internals for any of them.
   core framework target without UI code, plus its unit-test target. Tests use a mock CLI executable built
   as a separate test-helper target, which replays the vendored Engine fixtures. It uses no
   Python and no shell scripts (ARC-002: builds without sibling checkouts).
-- **Contract pinning:** copy `schemas/v1` and `schemas/fixtures` from Engine `c5b8643`
+- **Contract pinning:** copy `schemas/v1` and `schemas/fixtures` from Engine `20fcaff`
   into `tests/fixtures/engine/v1/`, with a `SOURCE.md` recording the Engine commit and the
   SHA-256 of each file. Tests decode every labelled fixture with Studio's Codable types
   and compare against `valid`. Studio rejects non-object JSON and unknown revisions.
@@ -196,7 +213,7 @@ does not depend on Engine internals for any of them.
 
 ## S1 — First image through the real Engine
 
-- **Status:** blocked (deferred: on the user's instruction (2026-12-07), Studio starts only after the Benchmark core and the upcoming Engine optimization milestones) · **Role:** Codex implementation session · **Branch:** `m/s1-first-image`
+- **Status:** in-progress (started 2026-12-14 after U0) · **Role:** Codex implementation session · **Branch:** `m/s1-first-image`
 - **Outcome:** Resut Studio starts and finds a configured `resut` CLI, checks its version
   and capabilities, and starts the daemon on request. It generates an image with
   FLUX.2 Klein 4B or Z-Image-Turbo, shows progress, can cancel, previews the PNG and
@@ -225,7 +242,7 @@ does not depend on Engine internals for any of them.
     the S1 errors.
   - `xcodebuild test` passes for the core and unit-test targets.
   - **Real-Engine journey (reference Mac, GPU lock, observed in the running app):** use
-    a release `resut` from Engine `c5b8643` or later, with the verified store selected
+    a release `resut` from Engine `20fcaff` or later, with the verified store selected
     through the advanced environment setting. Run: fresh launch without a configured CLI
     shows instructions → configure the CLI → Start → generate the pear prompt at 256²
     with FLUX and then Z-Image → both previews appear → cancel one running job → save one
@@ -386,7 +403,7 @@ decided above.
 
 | ID | Decision | Recommendation | Blocks |
 |---|---|---|---|
-| U0 | Approve this plan and the 2048 answer ("clients handle refusal; the Engine adds a preflight") | Approve | S1 start |
+| U0 | Approve this plan and the 2048 answer ("clients handle refusal; the Engine adds a preflight") | **Approved 2026-12-14** ("Resume Studio"); the 2048 answer is refined by the Engine's `admissible_max_square` (see Plan status) | S1 start |
 | U1 | Signing intent: get an Apple Developer ID for signing and notarization, or stay unsigned (OD-13) | Get a Developer ID before S5. Unsigned apps cannot reliably self-update or run a downloaded Engine under Gatekeeper, and the requirements forbid bypasses. Until then, use manual installs only. | S5, possibly S4 |
 | U2 | Authorize generating the signing keys: a Studio Sparkle key and the Engine manifest key | Use separate keys per product (REL-011), kept in the Keychain with an offline backup. Authorize when E2 and S5 begin. | S3 fixtures (Engine side), S5 |
 | U3 | Final icon and legal name review (OD-01) | Use a simple placeholder geometric eye icon for internal builds. Decide the final icon and name review before the first public release. | S6 |
@@ -396,9 +413,6 @@ decided above.
 
 ## Next action
 
-Deferred. On the user's instruction (2026-12-07), Studio starts only after the
-Benchmark core and the upcoming Engine optimization milestones. E1–E3 wait as well.
-When Studio resumes and you approve the plan (U0), start one Codex implementation session for S1 on
-`m/s1-first-image`, pointed at this file. That session reads only this repo plus the
-Engine public interface listed at the top. At that point, and only if you approve
-U6, the Engine plan gets an E1 milestone.
+S1 is in progress in a Codex implementation session on `m/s1-first-image`, pointed
+at this file and the Engine public interface at `20fcaff`. E1–E3 still wait: the
+Engine plan gets an E1 milestone only if the user approves U6.
