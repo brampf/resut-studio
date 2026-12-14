@@ -33,8 +33,8 @@ The user decisions at the end only block the milestones named there.
 
 | ID | Outcome | Depends on | Status |
 |---|---|---|---|
-| S1 | Usable app: generate an image with the real Engine CLI/daemon and see and save it | Plan approval (U0, given 2026-12-14) | `review` |
-| S2 | Complete P0 generation client: progress, metrics, provenance, every error, accessibility | S1; E1 for size preflight (optional) | `todo` |
+| S1 | Usable app: generate an image with the real Engine CLI/daemon and see and save it | Plan approval (U0, given 2026-12-14) | `done` |
+| S2 | Complete P0 generation client: progress, metrics, provenance, every error, accessibility | S1; E1 for size preflight (optional) | `review` |
 | S3 | Verify Engine release metadata against signed fixtures (installer core, no network) | S1; Engine follow-up E2 | `blocked` (E2) |
 | S4 | Managed Engine install, upgrade and rollback from official GitHub Releases | S3; a real signed Engine release | `blocked` (S3) |
 | S5 | Studio release pipeline and Sparkle self-update (G10 for the app) | S2; decisions U1–U2 | `blocked` (U1, U2) |
@@ -48,7 +48,7 @@ Only changes to confirmed requirements, scope or identity go to the user. Studio
 implements no third-party algorithm, so S1–S6 need no research role. Every session
 still records its role and the inputs it read in `docs/provenance/sessions.md`
 (GOV-001). Any check that runs real models holds the shared GPU lock
-(`lockf "$RESUT_GPU_LOCK" <command>`) on the reference Mac.
+(`lockf -k "$RESUT_GPU_LOCK" <command>`) on the reference Mac.
 
 ## How Studio finds, starts and installs the Engine
 
@@ -301,7 +301,7 @@ does not depend on Engine internals for any of them.
 
 ## S2 — Complete P0 generation client
 
-- **Status:** in-progress (started 2026-12-14 from `main`) · **Role:** Codex implementation session · **Branch:** `m/s2-generation-client`
+- **Status:** review (2026-12-14) · **Candidate:** `b8a4bb6` · **Role:** Codex implementation session · **Branch:** `m/s2-generation-client`
 - **Outcome:** Studio meets UI-002..UI-007 and DAT-003 for P0 generation. It shows
   honest status and metrics, gives reproducible provenance and handles every documented
   outcome. It is built for keyboard and VoiceOver use; that is checked manually here and tested in S6.
@@ -338,6 +338,24 @@ does not depend on Engine internals for any of them.
     tests wait for S6.
 - **Stop:** no gallery, history database, comparison or benchmark UI (UI-006). No
   automatic resubmission.
+
+- **CPU core tier:** full `xcodebuild test` passed with 25 CPU tests, zero
+  failures and the separately run opt-in GPU test skipped. Coverage includes
+  all structured errors, exit fallback, event ordering, lost acknowledgement,
+  recovery, Minimal telemetry, the long mock job, migration, staging and
+  simulated out-of-space errors.
+- **Real-Engine GPU core tier:** one opt-in test passed with Engine
+  `66a060d` under the shared lock. Both models produced matching PNG SHA-256
+  values through their copied CLI invocations. The Engine refused 2048²
+  before admission, the orphaned job became `interrupted` after restart,
+  and explicit stop succeeded.
+- **Debug launch tier:** the app under `build/` launched on an isolated
+  profile and stayed running for six seconds until the probe ended it.
+- **Review limits:** Claude owns the in-app workflow, screenshots and manual
+  VoiceOver check. GPU validation used the Standard release and BF16 store.
+  Missing telemetry and disk-full behavior used simulations. E1 preflight
+  is deferred. Commands and screenshot states are in the
+  [S2 validation record](docs/validation/S2-generation-client.md).
 
 ## S3 — Engine release metadata verification
 
@@ -453,4 +471,5 @@ decided above.
 
 ## Next action
 
-S2 (complete P0 generation client) is in progress on `m/s2-generation-client`.
+Claude reviews S2 candidate `b8a4bb6` on `m/s2-generation-client` using the
+[S2 validation record](docs/validation/S2-generation-client.md).
