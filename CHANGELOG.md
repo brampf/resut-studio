@@ -8,5 +8,6 @@
   `20fcaff`. Added the opt-in real-Engine core journey.
 - Added a standalone mock CLI and tests for the pinned contracts, live job
   events, cancellation, lifecycle, error handling, and verified PNG export and save.
-- Studio consumes the documented `artifact_export` reply. Real-Engine export
-  and the in-app journey wait for Engine E3.
+- Verified the documented `artifact_export` reply with the Engine E3 release CLI.
+  The core generated and saved verified PNGs for both models, handled cancellation
+  and default-budget refusal, and stopped the isolated daemon.

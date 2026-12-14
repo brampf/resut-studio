@@ -1,61 +1,58 @@
 # S1 validation · First image through the real Engine
 
-**Status: needs-user (waiting for Engine E3).** The CPU-only Studio implementation
-and tests are complete. The user approved Engine E3 on 2026-12-14 to implement
-the published export command. The live core check and the in-app journey resume
-after the Engine change merges.
-
-The original Engine build rejected `artifact export ID --directory DIR --json`
-with revision 1 `invalid_input` and `unknown or malformed command; see resut --help`.
-The parser rejected the command before checking the destination. Studio uses
-the published `artifact_export` reply, which carries artifact metadata and a
-relative path under the explicitly supplied export directory.
+**Status: review.** Implementation candidate `571d555` passed the CPU and
+real-Engine core checks on Apple Silicon. Claude owns the in-app journey and
+screenshots. The earlier Engine build at `20fcaff` rejected the export command
+during parsing. E3 implemented that command, and Studio completed the journey
+against `66a060d` through the public CLI.
 
 ## Commands and results
 
-- **Build.** Xcode 27.2 (27B52), macOS 27.2.1 (26B131), native arm64. The
-  Debug build using the [README command](../../README.md#build-and-test) succeeded.
-- **Fixture and unit tier.** All 36 pinned files match the recorded SHA-256 values.
-  All 94 labelled cases matched their expected validity (52 accepted, 42 rejected).
-  Codable projections cover the documents used by Studio. The other documents
-  are decoded as Codable JSON values and checked against the pinned schemas.
-- **Mock-CLI tier.** The [README test command](../../README.md#build-and-test)
-  ran 17 tests with zero failures, including the fixture and unit tier. It
-  excludes `RealEngineTests`. The standalone Swift helper covers discovery and
-  compatibility, daemon lifecycle, live JSONL progress, cancellation, reconnect,
-  both advertised modes, the 2048 refusal, failed outcomes, and the published
-  export command and reply. Tests verify PNG size and SHA-256, reject tampered
-  and unsafe exports, and confirm a saved file survives session cleanup.
-- **Live cancellation regression.** The mock initially timed out because the
-  fixed-length pipe read delayed JSONL delivery until exit. Reading available
-  bytes enabled cancellation while the mock generation process was still running.
-- **Original GPU core integration.** The opt-in test ran on the reference Mac under the
-  shared lock. It checked CLI SemVer and both interface revisions, observed the
-  isolated daemon stopped, started it, read live capabilities, and generated
-  the FLUX.2 Klein 4B pear at 256×256. Assertions passed for the queued and running
-  events, progress, terminal success and model identity. The export request then
-  failed. Cleanup returned `stopped`. Z-Image generation, SHA-256 and size
-  verification, cancel, and actual 2048×2048 refusal remain unverified. Discovery
-  did advertise 2048 in the registered dimensions and a lower admissible square.
-  The CPU-only continuation excluded the real-Engine test and did not use the GPU.
-- **Manual UI tier.** The Debug app was built. The reviewer owns its runtime journey
-  and screenshots once the Engine export interface is available.
+- **Build.** The [README build command](../../README.md#build-and-test) succeeded
+  with Xcode 27.2 (27B52) on macOS 27.2.1 (26B131), native arm64. The Debug app is
+  at `build/DerivedData/Build/Products/Debug/Resut Studio.app`.
+- **CPU unit and contract tier.** The [README test command](../../README.md#build-and-test)
+  ran 17 tests with zero failures and explicitly excluded `RealEngineTests`.
+  All 36 file hashes matched. All 96 fixture cases matched their labels
+  (54 accepted, 42 rejected), including the two new artifact-export examples.
+  The mock CLI exercised discovery, lifecycle, progress, reconnect, cancellation,
+  refusal, error handling, and safe PNG export and save.
+- **Real-Engine GPU core tier.** The opt-in XCTest passed under the shared lock
+  in 37.443 seconds. Studio checked CLI SemVer and both interface revisions,
+  observed the isolated daemon stopped, started it and discovered the BF16
+  models. Each 256×256 generation emitted queued, running, progress and terminal
+  JSONL events. The CLI exported each PNG into Studio's existing private session
+  directory. Studio verified the returned artifact metadata, byte count and
+  SHA-256, then verified the saved copy against the staged file.
+- **Admission and lifecycle.** A 2048×2048 FLUX request at the default budget
+  returned `resource_refused` before queueing. Studio cancelled a subsequent FLUX
+  job after its running event and received a terminal `cancelled` result. The
+  final explicit stop and status both reported `stopped`.
+- **Review limits.** The GPU check used the Standard release build, existing
+  BF16 store, and isolated data and runtime roots. The reference app launch,
+  screenshots, UI controls and process tree are for the reviewer to observe.
 
-The CLI and daemon reported Engine 0.1.0, commit
-`20fcaff55cffe4e88c12d342e073c0766830ecec`, clean, Standard, release,
+| Model | JSONL events | Admissible square side | PNG bytes | PNG SHA-256 |
+|---|---:|---:|---:|---|
+| FLUX.2 Klein 4B | 12 | 1888 | 140480 | `4f34c7a0816dd714aea6f7f5b0a503cba3e329ba56510cc0312cf0108e55f670` |
+| Z-Image-Turbo | 17 | 1680 | 137531 | `5ea34ef6738be2f917350ba553927c92f67d5d5c47e3d75a07965a1284e43da1` |
+
+Both executables reported Engine 0.1.0, commit
+`66a060d9fea7a21790c86808e2080bae9d39f001`, clean, Standard, release,
 `aarch64-apple-darwin`, feature `telemetry`, and Rust 1.99.1
-(`58cf8f9c3 2026-10-13`). Binary SHA-256 values:
+(`58cf8f9c3 2026-10-13`). The lockfile SHA-256 was
+`b7bd38a10ea166cf5ad1442c8deb7c654c4d82d7352ecfe6a48bab701445129d`.
 
 | Executable | SHA-256 |
 |---|---|
-| `resut` | `d45f18859ba6b5107502afb515e06cd6b9ecc7a9f57471191e0b31c46cd326db` |
-| `resutd` | `1c9685b660d581332ca3d1d8bd3634e12e7f208c87fe2cd60d9f47c54bb46c35` |
+| `resut` | `412faaa002054f4e1e50b00a238a7a99c61a1ec40f0afdaee24db106ab84128a` |
+| `resutd` | `b61d854e9ce5cdb11f4a5a561ecded50dfd990ec0f6f47b2aed76eaa125cb8bb` |
 
 ### Reproduce the core check
 
-The original run used `20fcaff`. For the next run after E3 merges, set
-`ENGINE_CHECKOUT` to the approved, read-only checkout with the E3 release CLI.
-Run from the Studio root and set `ENGINE_MODEL_STORE` to the verified BF16 directory
+Set `ENGINE_CHECKOUT` to the read-only Engine worktree at `66a060d` with
+the release CLI and sibling daemon in `build/target/release/`. Run from the
+Studio root and set `ENGINE_MODEL_STORE` to the verified BF16 directory
 (`build/g6a-model-store` relative to the Engine checkout that holds the store).
 Set `RESUT_GPU_LOCK` to the existing shared GPU lock. Use physical absolute
 paths for these values. The test uses the supplied executable and isolated
@@ -63,7 +60,7 @@ data, runtime and session directories. It leaves the memory budget at the
 Engine default.
 
 ```sh
-s1_root="$(mktemp -d "$PWD/build/s1.XXXXXX")"
+s1_root="$(mktemp -d "$(pwd -P)/build/s1-e3.XXXXXX")"
 lockf -n -k "$RESUT_GPU_LOCK" env \
   TEST_RUNNER_RESUT_STUDIO_REAL_ENGINE=1 \
   TEST_RUNNER_RESUT_STUDIO_TEST_ROOT="$s1_root" \
@@ -74,23 +71,17 @@ lockf -n -k "$RESUT_GPU_LOCK" env \
     -only-testing:ResutStudioCoreTests/RealEngineTests test
 ```
 
-After the failed GPU check, CLI `--help`, `artifact --help` and
-`artifact export --help` were queried with separate isolated data and runtime
-overrides. The first printed the list of commands. Each artifact help form
-returned the same parse error. `artifact inspect s1-contract-probe --json`
-returned `unavailable` for the stopped endpoint, confirming the CLI recognized
-the inspect command.
+### Reviewer journey with Engine E3
 
-### Reviewer journey after E3
-
-Build the Debug app using the README command. Start with a Studio profile
-with an empty CLI setting. Keep the lock for the entire app journey, including
-the explicit daemon stop. From the Studio root:
+Use the Debug app and the same Engine `66a060d` release build and BF16 store
+as the core check. Start with an empty CLI setting. Keep the lock for the
+entire app journey, including the explicit daemon stop. Run these commands
+from the Studio root.
 
 ```sh
-ui_root="$(mktemp -d "$PWD/build/s1-ui.XXXXXX")"
+ui_root="$(mktemp -d "$(pwd -P)/build/s1-ui.XXXXXX")"
 printf 'CLI: %s\nStore: %s\nData: %s\nRuntime: %s\n' \
-  "$ENGINE_CHECKOUT/build/target/release/resut" "$ENGINE_MODEL_STORE" "$ui_root/d" "$ui_root/r"
+  "$(cd "$ENGINE_CHECKOUT" && pwd -P)/build/target/release/resut" "$ENGINE_MODEL_STORE" "$ui_root/d" "$ui_root/r"
 lockf -n -k "$RESUT_GPU_LOCK" \
   './build/DerivedData/Build/Products/Debug/Resut Studio.app/Contents/MacOS/Resut Studio'
 ```
@@ -105,8 +96,9 @@ lockf -n -k "$RESUT_GPU_LOCK" \
    and Height to 256, and generate. Capture progress and the finished preview.
    Select Z-Image-Turbo, generate the same prompt at 256×256 and verify its preview.
    Save one PNG to a reviewer-selected file under `build/`. Compare its
-   `shasum -a 256` output with the matching artifact descriptor from the public
-   CLI `job status ID --json`, with the same Engine overrides.
+   `shasum -a 256` output with the matching artifact descriptor from
+   `job status ID --json`. Use `job list --json` to identify the job and pass
+   the same Engine overrides to both CLI calls.
 3. Start another generation at 256×256 with a higher advertised step count.
    Click Cancel once running and observe the cancelled outcome. Inspect the
    process tree during generation for Studio, its CLI watcher and the Engine

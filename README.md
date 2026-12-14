@@ -6,9 +6,9 @@ public CLI to generate images, watch jobs and save PNGs. The app bundle is
 
 ## Status
 
-The S1 Debug app builds and its core passes the fixture and mock-CLI suite.
-The real-Engine and in-app checks wait for the Engine E3 artifact export
-milestone. See the [S1 validation record](docs/validation/S1-first-image.md).
+S1 is in review. The Debug app builds and the core passes the fixture,
+mock-CLI and real-Engine checks using Engine `66a060d`. The in-app journey
+is pending reviewer observation. See the [S1 validation record](docs/validation/S1-first-image.md).
 
 ## Build and test
 

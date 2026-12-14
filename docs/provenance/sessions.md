@@ -23,3 +23,14 @@
 - Tests used the local Swift mock CLI and generated test data. The real Engine,
   model store and GPU were outside this run. No research handoff or accidental
   exposure occurred.
+
+## 2026-12-14 · S1 E3 verification
+
+- Role: IMPLEMENTATION. Studio checkpoint `709402c` and the user-approved
+  E3 continuation. Engine inputs were revision `66a060d9fea7a21790c86808e2080bae9d39f001`,
+  its public schemas and fixtures, the README export instructions, the amended
+  ADR 0002 and public release CLI output.
+- The refreshed [fixture source record](../../tests/fixtures/engine/v1/SOURCE.md)
+  records each public input hash. The existing BF16 store was selected through
+  its public environment override for the isolated GPU check.
+- No research handoff or accidental exposure occurred.

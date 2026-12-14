@@ -2,7 +2,7 @@
 
 Requirements: [docs/requirements/Resut_Studio_Requirements.md](docs/requirements/Resut_Studio_Requirements.md).
 Roles and review flow: [AGENTS.md](AGENTS.md). Engine interface baseline:
-`brampf/resut-engine` main `20fcaff` (G8 closed, 2026-12-14). The baseline covers its
+`brampf/resut-engine` main `66a060d` (E3 merged, 2026-12-14). The baseline covers its
 README, `schemas/v1` with fixtures, and ADRs 0001–0020. Studio uses only that public
 interface. (The plan was first written against G6, commit `c5b8643` before the history
 rewrite, `9330b49` after it.)
@@ -33,7 +33,7 @@ The user decisions at the end only block the milestones named there.
 
 | ID | Outcome | Depends on | Status |
 |---|---|---|---|
-| S1 | Usable app: generate an image with the real Engine CLI/daemon and see and save it | Plan approval (U0, given 2026-12-14) | `needs-user` (waiting for Engine E3) |
+| S1 | Usable app: generate an image with the real Engine CLI/daemon and see and save it | Plan approval (U0, given 2026-12-14) | `review` |
 | S2 | Complete P0 generation client: progress, metrics, provenance, every error, accessibility | S1; E1 for size preflight (optional) | `todo` |
 | S3 | Verify Engine release metadata against signed fixtures (installer core, no network) | S1; Engine follow-up E2 | `blocked` (E2) |
 | S4 | Managed Engine install, upgrade and rollback from official GitHub Releases | S3; a real signed Engine release | `blocked` (S3) |
@@ -168,8 +168,9 @@ does not depend on Engine internals for any of them.
   Application Support (ADR 0002 restricts daemon file operations to configured roots).
   If S1 shows that export refuses it, file an Engine follow-up to make an
   explicitly passed directory an authorized export root. Approved on 2026-12-14.
-  Engine E3 implements the published command and verifies exclusive, checked
-  export to a caller-owned directory. Studio's live checks wait for its merge.
+  Engine E3 merged in `66a060d`. The published command verifies the PNG and
+  creates it exclusively inside an existing caller-owned directory reached
+  through a physical absolute path.
 
 ## Technical decisions (recorded so they are not re-asked)
 
@@ -177,7 +178,7 @@ does not depend on Engine internals for any of them.
   core framework target without UI code, plus its unit-test target. Tests use a mock CLI executable built
   as a separate test-helper target, which replays the vendored Engine fixtures. It uses no
   Python and no shell scripts (ARC-002: builds without sibling checkouts).
-- **Contract pinning:** copy `schemas/v1` and `schemas/fixtures` from Engine `20fcaff`
+- **Contract pinning:** copy `schemas/v1` and `schemas/fixtures` from Engine `66a060d`
   into `tests/fixtures/engine/v1/`, with a `SOURCE.md` recording the Engine commit and the
   SHA-256 of each file. Tests decode every labelled fixture with Studio's Codable types
   and compare against `valid`. Studio rejects non-object JSON and unknown revisions.
@@ -214,7 +215,7 @@ does not depend on Engine internals for any of them.
 
 ## S1 — First image through the real Engine
 
-- **Status:** needs-user (waiting for Engine E3) · **Role:** Codex implementation session · **Branch:** `m/s1-first-image`
+- **Status:** review · **Candidate:** `571d555` · **Role:** Codex implementation session · **Branch:** `m/s1-first-image`
 - **Outcome:** Resut Studio starts and finds a configured `resut` CLI, checks its version
   and capabilities, and starts the daemon on request. It generates an image with
   FLUX.2 Klein 4B or Z-Image-Turbo, shows progress, can cancel, previews the PNG and
@@ -243,7 +244,7 @@ does not depend on Engine internals for any of them.
     the S1 errors.
   - `xcodebuild test` passes for the core and unit-test targets.
   - **Real-Engine journey (reference Mac, GPU lock, observed in the running app):** use
-    a release `resut` from Engine `20fcaff` or later, with the verified store selected
+    a release `resut` from Engine `66a060d` or later, with the verified store selected
     through the advanced environment setting. Run: fresh launch without a configured CLI
     shows instructions → configure the CLI → Start → generate the pear prompt at 256²
     with FLUX and then Z-Image → both previews appear → cancel one running job → save one
@@ -260,11 +261,14 @@ does not depend on Engine internals for any of them.
   metrics panels are out of scope. Any change to Engine contracts goes back to the user
   as an Engine follow-up.
 
-- **Checkpoint (2026-12-14):** The Debug build, fixture SHA-256 checks and
-  17 CPU-only tests passed. The original GPU core check generated FLUX at 256²
-  and stopped at the missing export command. Engine E3 now owns implementation
-  of that command. The real-Engine core rerun and Claude's in-app journey wait
-  for its merge. See [S1 validation](docs/validation/S1-first-image.md).
+- **Checks (2026-12-14):** arm64 Debug build; 17 passing CPU unit, contract and
+  mock-CLI tests; 36 matching fixture hashes and 96 labelled cases. The opt-in GPU
+  core test against Engine `66a060d` passed both 256² generations with JSONL
+  progress and verified PNG export and save, the 2048² default-budget refusal,
+  running-job cancellation, and daemon stop.
+- **Review limits:** the GPU run used the Standard release CLI and BF16 store.
+  Claude owns the in-app journey, process tree observation and screenshots.
+  See [S1 validation](docs/validation/S1-first-image.md).
 
 ## S2 — Complete P0 generation client
 
@@ -420,6 +424,7 @@ decided above.
 
 ## Next action
 
-After Engine E3 merges, resume from `m/s1-first-image`. Run the full CPU suite
-and the opt-in core journey against the approved release CLI, then hand the
-Debug app to Claude for the observed in-app journey.
+Claude reviews S1 on `m/s1-first-image` at implementation candidate `571d555`
+and conducts the in-app journey using the Debug app and Engine `66a060d`.
+Follow [S1 validation](docs/validation/S1-first-image.md) for launch instructions
+and screenshot states.
