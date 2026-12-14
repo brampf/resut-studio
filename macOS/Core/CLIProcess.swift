@@ -16,13 +16,19 @@ public enum EngineFailure: LocalizedError, Sendable {
     case artifactIntegrity
     case timeout
 
-    init(engine error: StructuredError) {
-        switch error.code {
-        case .unavailable: self = .unavailable(error.message)
-        case .resourceRefused: self = .resourceRefused(error)
-        case .cancelled: self = .cancelled
-        case .incompatibleVersion: self = .incompatible(error.message)
-        default: self = .command(error)
+    case exitStatus(Int32, submissionUnconfirmed: Bool)
+    case storageFull(String)
+
+    public init(engine error: StructuredError) {
+        self = error.code == .resourceRefused ? .resourceRefused(error) : .command(error)
+    }
+
+    public var retryable: Bool {
+        switch self {
+        case .resourceRefused(let error), .failed(let error), .command(let error), .exportRefused(let error):
+            error.retryable
+        default:
+            false
         }
     }
 
@@ -34,23 +40,64 @@ public enum EngineFailure: LocalizedError, Sendable {
             message
         case .unavailable(let message):
             "Engine unavailable. \(message)"
-        case .resourceRefused:
-            "Engine refused this job under its current resource limits. Try a smaller image, or review RESUT_MEMORY_BUDGET_BYTES in Settings."
+        case .resourceRefused(let error), .failed(let error), .command(let error):
+            error.guidance
         case .cancelled:
-            "Generation cancelled."
-        case .failed(let error):
-            "Generation failed. \(error.message)"
-        case .command(let error):
-            error.message
+            "Generation cancelled. Generate again when ready."
         case .streamLost(let id):
-            id.map { "Lost the connection to job \($0). The Engine may still be running it." }
-                ?? "Lost the connection before receiving a job ID. Check the Engine before generating again."
+            id.map { "Lost contact with job \($0). Refresh the Engine and check its job status before generating again." }
+                ?? "Lost the connection before receiving a job ID. Check Engine jobs before generating again."
         case .exportRefused(let error):
-            "Engine could not export the image into Studio’s session directory. \(error.message)"
+            if error.context.resource == "export_destination_io" {
+                "Studio couldn’t stage the PNG. Check available disk space and access to Studio’s session folder."
+            } else {
+                "Studio couldn’t stage the PNG. \(error.guidance)"
+            }
         case .artifactIntegrity:
-            "The exported PNG did not match the Engine’s size and SHA-256."
+            "The exported PNG did not match the Engine’s artifact metadata. Keep the previous image and check the Engine’s stored artifact."
         case .timeout:
-            "The Engine CLI stopped responding. An admitted job may still be running."
+            "The Engine CLI stopped responding. Check Engine status and any admitted job."
+        case .exitStatus(let code, let unconfirmed):
+            Self.exitMessage(code, unconfirmed: unconfirmed)
+        case .storageFull(let operation):
+            "Studio couldn’t \(operation) because the disk is full. Free disk space and try again."
+        }
+    }
+
+    private static func exitMessage(_ code: Int32, unconfirmed: Bool) -> String {
+        let advice = switch code {
+        case 2: "Check the request and file paths."
+        case 3: "Check Engine compatibility and the selected model’s supported settings."
+        case 4: "Check Engine status and access to its resources."
+        case 5: "Check Engine status, available disk space and the Engine diagnostic log."
+        case 6: "Check whether the job was cancelled or interrupted."
+        case 7: "Wait for queue space, reduce the image size or review the Engine memory budget."
+        default: "Check the configured CLI and Engine status."
+        }
+        return "Engine CLI exited with status \(code). \(advice)" +
+            (unconfirmed ? " No job ID was received. Check Engine jobs before generating again." : "")
+    }
+}
+
+extension StructuredError {
+    var guidance: String {
+        switch code {
+        case .invalidInput: "The Engine rejected the request. Check the generation settings or the file destination."
+        case .unsafePath: "The Engine rejected a file path. Choose a directory you own and use its physical path."
+        case .unsupportedField: "The Engine doesn’t support a request field. Refresh Engine capabilities and review the generation settings."
+        case .unsupportedCapability: "The Engine doesn’t support this model or mode. Refresh capabilities and select an available model."
+        case .incompatibleVersion: "This Engine interface is incompatible. Choose an Engine 0.1.x CLI with revision 1 in Settings."
+        case .unavailable: "Engine unavailable. Check its status and start it if stopped. If it is draining or locked, wait for it to become ready."
+        case .notFound: "The Engine couldn’t find the requested job, artifact or model. Check the configured Engine and refresh its status."
+        case .permissionDenied: "The Engine denied access. Check ownership and write access for the configured paths or export destination."
+        case .executionFailed: "Generation failed. Check the Engine diagnostic log and available disk space."
+        case .integrityFailed: "The Engine found an integrity error. Validate the model or artifact using the Engine CLI."
+        case .deadlineExceeded: "The Engine deadline expired. Check its job status. A smaller image or fewer steps may help."
+        case .cancelled: "Generation cancelled. Generate again when ready."
+        case .interrupted: "Generation interrupted. Check that the Engine is ready before generating again."
+        case .queueFull: "The Engine queue is full. Wait for a job to finish before retrying."
+        case .resourceRefused: "The Engine refused the job under its current resource limits. Try a smaller image or review RESUT_MEMORY_BUDGET_BYTES in Settings."
+        case .sizeLimitExceeded: "The Engine size limit was exceeded. Shorten the prompt or choose a smaller image."
         }
     }
 }

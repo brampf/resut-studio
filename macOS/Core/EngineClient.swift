@@ -55,11 +55,42 @@ public struct EngineClient: Sendable {
             throw EngineFailure.protocolError("Expected the requested Engine job.")
         }
         try Wire.requireRevision(job.request.requestRevision)
+        guard job.state.isTerminal == (job.outcome != nil),
+              job.outcome == nil || job.outcome?.state == job.state else {
+            throw EngineFailure.protocolError("Engine job status and outcome disagree.")
+        }
         try job.outcome?.validate()
         return job
     }
 
+    public struct Reproduction: Sendable {
+        public let requestJSON: String
+        public let invocation: String
+    }
+
+    public func reproduction(of request: GenerationRequest) throws -> Reproduction {
+        let json = String(decoding: try Wire.encode(request), as: UTF8.self)
+        func quote(_ value: String) -> String {
+            "'" + value.replacingOccurrences(of: "'", with: "'\"'\"'") + "'"
+        }
+        let keys = EngineConfiguration.Override.allCases.map(\.rawValue)
+        let unset = keys.flatMap { ["-u", $0] }
+        let overrides = keys.compactMap { key in cli.environment[key].map { quote("\(key)=\($0)") } }
+        let command = (["/usr/bin/env"] + unset + overrides + [quote(cli.executable.path)]).joined(separator: " ")
+        let invocation = """
+            (
+              umask 077
+              request=$(/usr/bin/mktemp "${TMPDIR:-/tmp}/resut-request.XXXXXXXX") || exit
+              trap '/bin/rm -f -- "$request"' EXIT
+              printf '%s' \(quote(json)) > "$request" || exit
+              \(command) generate --request "$request" --json
+            )
+            """
+        return Reproduction(requestJSON: json, invocation: invocation)
+    }
+
     public func generate(_ request: GenerationRequest,
+                         onReconnect: @Sendable () async -> Void = {},
                          onEvent: @Sendable (JobEvent) async throws -> Void) async throws -> GenerationResult {
         let capabilities = try await discover()
         let bytes = try Wire.encode(request)
@@ -69,10 +100,11 @@ public struct EngineClient: Sendable {
         let directory = try session.makeDirectory(prefix: "request")
         defer { try? FileManager.default.removeItem(at: directory) }
         let file = directory.appending(path: "request.json")
-        try bytes.write(to: file, options: .atomic)
+        try Session.write(bytes, to: file, operation: "prepare the generation request")
 
         let timeout = Double(capabilities.limits.queueTimeoutMs) / 1000 +
             Double(capabilities.limits.jobTimeoutMs) / 1000 + 30
+        let deadline = ContinuousClock.now.advanced(by: .seconds(timeout))
         let limit = min(capabilities.limits.eventBytes, 65_536)
         var watch = JobWatch()
         do {
@@ -81,52 +113,76 @@ public struct EngineClient: Sendable {
         } catch let error as EventDeliveryError {
             throw error.underlying
         } catch {
-            if let result = watch.result { return result }
-            if let error = error as? EngineFailure {
-                switch error {
-                case .command, .resourceRefused, .unavailable, .incompatible, .cancelled: throw error
+            try Task.checkCancellation()
+            if watch.id == nil, let failure = error as? EngineFailure {
+                switch failure {
+                case .command, .resourceRefused, .exitStatus: throw failure
                 default: break
                 }
             }
-            try Task.checkCancellation()
         }
         if let result = watch.result { return result }
         guard let id = watch.id else { throw EngineFailure.streamLost(nil) }
 
+        await onReconnect()
+        watch.streamSequence = nil
         do {
-            try await receive(["job", "wait", id, "--events", "jsonl"], watch: &watch,
-                              limit: limit, timeout: timeout, onEvent: onEvent)
+            let remaining = ContinuousClock.now.duration(to: deadline).components
+            try await receive(["job", "wait", id, "--events", "jsonl"], watch: &watch, limit: limit,
+                              timeout: max(1, Double(remaining.seconds)), onEvent: onEvent)
         } catch let error as EventDeliveryError {
             throw error.underlying
         } catch {
             try Task.checkCancellation()
         }
-        guard let result = watch.result else { throw EngineFailure.streamLost(id) }
-        return result
+        if let result = watch.result { return result }
+
+        // During a daemon restart wait can fail before the endpoint is ready.
+        // Poll the acknowledged ID for its durable outcome within the original deadline.
+        repeat {
+            try Task.checkCancellation()
+            do {
+                let snapshot = try await jobStatus(id)
+                if let outcome = snapshot.outcome {
+                    return GenerationResult(resultRevision: 1, engine: snapshot.engine,
+                                            jobId: id, outcome: outcome, exitCode: nil)
+                }
+            } catch EngineFailure.command(let error) where error.code == .unavailable {
+                // The endpoint may be down while the daemon restarts.
+            }
+            if ContinuousClock.now >= deadline { break }
+            try await Task.sleep(for: .seconds(1))
+        } while ContinuousClock.now < deadline
+        throw EngineFailure.streamLost(id)
     }
 
     private func receive(_ arguments: [String], watch: inout JobWatch, limit: Int,
                          timeout: TimeInterval, onEvent: @Sendable (JobEvent) async throws -> Void) async throws {
+        let resuming = watch.id != nil
         for try await output in cli.run(arguments, jsonl: true, limit: limit, timeout: timeout) {
             try Task.checkCancellation()
-            guard case .data(let data) = output else { continue }
-            if let error = try? Wire.decode(StructuredError.self, from: data), watch.result == nil {
-                try Wire.requireRevision(error.errorRevision)
-                throw EngineFailure(engine: error)
-            }
-            let event = try Wire.decode(JobEvent.self, from: data)
-            if try watch.consume(event) {
-                do {
-                    try await onEvent(event)
-                } catch {
-                    throw EventDeliveryError(underlying: error)
+            switch output {
+            case .exit(let code):
+                if code != 0, watch.id == nil { throw EngineFailure.exitStatus(code, submissionUnconfirmed: true) }
+            case .data(let data):
+                if watch.id == nil, let error = try? Wire.decode(StructuredError.self, from: data) {
+                    try Wire.requireRevision(error.errorRevision)
+                    throw EngineFailure(engine: error)
+                }
+                let event = try Wire.decode(JobEvent.self, from: data)
+                if try watch.consume(event, resuming: resuming) {
+                    do {
+                        try await onEvent(event)
+                    } catch {
+                        throw EventDeliveryError(underlying: error)
+                    }
                 }
             }
         }
     }
 
-    public func exportPNG(_ result: GenerationResult) async throws -> VerifiedImage {
-        if result.outcome.state == .cancelled { throw EngineFailure.cancelled }
+    public func exportPNG(_ result: GenerationResult, preserving previous: VerifiedImage? = nil) async throws -> VerifiedImage {
+        if result.outcome.state == .cancelled, result.outcome.error?.retryable != true { throw EngineFailure.cancelled }
         if let error = result.outcome.error {
             if error.code == .resourceRefused { throw EngineFailure.resourceRefused(error) }
             throw EngineFailure.failed(error)
@@ -136,14 +192,14 @@ public struct EngineClient: Sendable {
             throw EngineFailure.protocolError("The Engine result contains no usable PNG.")
         }
 
-        let directory = try session.makeDirectory(prefix: "image")
+        let directory = try session.makeDirectory(prefix: "staging")
         do {
             let reply: IPCResponse.Reply
             do {
                 reply = try await ipc(["artifact", "export", artifact.id, "--directory", directory.path, "--json"])
             } catch let failure as EngineFailure {
                 switch failure {
-                case .command(let error): throw EngineFailure.exportRefused(error)
+                case .command(let error), .resourceRefused(let error): throw EngineFailure.exportRefused(error)
                 default: throw failure
                 }
             }
@@ -152,8 +208,7 @@ public struct EngineClient: Sendable {
             }
             let image = VerifiedImage(directory: directory, path: path, artifact: artifact)
             _ = try image.verifiedBytes()
-            try session.retainRecentImages()
-            return image
+            return try session.publish(image, from: directory, path: path, preserving: previous)
         } catch {
             try? FileManager.default.removeItem(at: directory)
             throw error
@@ -190,7 +245,8 @@ public struct EngineClient: Sendable {
                 try Wire.requireRevision(error.errorRevision)
                 throw EngineFailure(engine: error)
             }
-            throw EngineFailure.protocolError("Engine CLI failed with exit status \(exit.map(String.init) ?? "unknown").")
+            guard let exit else { throw EngineFailure.protocolError("Engine CLI closed without an exit status.") }
+            throw EngineFailure.exitStatus(exit, submissionUnconfirmed: false)
         }
         return try Wire.decode(T.self, from: bytes)
     }
@@ -203,9 +259,10 @@ private struct EventDeliveryError: Error {
 private struct JobWatch {
     var id: String?
     var sequence: UInt64?
+    var streamSequence: UInt64?
     var result: GenerationResult?
 
-    mutating func consume(_ event: JobEvent) throws -> Bool {
+    mutating func consume(_ event: JobEvent, resuming: Bool) throws -> Bool {
         try Wire.requireRevision(event.eventRevision)
         guard Wire.matches(event.jobId, #"\A[A-Za-z0-9][A-Za-z0-9_.-]{0,127}\z"#),
               id == nil || id == event.jobId, result == nil else {
@@ -217,7 +274,15 @@ private struct JobWatch {
             }
             id = event.jobId
         }
-        if let sequence, event.sequence <= sequence, event.event.type != .result { return false }
+        if let streamSequence, event.sequence <= streamSequence {
+            throw EngineFailure.protocolError("Engine job events arrived out of order.")
+        }
+        streamSequence = event.sequence
+        let alreadyObserved = resuming && sequence.map { event.sequence <= $0 } == true
+        if alreadyObserved, event.event.type != .result { return false }
+        if event.event.type == .queued, event.sequence != 0 {
+            throw EngineFailure.protocolError("Unexpected queued event in the Engine job stream.")
+        }
         switch event.event.type {
         case .queued: break
         case .transition:
@@ -242,6 +307,7 @@ private struct JobWatch {
             try terminal.outcome.validate()
             result = terminal
         }
+        if alreadyObserved { return false }
         sequence = event.sequence
         return true
     }

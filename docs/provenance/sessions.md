@@ -34,3 +34,14 @@
   records each public input hash. The existing BF16 store was selected through
   its public environment override for the isolated GPU check.
 - No research handoff or accidental exposure occurred.
+
+## 2026-12-14 · S2 implementation
+
+- Role: IMPLEMENTATION. Studio baseline `0a26c10`, including `AGENTS.md`,
+  the plan and S1 review, the Studio requirements, and the S1 validation record.
+- Engine inputs: public README, schemas revision 1, conformance fixtures and
+  ADRs 0001–0020 at `66a060d9fea7a21790c86808e2080bae9d39f001`. The
+  [pinned fixture hashes](../../tests/fixtures/engine/v1/SOURCE.md) are unchanged.
+  The GPU check used the public release CLI and selected the existing BF16 store
+  through its public environment override.
+- No research handoff or accidental exposure occurred.

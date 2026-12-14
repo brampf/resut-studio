@@ -20,9 +20,19 @@ final class StudioModel {
     private(set) var message: String?
     private(set) var error: String?
     private(set) var progress: JobEvent.Progress?
+    private(set) var jobState: JobState?
+    private(set) var startedAt: ContinuousClock.Instant?
+    private(set) var finishedAfter: Duration?
+    private(set) var measurements: [JobMeasurement]?
+    private(set) var externalJob: JobSnapshot?
+    private(set) var result: GenerationResult?
+    private(set) var reproduction: EngineClient.Reproduction?
+    private(set) var retryAction: (@MainActor () async -> Void)?
+    private var externalJobID: String?
+    private var connectionRevision = 0
     private(set) var image: NSImage?
     private(set) var output: VerifiedImage?
-    private(set) var effective: EffectiveSettings?
+    var effective: EffectiveSettings? { result?.outcome.effectiveSettings }
     var confirmStop = false
 
     var modelID: String? {
@@ -68,7 +78,7 @@ final class StudioModel {
     func apply(_ value: EngineConfiguration) async throws {
         guard !busy else { return }
         try preferences.save(value)
-        configuration = value
+        configuration = try preferences.load()
         await connect()
     }
 
@@ -76,8 +86,10 @@ final class StudioModel {
         guard !busy, let session else { return }
         connecting = true
         defer { connecting = false }
-        error = nil
-        message = nil
+        clearError()
+        connectionRevision += 1
+        externalJob = nil
+        externalJobID = nil
         client = nil
         daemon = nil
         capabilities = nil
@@ -86,17 +98,54 @@ final class StudioModel {
         do {
             let client = try EngineClient(configuration: configuration, session: session)
             identity = try await client.version()
-            daemon = try await client.status()
-            if daemon?.state != .stopped { updateCapabilities(try await client.capabilities()) }
             self.client = client
+            daemon = try await client.status()
+            if daemon?.state == .ready { updateCapabilities(try await client.capabilities()) }
         } catch {
-            self.error = error.localizedDescription
+            report(error, retry: { [weak self] in await self?.connect() })
+        }
+    }
+
+    func monitorEngine() async {
+        while !Task.isCancelled {
+            try? await Task.sleep(for: .seconds(2))
+            if Task.isCancelled { return }
+            await observeEngine()
+        }
+    }
+
+    private func observeEngine() async {
+        guard !connecting, let client else { return }
+        let revision = connectionRevision
+        let status: DaemonStatus
+        do {
+            status = try await client.status()
+        } catch {
+            if revision == connectionRevision, !connecting, !Task.isCancelled {
+                daemon = nil
+                capabilities = nil
+            }
+            return
+        }
+        guard revision == connectionRevision, !connecting, !Task.isCancelled else { return }
+        let refreshCapabilities = status.state == .ready &&
+            (capabilities == nil || status.activeJob != daemon?.activeJob || status.waitingJobs != daemon?.waitingJobs)
+        daemon = status
+        if status.state == .stopped { capabilities = nil }
+        if let active = status.activeJob, active != jobID, !generating { externalJobID = active }
+        if !generating, let tracked = externalJobID, externalJob?.state.isTerminal != true || externalJob?.jobId != tracked {
+            let job = try? await client.jobStatus(tracked)
+            if revision == connectionRevision, !connecting, !generating { externalJob = job ?? externalJob }
+        }
+        if refreshCapabilities, let latest = try? await client.capabilities(),
+           revision == connectionRevision, !connecting {
+            updateCapabilities(latest)
         }
     }
 
     func start() async {
         guard !busy, let client else { return }
-        await lifecycle {
+        await lifecycle(retry: { [weak self] in await self?.start() }) {
             daemon = try await client.start()
             updateCapabilities(try await client.discover())
         }
@@ -104,7 +153,7 @@ final class StudioModel {
 
     func requestStop() async {
         guard !busy, let client else { return }
-        await lifecycle {
+        await lifecycle(retry: { [weak self] in await self?.requestStop() }) {
             daemon = try await client.status()
             if daemon?.hasWork == true {
                 confirmStop = true
@@ -116,60 +165,128 @@ final class StudioModel {
 
     func stop() async {
         guard !busy, let client else { return }
-        await lifecycle { daemon = try await client.stop() }
+        await lifecycle(retry: { [weak self] in await self?.requestStop() }) { daemon = try await client.stop() }
     }
 
-    private func lifecycle(_ operation: () async throws -> Void) async {
+    private func lifecycle(retry: @escaping @MainActor () async -> Void, _ operation: () async throws -> Void) async {
         connecting = true
-        error = nil
+        connectionRevision += 1
+        clearError()
         defer { connecting = false }
         do {
             try await operation()
         } catch {
-            self.error = error.localizedDescription
+            report(error, retry: retry)
         }
     }
 
     func generate() async {
-        guard canGenerate, let model = selectedModel, let client else { return }
-        generating = true
-        defer {
-            generating = false
-            jobID = nil
-            progress = nil
-        }
-        error = nil
-        message = "Submitting…"
+        guard canGenerate, let model = selectedModel else { return }
         do {
             let seed = lockSeed ? self.seed.lowercased() : GenerationRequest.randomSeed()
-            self.seed = seed
             let request = try GenerationRequest(
                 model: model, prompt: prompt, width: integer(width, label: "width"),
                 height: integer(height, label: "height"), seed: seed,
                 steps: steps.isEmpty ? nil : integer(steps, label: "step count"),
                 guidance: guidance.isEmpty ? nil : decimal(guidance)
             )
-            let result = try await client.generate(request) { event in await self.receive(event) }
-            if result.outcome.state == .cancelled {
-                message = "Generation cancelled"
-            } else {
-                message = "Exporting PNG…"
-                let output = try await client.exportPNG(result)
-                let bytes = try await Task.detached { try output.verifiedBytes() }.value
-                guard let image = NSImage(data: bytes) else {
-                    throw EngineFailure.protocolError("The verified output could not be opened as an image.")
-                }
-                self.output = output
-                self.image = image
-                effective = result.outcome.effectiveSettings
-                message = "Finished"
+            self.seed = seed
+            await run(request)
+        } catch {
+            report(error)
+        }
+    }
+
+    private func run(_ request: GenerationRequest) async {
+        guard !busy, let client else { return }
+        generating = true
+        defer {
+            generating = false
+            jobID = nil
+            progress = nil
+        }
+        clearError()
+        startedAt = nil
+        finishedAfter = nil
+        measurements = nil
+        jobState = nil
+        message = "Submitting…"
+        do {
+            let reproduction = try client.reproduction(of: request)
+            let result = try await client.generate(request, onReconnect: {
+                await self.reconnecting()
+            }) { event in await self.receive(event) }
+            finish(result)
+            if result.outcome.state == .succeeded {
+                await stage(result, reproduction: reproduction, client: client)
+            } else if let failure = result.outcome.error {
+                report(failure, retry: { [weak self] in await self?.run(request) })
             }
         } catch {
-            self.error = error.localizedDescription
-            message = nil
+            if let startedAt { finishedAfter = startedAt.duration(to: .now) }
+            report(error, retry: { [weak self] in await self?.run(request) })
+            message = jobState == nil ? "Generation request failed" : "Generation outcome unavailable"
+            jobState = nil
         }
         if let latest = try? await client.capabilities() { updateCapabilities(latest) }
-        if let status = try? await client.status() { daemon = status }
+        daemon = try? await client.status()
+    }
+
+    private func reconnecting() {
+        message = "Reconnecting to job…"
+        progress = nil
+    }
+
+    private func finish(_ result: GenerationResult) {
+        jobState = result.outcome.state
+        message = nil
+        progress = nil
+        jobID = nil
+        measurements = result.outcome.measurements ?? []
+        if let startedAt, finishedAfter == nil { finishedAfter = startedAt.duration(to: .now) }
+    }
+
+    private func stage(_ result: GenerationResult, reproduction: EngineClient.Reproduction, client: EngineClient) async {
+        message = "Exporting PNG…"
+        defer { message = nil }
+        do {
+            let output = try await client.exportPNG(result, preserving: output)
+            let bytes = try await Task.detached { try output.verifiedBytes() }.value
+            guard let image = NSImage(data: bytes) else {
+                throw EngineFailure.protocolError("The verified output could not be opened as an image.")
+            }
+            self.output = output
+            self.image = image
+            self.result = result
+            self.reproduction = reproduction
+        } catch {
+            report(error, retry: { [weak self] in
+                guard let self, !self.busy else { return }
+                self.generating = true
+                self.clearError()
+                await self.stage(result, reproduction: reproduction, client: client)
+                self.generating = false
+            })
+        }
+    }
+
+    func clearError() {
+        error = nil
+        retryAction = nil
+    }
+
+    private func report(_ error: any Error, retry: (@MainActor () async -> Void)? = nil) {
+        if let failure = error as? StructuredError {
+            report(EngineFailure(engine: failure), retry: retry)
+            return
+        }
+        self.error = error.localizedDescription
+        retryAction = (error as? EngineFailure)?.retryable == true ? retry : nil
+    }
+
+    func copy(_ text: String) {
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(text, forType: .string)
     }
 
     func cancel() async {
@@ -180,7 +297,7 @@ final class StudioModel {
             let job = try await client.cancel(jobID)
             if self.jobID == jobID && [.cancelling, .cancelled].contains(job.state) { message = "Cancelling…" }
         } catch {
-            if generating { self.error = error.localizedDescription }
+            if generating { report(error) }
         }
     }
 
@@ -188,12 +305,14 @@ final class StudioModel {
         guard let output else { return }
         let panel = NSSavePanel()
         panel.allowedContentTypes = [.png]
-        panel.nameFieldStringValue = "Resut-\(output.artifact.sha256.prefix(8)).png"
+        panel.allowsOtherFileTypes = false
+        panel.isExtensionHidden = false
+        panel.nameFieldStringValue = output.suggestedFilename
         guard await panel.begin() == .OK, let url = panel.url else { return }
         do {
             try await Task.detached { try output.save(to: url) }.value
         } catch {
-            self.error = error.localizedDescription
+            report(error)
         }
     }
 
@@ -206,9 +325,13 @@ final class StudioModel {
     private func receive(_ event: JobEvent) {
         jobID = event.jobId
         switch event.event.type {
-        case .queued: message = "Queued"
+        case .queued:
+            startedAt = .now
+            jobState = .queued
+            message = nil
         case .transition:
-            message = event.event.transition?.to.rawValue.capitalized
+            jobState = event.event.transition?.to
+            message = nil
             progress = nil
         case .progress:
             if let stage = event.event.stage {
@@ -216,8 +339,7 @@ final class StudioModel {
             }
             progress = event.event.progress
         case .result:
-            jobID = nil
-            progress = nil
+            if let result = event.event.result { finish(result) }
         }
     }
 

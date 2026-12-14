@@ -23,6 +23,7 @@ enum Wire {
     static func encode<T: Encodable>(_ value: T) throws -> Data {
         let encoder = JSONEncoder()
         encoder.keyEncodingStrategy = .convertToSnakeCase
+        encoder.outputFormatting = [.sortedKeys]
         return try encoder.encode(value)
     }
 
@@ -144,6 +145,13 @@ public struct ModelCapability: Codable, Identifiable, Sendable {
 
 public enum JobState: String, Codable, Sendable {
     case queued, running, cancelling, succeeded, failed, cancelled, interrupted
+
+    public var isTerminal: Bool {
+        switch self {
+        case .queued, .running, .cancelling: false
+        case .succeeded, .failed, .cancelled, .interrupted: true
+        }
+    }
 }
 
 public struct DaemonStatus: Codable, Sendable {
@@ -224,7 +232,7 @@ public struct GenerationRequest: Codable, Sendable {
 }
 
 public struct StructuredError: Codable, Error, Sendable {
-    public enum Code: String, Codable, Sendable {
+    public enum Code: String, Codable, CaseIterable, Sendable {
         case invalidInput = "invalid_input"
         case unsafePath = "unsafe_path"
         case unsupportedField = "unsupported_field"
@@ -294,12 +302,29 @@ public struct EffectiveSettings: Codable, Sendable {
     public let optimizations: [String: Bool]
 }
 
+public struct JobMeasurement: Codable, Sendable {
+    public struct Observation: Codable, Sendable {
+        public enum Availability: String, Codable, Sendable { case measured, estimated, unavailable }
+
+        public let availability: Availability
+        public let value: Double?
+        public let reason: String?
+    }
+
+    public let metric: String
+    public let stage: String?
+    public let unit: String
+    public let source: String
+    public let observation: Observation
+}
+
 public struct GenerationResult: Codable, Sendable {
     public struct Outcome: Codable, Sendable {
         public let state: JobState
         public let outputs: [Artifact]?
         public let effectiveSettings: EffectiveSettings?
         public let warnings: [String]?
+        public let measurements: [JobMeasurement]?
         public let error: StructuredError?
 
         func validate() throws {
