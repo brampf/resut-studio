@@ -301,7 +301,7 @@ does not depend on Engine internals for any of them.
 
 ## S2 — Complete P0 generation client
 
-- **Status:** todo · **Role:** Codex implementation session · **Branch:** `m/s2-generation-client`
+- **Status:** in-progress (started 2026-12-14 from `main`) · **Role:** Codex implementation session · **Branch:** `m/s2-generation-client`
 - **Outcome:** Studio meets UI-002..UI-007 and DAT-003 for P0 generation. It shows
   honest status and metrics, gives reproducible provenance and handles every documented
   outcome. It is built for keyboard and VoiceOver use; that is checked manually here and tested in S6.
@@ -453,5 +453,4 @@ decided above.
 
 ## Next action
 
-S1 is done. Next: S2 (complete P0 generation client) on a new branch from `main`,
-started when the user asks.
+S2 (complete P0 generation client) is in progress on `m/s2-generation-client`.
