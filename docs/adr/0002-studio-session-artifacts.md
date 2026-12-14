@@ -1,12 +1,13 @@
 # 0002 Verify exported session images
 
-Status: Studio-side implementation at the S1 checkpoint. Live export is blocked
-by E3. Requirements UI-005 and DAT-003.
+Status: Studio implementation verified against the mock CLI. Live export waits
+for Engine E3. Requirements UI-005 and DAT-003.
 
 Studio places each export in an empty private child of its session directory. The
-export response must match the artifact metadata in the terminal generation result.
-Studio checks the staged regular file's byte count and SHA-256 before preview.
-Save verifies the staged bytes again and atomically writes the destination selected
-in the macOS save panel. Studio retains three staged exports during the session
+`artifact_export` reply must match the artifact metadata in the terminal result.
+Studio opens the returned relative path beneath the staging directory without
+following symbolic links. It checks the regular file's byte count and SHA-256
+before preview. Save verifies the bytes again and atomically writes the user's
+selected destination outside the staging directory. Studio retains three staged exports during the session
 and clears its staging at launch. Export and save depend on the public
 `artifact export` command.

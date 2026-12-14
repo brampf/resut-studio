@@ -9,7 +9,9 @@ daemon is stopped, Studio can still check the CLI version and show the stopped s
 Capabilities are read after explicit startup.
 
 The framework reads machine stdout off the UI thread. It uses JSON for short
-commands and bounded JSONL records for the generation stream. Studio keeps the
+commands and bounded JSONL records for the generation stream. It validates
+machine documents against the pinned schemas before decoding their Swift types.
+The reader forwards complete lines as bytes arrive. Studio keeps the
 acknowledged job ID for cancellation or one attempt to resume watching. It submits
 each generation once. A client timeout terminates the child CLI process. The daemon
 owns admitted jobs and their durable outcomes.

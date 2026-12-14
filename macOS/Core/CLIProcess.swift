@@ -176,7 +176,11 @@ struct CLIProcess: Sendable {
         }
 
         var pending = Data()
-        while let chunk = try pipe.fileHandleForReading.read(upToCount: 8192), !chunk.isEmpty {
+        // availableData returns after a pipe write. A fixed-length read can hold
+        // small JSONL events until the CLI exits and prevent live cancellation.
+        while true {
+            let chunk = pipe.fileHandleForReading.availableData
+            if chunk.isEmpty { break }
             pending.append(chunk)
             if jsonl {
                 while let newline = pending.firstIndex(of: 10) {

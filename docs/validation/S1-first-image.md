@@ -1,23 +1,35 @@
 # S1 validation · First image through the real Engine
 
-**Status: needs-user (E3).** The Engine release CLI rejects the documented
-`artifact export ID --directory DIR --json` invocation. The selected CLI
-advertises `artifact inspect` in help. It returns revision 1 `invalid_input`
-with `unknown or malformed command; see resut --help` for the export invocation.
-This occurs at command parsing, before any destination authorization can be
-established. The Engine follow-up is to expose the documented command and verify
-an explicit, private, client-owned absolute directory as its export destination.
-Studio used the public CLI to access the result.
+**Status: needs-user (waiting for Engine E3).** The CPU-only Studio implementation
+and tests are complete. The user approved Engine E3 on 2026-12-14 to implement
+the published export command. The live core check and the in-app journey resume
+after the Engine change merges.
+
+The original Engine build rejected `artifact export ID --directory DIR --json`
+with revision 1 `invalid_input` and `unknown or malformed command; see resut --help`.
+The parser rejected the command before checking the destination. Studio uses
+the published `artifact_export` reply, which carries artifact metadata and a
+relative path under the explicitly supplied export directory.
 
 ## Commands and results
 
 - **Build.** Xcode 27.2 (27B52), macOS 27.2.1 (26B131), native arm64. The
   Debug build using the [README command](../../README.md#build-and-test) succeeded.
-- **Fixtures.** SHA-256 verification matched all 36 copied files. Fixture decoding
-  tests and the mock-CLI suite remain unfinished at the stop. The ungated
-  `xcodebuild test` command built and discovered the single integration test,
-  which skipped as designed with opt-in unset.
-- **GPU core integration.** The opt-in test ran on the reference Mac under the
+- **Fixture and unit tier.** All 36 pinned files match the recorded SHA-256 values.
+  All 94 labelled cases matched their expected validity (52 accepted, 42 rejected).
+  Codable projections cover the documents used by Studio. The other documents
+  are decoded as Codable JSON values and checked against the pinned schemas.
+- **Mock-CLI tier.** The [README test command](../../README.md#build-and-test)
+  ran 17 tests with zero failures, including the fixture and unit tier. It
+  excludes `RealEngineTests`. The standalone Swift helper covers discovery and
+  compatibility, daemon lifecycle, live JSONL progress, cancellation, reconnect,
+  both advertised modes, the 2048 refusal, failed outcomes, and the published
+  export command and reply. Tests verify PNG size and SHA-256, reject tampered
+  and unsafe exports, and confirm a saved file survives session cleanup.
+- **Live cancellation regression.** The mock initially timed out because the
+  fixed-length pipe read delayed JSONL delivery until exit. Reading available
+  bytes enabled cancellation while the mock generation process was still running.
+- **Original GPU core integration.** The opt-in test ran on the reference Mac under the
   shared lock. It checked CLI SemVer and both interface revisions, observed the
   isolated daemon stopped, started it, read live capabilities, and generated
   the FLUX.2 Klein 4B pear at 256×256. Assertions passed for the queued and running
@@ -25,6 +37,7 @@ Studio used the public CLI to access the result.
   failed. Cleanup returned `stopped`. Z-Image generation, SHA-256 and size
   verification, cancel, and actual 2048×2048 refusal remain unverified. Discovery
   did advertise 2048 in the registered dimensions and a lower admissible square.
+  The CPU-only continuation excluded the real-Engine test and did not use the GPU.
 - **Manual UI tier.** The Debug app was built. The reviewer owns its runtime journey
   and screenshots once the Engine export interface is available.
 
@@ -40,8 +53,9 @@ The CLI and daemon reported Engine 0.1.0, commit
 
 ### Reproduce the core check
 
-From the Studio root, set `ENGINE_CHECKOUT` to the approved, read-only Engine
-worktree at `20fcaff`. Set `ENGINE_MODEL_STORE` to the verified BF16 directory
+The original run used `20fcaff`. For the next run after E3 merges, set
+`ENGINE_CHECKOUT` to the approved, read-only checkout with the E3 release CLI.
+Run from the Studio root and set `ENGINE_MODEL_STORE` to the verified BF16 directory
 (`build/g6a-model-store` relative to the Engine checkout that holds the store).
 Set `RESUT_GPU_LOCK` to the existing shared GPU lock. Use physical absolute
 paths for these values. The test uses the supplied executable and isolated

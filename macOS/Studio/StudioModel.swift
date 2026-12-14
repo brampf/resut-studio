@@ -155,7 +155,8 @@ final class StudioModel {
             } else {
                 message = "Exporting PNG…"
                 let output = try await client.exportPNG(result)
-                guard let image = NSImage(contentsOf: output.url) else {
+                let bytes = try await Task.detached { try output.verifiedBytes() }.value
+                guard let image = NSImage(data: bytes) else {
                     throw EngineFailure.protocolError("The verified output could not be opened as an image.")
                 }
                 self.output = output
@@ -177,7 +178,7 @@ final class StudioModel {
         defer { cancelling = false }
         do {
             let job = try await client.cancel(jobID)
-            if generating && [.cancelling, .cancelled].contains(job.state) { message = "Cancelling…" }
+            if self.jobID == jobID && [.cancelling, .cancelled].contains(job.state) { message = "Cancelling…" }
         } catch {
             if generating { self.error = error.localizedDescription }
         }

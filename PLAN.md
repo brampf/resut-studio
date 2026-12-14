@@ -33,7 +33,7 @@ The user decisions at the end only block the milestones named there.
 
 | ID | Outcome | Depends on | Status |
 |---|---|---|---|
-| S1 | Usable app: generate an image with the real Engine CLI/daemon and see and save it | Plan approval (U0, given 2026-12-14) | `needs-user` (E3) |
+| S1 | Usable app: generate an image with the real Engine CLI/daemon and see and save it | Plan approval (U0, given 2026-12-14) | `needs-user` (waiting for Engine E3) |
 | S2 | Complete P0 generation client: progress, metrics, provenance, every error, accessibility | S1; E1 for size preflight (optional) | `todo` |
 | S3 | Verify Engine release metadata against signed fixtures (installer core, no network) | S1; Engine follow-up E2 | `blocked` (E2) |
 | S4 | Managed Engine install, upgrade and rollback from official GitHub Releases | S3; a real signed Engine release | `blocked` (S3) |
@@ -167,8 +167,9 @@ does not depend on Engine internals for any of them.
   `artifact export --directory` accepts a user-owned absolute directory under Studio's
   Application Support (ADR 0002 restricts daemon file operations to configured roots).
   If S1 shows that export refuses it, file an Engine follow-up to make an
-  explicitly passed directory an authorized export root. Until then, Studio stops and
-  reports; it does not read the private store.
+  explicitly passed directory an authorized export root. Approved on 2026-12-14.
+  Engine E3 implements the published command and verifies exclusive, checked
+  export to a caller-owned directory. Studio's live checks wait for its merge.
 
 ## Technical decisions (recorded so they are not re-asked)
 
@@ -213,7 +214,7 @@ does not depend on Engine internals for any of them.
 
 ## S1 — First image through the real Engine
 
-- **Status:** needs-user (E3) · **Role:** Codex implementation session · **Branch:** `m/s1-first-image`
+- **Status:** needs-user (waiting for Engine E3) · **Role:** Codex implementation session · **Branch:** `m/s1-first-image`
 - **Outcome:** Resut Studio starts and finds a configured `resut` CLI, checks its version
   and capabilities, and starts the daemon on request. It generates an image with
   FLUX.2 Klein 4B or Z-Image-Turbo, shows progress, can cancel, previews the PNG and
@@ -259,11 +260,11 @@ does not depend on Engine internals for any of them.
   metrics panels are out of scope. Any change to Engine contracts goes back to the user
   as an Engine follow-up.
 
-- **Checkpoint (2026-12-14):** Debug build and fixture SHA-256 checks passed.
-  The GPU core test connected and generated FLUX at 256². The Engine CLI
-  rejected the documented export command at parsing, so S1 paused at E3.
-  See [S1 validation](docs/validation/S1-first-image.md) for reproduction,
-  remaining test coverage and the reviewer journey.
+- **Checkpoint (2026-12-14):** The Debug build, fixture SHA-256 checks and
+  17 CPU-only tests passed. The original GPU core check generated FLUX at 256²
+  and stopped at the missing export command. Engine E3 now owns implementation
+  of that command. The real-Engine core rerun and Claude's in-app journey wait
+  for its merge. See [S1 validation](docs/validation/S1-first-image.md).
 
 ## S2 — Complete P0 generation client
 
@@ -415,11 +416,10 @@ decided above.
 | U3 | Final icon and legal name review (OD-01) | Use a simple placeholder geometric eye icon for internal builds. Decide the final icon and name review before the first public release. | S6 |
 | U4 | When to make repositories public and publish v0.1.0 | Keep everything private until S6 passes. Then decide release by release. | Publication |
 | U5 | Model setup inside Studio (import/convert UI), or CLI only | CLI only for P0. Studio shows the model state and a copyable `resut model import` command. Import moves 28–50 GiB and is a rare expert step. | None (scope) |
-| U6 | Approve the proposed Engine follow-ups and their order | Deferred with Studio. When Studio resumes: E1 first (small, can run beside S1), E2 before S3. E3 only if S1 hits it. | S2 preflight, S3 |
+| U6 | Approve the proposed Engine follow-ups and their order | E3 approved 2026-12-14. E1 and E2 remain deferred. | S2 preflight, S3 |
 
 ## Next action
 
-S1 is paused at E3. The decision owner can authorize an Engine follow-up to
-expose and verify the documented artifact export command. Resume from
-`m/s1-first-image` once an approved Engine build supports the client-owned
-export directory.
+After Engine E3 merges, resume from `m/s1-first-image`. Run the full CPU suite
+and the opt-in core journey against the approved release CLI, then hand the
+Debug app to Claude for the observed in-app journey.

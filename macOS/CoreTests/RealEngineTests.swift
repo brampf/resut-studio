@@ -74,7 +74,7 @@ final class RealEngineTests: XCTestCase {
             XCTAssertEqual(result.outcome.effectiveSettings?.model, model.model)
             let image = try await client.exportPNG(result)
             XCTAssertEqual(image.artifact.image, Artifact.Image(width: 256, height: 256))
-            let saved = client.session.directory.appending(path: "saved.png")
+            let saved = client.session.directory.deletingLastPathComponent().appending(path: "saved.png")
             try image.save(to: saved)
             XCTAssertEqual(try Data(contentsOf: saved), try image.verifiedBytes())
             try FileManager.default.removeItem(at: saved)

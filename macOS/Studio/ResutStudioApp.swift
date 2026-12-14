@@ -128,11 +128,14 @@ private struct StudioView: View {
                                       prompt: Text("Engine default"))
                         }
                     }
-                    TextField("Seed", text: $studio.seed)
-                        .font(.system(.body, design: .monospaced))
-                        .onChange(of: studio.seed) { _, value in
-                            if !studio.generating && !value.isEmpty { studio.lockSeed = true }
+                    TextField("Seed", text: Binding(
+                        get: { studio.seed },
+                        set: {
+                            studio.seed = $0
+                            studio.lockSeed = true
                         }
+                    ))
+                    .font(.system(.body, design: .monospaced))
                     Toggle("Lock seed", isOn: $studio.lockSeed)
                 }
             }

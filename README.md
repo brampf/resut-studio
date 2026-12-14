@@ -6,10 +6,9 @@ public CLI to generate images, watch jobs and save PNGs. The app bundle is
 
 ## Status
 
-S1 is paused at the Engine artifact export interface. The Debug app builds, and
-the real-Engine core check reached a successful generation. The Engine release CLI
-rejected the documented export command, blocking preview and save. See the
-[S1 validation record](docs/validation/S1-first-image.md).
+The S1 Debug app builds and its core passes the fixture and mock-CLI suite.
+The real-Engine and in-app checks wait for the Engine E3 artifact export
+milestone. See the [S1 validation record](docs/validation/S1-first-image.md).
 
 ## Build and test
 
@@ -21,7 +20,8 @@ xcodebuild -project 'macOS/Resut Studio.xcodeproj' -scheme 'Resut Studio' \
   -derivedDataPath build/DerivedData build
 
 xcodebuild -project 'macOS/Resut Studio.xcodeproj' -scheme 'Resut Studio' \
-  -destination 'platform=macOS,arch=arm64' -derivedDataPath build/DerivedData test
+  -destination 'platform=macOS,arch=arm64' -derivedDataPath build/DerivedData \
+  -skip-testing:ResutStudioCoreTests/RealEngineTests test
 ```
 
 The Debug app is at `build/DerivedData/Build/Products/Debug/Resut Studio.app`.

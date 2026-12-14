@@ -1,10 +1,20 @@
 import Foundation
 
 enum Wire {
-    static func decode<T: Decodable>(_ type: T.Type, from data: Data) throws -> T {
+    static func decode<T: ContractDocument>(_ type: T.Type, from data: Data) throws -> T {
         guard data.first(where: { ![9, 10, 13, 32].contains($0) }) == 123 else {
             throw EngineFailure.protocolError("Expected an Engine JSON object.")
         }
+        let document = try JSONDecoder().decode(ContractJSON.self, from: data)
+        if T.schemaName == Capabilities.schemaName,
+           let revision = document["discovery_revision"]?.number, revision != 1 {
+            let version = document["engine"]?["engine_version"]?.text ?? "unknown"
+            throw EngineFailure.incompatible(
+                "Engine \(version) advertises discovery revision \(revision.formatted()). Studio requires revision 1."
+            )
+        }
+        try ContractSchema.validate(document, as: T.schemaName)
+        try ContractSchema.checkUniqueMembers(in: data)
         let decoder = JSONDecoder()
         decoder.keyDecodingStrategy = .convertFromSnakeCase
         return try decoder.decode(type, from: data)
@@ -367,9 +377,13 @@ struct JobSubmission: Codable {
 
 struct IPCResponse: Codable {
     struct Reply: Codable {
-        enum Kind: String, Codable { case artifact, job, accepted, error }
+        enum Kind: String, Codable {
+            case artifact, job, accepted, error
+            case artifactExport = "artifact_export"
+        }
         let kind: Kind
         let artifact: Artifact?
+        let path: String?
         let job: JobSnapshot?
         let submission: JobSubmission?
         let error: StructuredError?

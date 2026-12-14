@@ -78,6 +78,8 @@ public struct EngineClient: Sendable {
         do {
             try await receive(["generate", "--request", file.path, "--events", "jsonl"],
                               watch: &watch, limit: limit, timeout: timeout, onEvent: onEvent)
+        } catch let error as EventDeliveryError {
+            throw error.underlying
         } catch {
             if let result = watch.result { return result }
             if let error = error as? EngineFailure {
@@ -94,6 +96,8 @@ public struct EngineClient: Sendable {
         do {
             try await receive(["job", "wait", id, "--events", "jsonl"], watch: &watch,
                               limit: limit, timeout: timeout, onEvent: onEvent)
+        } catch let error as EventDeliveryError {
+            throw error.underlying
         } catch {
             try Task.checkCancellation()
         }
@@ -111,13 +115,22 @@ public struct EngineClient: Sendable {
                 throw EngineFailure(engine: error)
             }
             let event = try Wire.decode(JobEvent.self, from: data)
-            if try watch.consume(event) { try await onEvent(event) }
+            if try watch.consume(event) {
+                do {
+                    try await onEvent(event)
+                } catch {
+                    throw EventDeliveryError(underlying: error)
+                }
+            }
         }
     }
 
     public func exportPNG(_ result: GenerationResult) async throws -> VerifiedImage {
         if result.outcome.state == .cancelled { throw EngineFailure.cancelled }
-        if let error = result.outcome.error { throw EngineFailure.failed(error) }
+        if let error = result.outcome.error {
+            if error.code == .resourceRefused { throw EngineFailure.resourceRefused(error) }
+            throw EngineFailure.failed(error)
+        }
         guard let artifact = result.outcome.outputs?.first(where: { $0.mediaType == "image/png" }),
               Wire.matches(artifact.id, #"\A[A-Za-z0-9][A-Za-z0-9_.-]{0,127}\z"#) else {
             throw EngineFailure.protocolError("The Engine result contains no usable PNG.")
@@ -134,14 +147,10 @@ public struct EngineClient: Sendable {
                 default: throw failure
                 }
             }
-            guard reply.kind == .artifact, reply.artifact == artifact else {
+            guard reply.kind == .artifactExport, reply.artifact == artifact, let path = reply.path else {
                 throw EngineFailure.artifactIntegrity
             }
-            let files = try FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)
-            guard files.count == 1, let file = files.first, file.pathExtension.lowercased() == "png" else {
-                throw EngineFailure.artifactIntegrity
-            }
-            let image = VerifiedImage(url: file, artifact: artifact)
+            let image = VerifiedImage(directory: directory, path: path, artifact: artifact)
             _ = try image.verifiedBytes()
             try session.retainRecentImages()
             return image
@@ -161,7 +170,7 @@ public struct EngineClient: Sendable {
         return response.reply
     }
 
-    private func command<T: Decodable>(_ arguments: [String], timeout: TimeInterval = 35) async throws -> T {
+    private func command<T: ContractDocument>(_ arguments: [String], timeout: TimeInterval = 35) async throws -> T {
         var bytes = Data()
         var exit: Int32?
         for try await output in cli.run(arguments, limit: 1_048_576, timeout: timeout) {
@@ -185,6 +194,10 @@ public struct EngineClient: Sendable {
         }
         return try Wire.decode(T.self, from: bytes)
     }
+}
+
+private struct EventDeliveryError: Error {
+    let underlying: any Error
 }
 
 private struct JobWatch {
