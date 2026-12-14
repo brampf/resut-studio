@@ -1,18 +1,24 @@
 # S1 validation · First image through the real Engine
 
-**Status: review.** Implementation candidate `b4fff2f` passed the CPU suite and
-the first-run launch check on Apple Silicon. The previous implementation
-candidate `571d555` passed the real-Engine core check. Claude owns the remaining
-in-app journey and screenshots. The earlier Engine build at `20fcaff` rejected the export command
+**Status: review.** Implementation candidate `8ab2a00` passed the CPU suite and
+the Settings accessibility check on Apple Silicon. Candidate `b4fff2f` fixed
+the first-run launch and candidate `571d555` passed the real-Engine core check.
+Claude owns the remaining in-app journey and screenshots. The earlier Engine build
+at `20fcaff` rejected the export command
 during parsing. E3 implemented that command, and Studio completed the journey
 against `66a060d` through the public CLI.
 
 ## Commands and results
 
-- **Build and launch.** Debug and Release built with Xcode 27.2 (27B52) on
-  macOS 27.2.1 (26B131), native arm64. The Debug app is at
+- **Build and launch.** The current Debug candidate built after the Settings
+  fix. Debug and Release previously built for the framework fix with Xcode 27.2
+  (27B52) on macOS 27.2.1 (26B131), native arm64. The Debug app is at
   `build/DerivedData/Build/Products/Debug/Resut Studio.app`. See the install-name
   and launch check below.
+- **Settings accessibility.** The Debug app opened Settings from first run.
+  All four environment overrides appeared as enabled, editable AX text fields.
+  Each accepted typed input, and Apply became enabled. The check used an empty
+  isolated profile and left Apply unpressed.
 - **CPU unit and contract tier.** The [README test command](../../README.md#build-and-test)
   ran 17 tests with zero failures and explicitly excluded `RealEngineTests`.
   All 36 file hashes matched. All 96 fixture cases matched their labels
@@ -85,6 +91,24 @@ the isolated session directory existed and remained empty. The probe then
 terminated and reaped only the process it started. The check used no Engine
 launch, GPU work, screenshots or GUI automation.
 
+### Settings override disclosure
+
+The review of `b4fff2f` found that the grouped Settings form's disclosure
+stayed collapsed. A diagnostic build showed that AXPress returned success
+without calling the disclosure's expansion binding. Starting the same form
+with the state already expanded exposed all four override fields, so the
+window could host the content. The failure was at the disclosure interaction.
+Studio now presents the overrides in a permanent section of the native Form.
+
+The check used the built Debug app and an empty profile under `build/`. It
+opened Settings with AXPress on Open Settings and focused each override by its
+accessibility label. It sent typed input to the launched Studio process and
+read it back through AX. The four fields were `RESUT_MODEL_STORE_ROOT`,
+`RESUT_DATA_ROOT`, `RESUT_RUNTIME_ROOT`, and `RESUT_MEMORY_BUDGET_BYTES`.
+Apply enabled, and the check quit without applying the draft or starting the
+Engine. The first-run panel now fills the available vertical space, which keeps
+the connection status at the top. AX geometry confirmed the new placement.
+
 ### Reproduce the core check
 
 Set `ENGINE_CHECKOUT` to the read-only Engine worktree at `66a060d` with
@@ -124,7 +148,7 @@ lockf -n -k "$RESUT_GPU_LOCK" \
 ```
 
 1. Capture the first-run instructions. Open Settings and enter the printed CLI
-   path. Under Advanced environment, set `RESUT_MODEL_STORE_ROOT` to Store,
+   path. In the visible Advanced environment section, set `RESUT_MODEL_STORE_ROOT` to Store,
    `RESUT_DATA_ROOT` to Data and `RESUT_RUNTIME_ROOT` to Runtime. Leave
    `RESUT_MEMORY_BUDGET_BYTES` blank. Apply, return to the main window and click
    Start. Capture the connected idle view.
