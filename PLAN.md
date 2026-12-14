@@ -34,7 +34,7 @@ The user decisions at the end only block the milestones named there.
 | ID | Outcome | Depends on | Status |
 |---|---|---|---|
 | S1 | Usable app: generate an image with the real Engine CLI/daemon and see and save it | Plan approval (U0, given 2026-12-14) | `done` |
-| S2 | Complete P0 generation client: progress, metrics, provenance, every error, accessibility | S1; E1 for size preflight (optional) | `review` |
+| S2 | Complete P0 generation client: progress, metrics, provenance, every error, accessibility | S1; E1 for size preflight (optional) | `done` |
 | S3 | Verify Engine release metadata against signed fixtures (installer core, no network) | S1; Engine follow-up E2 | `blocked` (E2) |
 | S4 | Managed Engine install, upgrade and rollback from official GitHub Releases | S3; a real signed Engine release | `blocked` (S3) |
 | S5 | Studio release pipeline and Sparkle self-update (G10 for the app) | S2; decisions U1–U2 | `blocked` (U1, U2) |
@@ -497,11 +497,11 @@ decided above.
 |---|---|---|---|
 | U0 | Approve this plan and the 2048 answer ("clients handle refusal; the Engine adds a preflight") | **Approved 2026-12-14** ("Resume Studio"); the 2048 answer is refined by the Engine's `admissible_max_square` (see Plan status) | S1 start |
 | U1 | Signing intent: get an Apple Developer ID for signing and notarization, or stay unsigned (OD-13) | Get a Developer ID before S5. Unsigned apps cannot reliably self-update or run a downloaded Engine under Gatekeeper, and the requirements forbid bypasses. Until then, use manual installs only. | S5, possibly S4 |
-| U2 | Authorize generating the signing keys: a Studio Sparkle key and the Engine manifest key | Use separate keys per product (REL-011), kept in the Keychain with an offline backup. Authorize when E2 and S5 begin. | S3 fixtures (Engine side), S5 |
+| U2 | Authorize generating the signing keys: a Studio Sparkle key and the Engine manifest key | Use separate keys per product (REL-011), kept in the Keychain with an offline backup. Decided 2026-12-14: E2 uses fixture-only test keys; the Engine production key is created at G10, the Studio key with S5. | S3 fixtures (Engine side), S5 |
 | U3 | Final icon and legal name review (OD-01) | Use a simple placeholder geometric eye icon for internal builds. Decide the final icon and name review before the first public release. | S6 |
 | U4 | When to make repositories public and publish v0.1.0 | Keep everything private until S6 passes. Then decide release by release. | Publication |
 | U5 | Model setup inside Studio (import/convert UI), or CLI only | CLI only for P0. Studio shows the model state and a copyable `resut model import` command. Import moves 28–50 GiB and is a rare expert step. | None (scope) |
-| U6 | Approve the proposed Engine follow-ups and their order | E3 approved 2026-12-14. E1 and E2 remain deferred. | S2 preflight, S3 |
+| U6 | Approve the proposed Engine follow-ups and their order | E3 approved and done 2026-12-14. E2 approved and planned 2026-12-14 (plain Ed25519, fixture-only test keys; production key at G10). E1 remains deferred. | S2 preflight, S3 |
 
 ## Next action
 
