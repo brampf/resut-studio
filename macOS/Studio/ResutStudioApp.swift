@@ -42,6 +42,7 @@ private struct StudioView: View {
                 } actions: {
                     SettingsLink { Text("Open Settings") }
                 }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 HSplitView {
                     form.frame(minWidth: 300, idealWidth: 340, maxWidth: 420)
@@ -201,7 +202,6 @@ private struct EngineSettings: View {
     @Bindable var studio: StudioModel
     @State private var draft = EngineConfiguration()
     @State private var error: String?
-    @State private var advanced = false
 
     var body: some View {
         Form {
@@ -213,16 +213,13 @@ private struct EngineSettings: View {
                 Text("Choose the resut executable from a trusted Engine installation. Studio supports Engine 0.1.x with CLI and discovery revision 1.")
                     .foregroundStyle(.secondary)
             }
-            DisclosureGroup("Advanced environment", isExpanded: $advanced) {
+            Section("Advanced environment") {
                 ForEach(EngineConfiguration.Override.allCases, id: \.rawValue) { key in
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(key.rawValue).font(.caption.monospaced())
-                        TextField(key.rawValue, text: Binding(
-                            get: { draft.overrides[key.rawValue, default: ""] },
-                            set: { draft.overrides[key.rawValue] = $0 }
-                        ), prompt: Text(key == .memoryBudget ? "Engine default" : "Engine default path"))
-                        .labelsHidden()
-                    }
+                    TextField(key.rawValue, text: Binding(
+                        get: { draft.overrides[key.rawValue, default: ""] },
+                        set: { draft.overrides[key.rawValue] = $0 }
+                    ), prompt: Text(key == .memoryBudget ? "Engine default" : "Engine default path"))
+                    .accessibilityLabel(Text(key.rawValue))
                 }
                 Text("Restart the Engine after changing start-time settings. Leave fields blank for Engine defaults.")
                     .foregroundStyle(.secondary)
