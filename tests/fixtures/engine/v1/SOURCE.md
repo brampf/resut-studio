@@ -1,8 +1,8 @@
 # Engine contract fixtures
 
-Byte-for-byte public schemas and conformance fixtures from Resut Engine `20fcaff`.
-The `schemas/` and `fixtures/` directories come from Engine `schemas/v1/` and
-`schemas/fixtures/`, respectively.
+Byte-for-byte public schemas and conformance fixtures from Resut Engine
+`66a060d9fea7a21790c86808e2080bae9d39f001`. The `schemas/` and `fixtures/` directories
+come from Engine `schemas/v1/` and `schemas/fixtures/`, respectively.
 
 ```text
 5fed468a7aa76060963eee6cc5336df7dea5a330edbeaddcedcb3cb6f05c800a  schemas/build-identity.schema.json
@@ -31,8 +31,8 @@ cd72fb482a6a24521519c65fe597a8c4205d267a7a0815f0d0c33d2c841fcf1d  fixtures/daemo
 27d877c1dccbd31f9612753145b195dc3f73e65e3d22d1d30bbc2f0c315376e1  fixtures/evidence-bundle.json
 b285872d9a8d107a3ca07710b172591c124e85711fdc798be8f7288a3db87319  fixtures/generation-request.json
 6ec33056eef56b128f0d3b5f4c84d16bd5f76fed27825dd2388107dad45d6702  fixtures/generation-result.json
-9c523f0e44f5f8190a9f855553341dba24ecc71615331ac8ec4b68a87fc08f3e  fixtures/ipc-request.json
-e2df1950a02603f593931ab3cc7a5731312063d2ff38d9859a0e5b25522f497a  fixtures/ipc-response.json
+9ffb3b83eb4b9f558f8d45fc247cc0ab56e1da39e45c170773cb47f021111215  fixtures/ipc-request.json
+40537e92dfbd8cb033a1dbc53f877c672d4efac5cb518fb5371987a2c4e0c636  fixtures/ipc-response.json
 811420375e42e2d0028fd29c337f1339080f61054382147358f85f4689fd9e0a  fixtures/job-event.json
 972a1d0d2b009c530f2a48017d76eb78ea47331943fc9c99e8b000231b0d87a2  fixtures/job-snapshot.json
 567ff3bdccc0211d7623cba431765574d13971ef6c78518673ff90ebc56d73e1  fixtures/job-submission.json

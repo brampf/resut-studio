@@ -1,5 +1,17 @@
 [
   {
+    "label": "artifact-export",
+    "valid": true,
+    "instance": {
+      "ipc_revision": 1,
+      "command": {
+        "op": "artifact_export",
+        "artifact_id": "image-fixture",
+        "directory": "/example/exports"
+      }
+    }
+  },
+  {
     "label": "detached-generation",
     "valid": true,
     "instance": {

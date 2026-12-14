@@ -1,5 +1,23 @@
 [
   {
+    "label": "artifact-export",
+    "valid": true,
+    "instance": {
+      "ipc_revision": 1,
+      "reply": {
+        "kind": "artifact_export",
+        "artifact": {
+          "id": "image-fixture",
+          "media_type": "image/png",
+          "size_bytes": 123,
+          "sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "image": {"width": 1024, "height": 1024}
+        },
+        "path": "image-fixture.png"
+      }
+    }
+  },
+  {
     "label": "accepted",
     "valid": true,
     "instance": {
