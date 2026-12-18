@@ -5,9 +5,9 @@ Engine public contract `af6d603`. Xcode 27.3 (27C47), macOS 27.3, arm64.
 | Tier | Result |
 | --- | --- |
 | Public contract | All 36 retained schema and fixture files match Engine `af6d603` byte for byte and match their recorded SHA-256 digests. The contract test checks every labelled fixture. |
-| CPU and mock CLI | 29 passed and the opt-in real-Engine test skipped. Coverage includes first run, invalid selections, bounded version checks, refusal to run further commands on an unrelated executable, live build replacement, a path switch with saved preferences and staged image, and generation through a different compatible daemon. |
+| CPU and mock CLI | 31 passed and the opt-in real-Engine test skipped. Coverage includes first run, bounded version checks, refusal to run further commands on an unrelated executable, a path switch that preserves preferences and the staged image, recheck decisions while idle or busy, Start after replacement, the checking state, and separate identities for a different compatible daemon. |
 | Xcode | Debug app and full test bundle compiled. The normal runner failed on the sandboxed macro loader. With the in-process loader, the sandbox still denied `com.apple.testmanagerd.control`. Direct XCTest ran the complete bundle. Release built successfully. |
-| UI and GPU | The isolated Debug launch exited with status 134 in the sandbox, and the screen capture permission check returned false. The mock screenshot procedure and opt-in real-Engine journey below remain for independent review. |
+| UI and GPU | The sandbox does not provide in-app verification. The reviewer observed the first candidate in the running app and confirmed the selected CLI and daemon agreed on the compared fields for real Engine `af6d603`. The updated activation and screenshot checks and opt-in two-build journey below remain for independent review. |
 
 ## Commands
 
@@ -69,13 +69,15 @@ Crop or mask local paths in screenshots of Settings or file dialogs.
 
 | State | Action |
 | --- | --- |
-| First run | Capture the initial window. Open Settings with Command-comma, set `RESUT_DATA_ROOT` to the mock root’s `data` folder, and Apply. Close Settings. |
+| First run | At the default size, capture the two build and selection steps and check that both action labels fit. Open Settings with Command-comma, set `RESUT_DATA_ROOT` to the mock root’s `data` folder, and Apply. Close Settings. |
 | Selected | Use the main window’s **Choose resut…** button and pick `bin/resut` from the mock root. Capture the build details in the main window and Settings. |
 | Missing file | Move `bin/resut` to `bin/resut.saved`, return to Studio and refresh. Move the file back and refresh to recover. |
 | Wrong executable | Pick `bin/resutd` and capture the message. For an unrelated program response, write `wrong` to `data/scenario`, select `bin/resut` again, and capture the message. |
-| Incompatible | Write `version` to `data/scenario` and refresh. Capture the found version and supported range. Write `default` and refresh before the next row. |
-| Rebuilt | Switch away from Studio. Write `rebuilt` to `data/scenario`. Copy the mock executable to `bin/resut.new` and move it over `bin/resut` at the same path. Return to Studio and capture the changed commit and dirty marker. |
-| Different daemon | With the selection valid, start the mock from Studio. Write `other-daemon` to `data/scenario` and refresh. Capture the warning and live status. To verify the stop confirmation, create `data/queued`, click **Stop**, and dismiss the dialog once before confirming. Remove `data/queued` before starting again. Start selects the current build and clears the notice. |
+| Incompatible | Write `version` to `data/scenario` and refresh. Capture the found version and the Engine 0.1.x guidance. Write `default` and refresh before the next row. |
+| Rebuilt on activation | With the main window key, activate Finder. From the second terminal, set `rebuilt`, copy the mock to `bin/resut.new` and move it over `bin/resut`. Return to Studio without clicking **Refresh**. Capture the changed commit and dirty marker. Repeat with Settings as the key Studio window, setting `default` and replacing the file again. The original commit and clean state should reappear in Settings. |
+| Start after a rebuild | Keep the daemon stopped. From the second terminal, schedule the same replacement and `rebuilt` scenario after a brief delay. Return to Studio before the replacement so it happens while Studio is active. Click **Start** after the replacement. The build details should update and the daemon should become ready. Repeat with `version` to check the error appears and the daemon stays stopped. Restore `default` and refresh. |
+| Checking | With a usable selection, set `hang-version` and click **Refresh**. During the check, the status reads **Checking…** and the replacement chooser stays hidden. It appears once the timeout reports the selection problem. Restore `default` and refresh. |
+| Different daemon | With the selection valid, start the mock from Studio. Write `other-daemon` to `data/scenario` and refresh. Capture the running build with its state and the selected build on a separate line. To verify the stop confirmation, create `data/queued`, click **Stop**, and dismiss the dialog once before confirming. Remove `data/queued` before starting again. Start selects the current build and clears the notice. |
 
 Use `printf '%s' "$scenario" > "$s4_mock/data/scenario"` to set each scenario.
 For the remaining failure messages, use `invalid-version`, `large-version`

@@ -8,12 +8,14 @@ import UniformTypeIdentifiers
 final class StudioModel {
     private let preferences: Preferences
     private var session: Session?
-    private var client: EngineClient?
     private(set) var configuration = EngineConfiguration()
-    private(set) var identity: BuildIdentity?
+    private(set) var selection = EngineSelection.firstRun
+    private var client: EngineClient? { selection.client }
+    var identity: BuildIdentity? { selection.identity }
     private(set) var capabilities: Capabilities?
     private(set) var daemon: DaemonStatus?
-    private(set) var selectionError: String?
+    private var connectionError: String?
+    var selectionError: String? { selection.failure?.localizedDescription ?? connectionError }
     private(set) var connecting = false
     private(set) var generating = false
     private(set) var cancelling = false
@@ -59,8 +61,6 @@ final class StudioModel {
     var selectedModel: ModelCapability? { capabilities?.models.first { $0.id == modelID } }
     var busy: Bool { connecting || generating || cancelling }
     var needsEngine: Bool { configuration.cliPath.isEmpty }
-    var hasUsableSelection: Bool { client != nil }
-    var daemonBuildNotice: String? { identity.flatMap { daemon?.buildNotice(comparedTo: $0) } }
     var canGenerate: Bool {
         !busy && daemon?.state == .ready && daemon?.maintenanceLocked == false &&
         selectedModel?.canGenerate == true && !prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
@@ -76,6 +76,7 @@ final class StudioModel {
         #endif
         do {
             configuration = try preferences.load()
+            if !needsEngine { selection = .checking }
             let directory: URL
             if let reviewProfile {
                 directory = URL(fileURLWithPath: reviewProfile, isDirectory: true).appending(path: "session")
@@ -104,34 +105,33 @@ final class StudioModel {
         defer { connecting = false }
         clearError()
         confirmStop = false
-        selectionError = nil
+        connectionError = nil
         connectionRevision += 1
         externalJob = nil
         externalJobID = nil
-        client = nil
         daemon = nil
         capabilities = nil
-        identity = nil
+        selection = needsEngine ? .firstRun : .checking
         do {
-            switch try await EngineSelection.inspect(configuration, session: session) {
-            case .firstRun:
-                break
-            case .unavailable(let failure, let identity):
-                self.identity = identity
-                selectionError = failure.localizedDescription
-            case .selected(let client, let identity):
-                self.identity = identity
-                self.client = client
-                daemon = try await client.status()
-                if daemon?.state == .ready { updateCapabilities(try await client.capabilities()) }
+            let checked = try await EngineSelection.inspect(configuration, session: session)
+            if let client = checked.client {
+                do {
+                    daemon = try await client.status()
+                    if daemon?.state == .ready { updateCapabilities(try await client.capabilities()) }
+                } catch {
+                    if !Task.isCancelled { connectionError = error.localizedDescription }
+                }
             }
+            selection = checked
         } catch {
-            if !Task.isCancelled { selectionError = error.localizedDescription }
+            if !Task.isCancelled {
+                selection = .unavailable(.unavailable(error.localizedDescription))
+            }
         }
     }
 
     func refreshSelectionIfNeeded() async {
-        guard !needsEngine, client?.buildChanged != false else { return }
+        guard selection.shouldRecheck(isBusy: busy) else { return }
         await connect()
     }
 
@@ -197,30 +197,34 @@ final class StudioModel {
                 let latest = try await client.capabilities()
                 if revision == connectionRevision, !connecting {
                     updateCapabilities(latest)
-                    selectionError = nil
+                    connectionError = nil
                 }
             } catch {
                 if revision == connectionRevision, !connecting, !Task.isCancelled {
                     capabilities = nil
-                    selectionError = error.localizedDescription
+                    connectionError = error.localizedDescription
                 }
             }
         }
     }
 
     func start() async {
-        guard !busy, let client else { return }
+        await refreshSelectionIfNeeded()
+        guard !busy, let client, daemon?.state == .stopped else { return }
         await lifecycle(retry: { [weak self] in await self?.start() }) {
             daemon = try await client.start()
-            updateCapabilities(try await client.discover())
+            updateCapabilities(try await client.capabilities())
         }
     }
 
     func requestStop() async {
+        await refreshSelectionIfNeeded()
         guard !busy, let client else { return }
         await lifecycle(retry: { [weak self] in await self?.requestStop() }) {
-            daemon = try await client.status()
-            if daemon?.hasWork == true {
+            let status = try await client.status()
+            daemon = status
+            guard status.state != .stopped else { return }
+            if status.hasWork {
                 confirmStop = true
             } else {
                 daemon = try await client.stop()
@@ -230,6 +234,11 @@ final class StudioModel {
 
     func stop() async {
         guard !busy, let client else { return }
+        if selection.shouldRecheck(isBusy: false) {
+            // A rebuild can happen while the confirmation is on screen.
+            await requestStop()
+            return
+        }
         await lifecycle(retry: { [weak self] in await self?.requestStop() }) { daemon = try await client.stop() }
     }
 

@@ -70,7 +70,7 @@ public struct BuildIdentity: Codable, Sendable {
         let version = base[0].split(separator: ".")
         guard Wire.matches(engineVersion, Self.semver), version.count == 3,
               version[0] == "0", version[1] == "1", version[2] != "0" || base.count == 1 else {
-            throw EngineFailure.incompatible("Found Engine \(engineVersion). Studio supports Engine >=0.1.0, <0.2.0. Choose a supported resut build.")
+            throw EngineFailure.incompatible("Found Engine \(engineVersion). Studio works with Engine 0.1.x. Choose a supported resut build.")
         }
     }
 }
@@ -179,9 +179,8 @@ public struct DaemonStatus: Codable, Sendable {
 
     public var hasWork: Bool { activeJob != nil || waitingJobs > 0 }
 
-    public func buildNotice(comparedTo selected: BuildIdentity) -> String? {
-        guard state != .stopped, !engine.matchesBuild(selected) else { return nil }
-        return "The running Engine is from a different build (\(engine.displayName)). To use the selected build, stop the Engine, then start it again."
+    func isDifferentBuild(from selected: BuildIdentity) -> Bool {
+        state != .stopped && !engine.matchesBuild(selected)
     }
 }
 

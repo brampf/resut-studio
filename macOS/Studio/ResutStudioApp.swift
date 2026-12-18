@@ -1,20 +1,18 @@
+import AppKit
 import ResutStudioCore
 import SwiftUI
 
 @main
 struct ResutStudioApp: App {
-    @State private var studio = StudioModel()
-    @Environment(\.scenePhase) private var scenePhase
+    @NSApplicationDelegateAdaptor(StudioAppDelegate.self) private var appDelegate
 
     var body: some Scene {
+        let studio = appDelegate.studio
         Window("Resut Studio", id: "studio") {
             StudioView(studio: studio)
                 .task {
                     await studio.connect()
                     await studio.monitorEngine()
-                }
-                .onChange(of: scenePhase) { _, phase in
-                    if phase == .active { Task { await studio.refreshSelectionIfNeeded() } }
                 }
                 .frame(minWidth: 760, minHeight: 540)
         }
@@ -23,6 +21,15 @@ struct ResutStudioApp: App {
         Settings {
             EngineSettings(studio: studio)
         }
+    }
+}
+
+@MainActor
+private final class StudioAppDelegate: NSObject, NSApplicationDelegate {
+    let studio = StudioModel()
+
+    func applicationDidBecomeActive(_ notification: Notification) {
+        Task { await studio.refreshSelectionIfNeeded() }
     }
 }
 
@@ -51,13 +58,17 @@ private struct StudioView: View {
                 ContentUnavailableView {
                     Label("Studio needs the Resut Engine", systemImage: "terminal")
                 } description: {
-                    Text(EngineSelection.buildInstructions)
+                    VStack(spacing: 6) {
+                        Text(EngineSelection.buildInstructions)
+                        Text(EngineSelection.selectionInstructions)
+                    }
                 } actions: {
                     HStack {
                         Link("Open Engine README", destination: URL(string: "https://github.com/brampf/resut-engine")!)
                         Button("Choose resut…") { Task { await studio.chooseEngine() } }
                             .disabled(studio.busy)
                     }
+                    .fixedSize()
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
@@ -75,13 +86,15 @@ private struct StudioView: View {
     }
 
     private var connectionBar: some View {
-        HStack(spacing: 12) {
+        let presentation = studio.selection.presentation(daemon: studio.daemon)
+        return HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 3) {
                 Text("Engine").font(.headline)
-                if let identity = studio.identity {
-                    let status = studio.daemon?.state.rawValue.capitalized ?? "Unavailable"
-                    Text("\(status) · \(identity.displayName)")
-                        .foregroundStyle(.secondary)
+                Text(presentation.status).foregroundStyle(.secondary)
+                if let selected = presentation.selectedBuild {
+                    Text("Selected build · \(selected)").foregroundStyle(.secondary)
+                }
+                if studio.selection.client != nil {
                     if let daemon = studio.daemon, daemon.state != .stopped {
                         let active = daemon.activeJob == nil ? "Idle" : "Job active"
                         let lock = daemon.maintenanceLocked ? " · Maintenance locked" : ""
@@ -92,11 +105,8 @@ private struct StudioView: View {
                         Text("External job · \(job.state.rawValue.capitalized)")
                             .font(.caption).foregroundStyle(.secondary)
                     }
-                } else {
-                    Text(studio.needsEngine ? "Engine required" : "Disconnected")
-                        .foregroundStyle(.secondary)
                 }
-                if let notice = studio.daemonBuildNotice { Text(notice).font(.callout) }
+                if let hint = presentation.hint { Text(hint).font(.callout) }
                 if let error = studio.selectionError {
                     Text(error).font(.callout).foregroundStyle(.red)
                 }
@@ -104,7 +114,7 @@ private struct StudioView: View {
             Spacer()
             if studio.connecting { ProgressView().controlSize(.small).accessibilityLabel("Checking Engine") }
             if !studio.needsEngine {
-                if !studio.hasUsableSelection {
+                if presentation.offersReplacement {
                     Button("Choose resut…") { Task { await studio.chooseEngine() } }
                         .disabled(studio.busy)
                 }

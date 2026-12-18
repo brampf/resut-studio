@@ -3,10 +3,74 @@ import os
 
 public enum EngineSelection: Sendable {
     case firstRun
+    case checking
     case unavailable(EngineFailure, BuildIdentity? = nil)
     case selected(EngineClient, BuildIdentity)
 
-    public static let buildInstructions = "Build it from source on this Mac using the Engine README. Then choose resut next to resutd in build/target/release inside the Engine checkout."
+    public static let buildInstructions = "Follow the Engine README to build the Engine from source on this Mac."
+    public static let selectionInstructions = "Then choose the file named resut. By default, it’s in build/target/release, next to resutd."
+
+    public var client: EngineClient? {
+        if case .selected(let client, _) = self { return client }
+        return nil
+    }
+
+    public var identity: BuildIdentity? {
+        switch self {
+        case .selected(_, let identity): identity
+        case .unavailable(_, let identity): identity
+        case .firstRun, .checking: nil
+        }
+    }
+
+    public var failure: EngineFailure? {
+        if case .unavailable(let failure, _) = self { return failure }
+        return nil
+    }
+
+    public func shouldRecheck(isBusy: Bool) -> Bool {
+        guard !isBusy else { return false }
+        switch self {
+        case .firstRun, .checking: return false
+        case .unavailable: return true
+        case .selected(let client, _): return client.buildChanged
+        }
+    }
+
+    public struct Presentation: Equatable, Sendable {
+        public let status: String
+        public let selectedBuild: String?
+        public let hint: String?
+        public let offersReplacement: Bool
+
+        fileprivate init(status: String, selectedBuild: String? = nil, hint: String? = nil,
+                         offersReplacement: Bool = false) {
+            self.status = status
+            self.selectedBuild = selectedBuild
+            self.hint = hint
+            self.offersReplacement = offersReplacement
+        }
+    }
+
+    public func presentation(daemon: DaemonStatus?) -> Presentation {
+        switch self {
+        case .firstRun:
+            return Presentation(status: "Engine required")
+        case .checking:
+            return Presentation(status: "Checking…")
+        case .unavailable(_, let identity):
+            return Presentation(status: "Engine unavailable", selectedBuild: identity?.displayName,
+                                offersReplacement: true)
+        case .selected(_, let identity):
+            let state = daemon?.state.rawValue.capitalized ?? "Unavailable"
+            if let daemon, daemon.isDifferentBuild(from: identity) {
+                return Presentation(status: "Running build · \(state) · \(daemon.engine.displayName)",
+                                    selectedBuild: identity.displayName,
+                                    hint: "The builds differ. To use the selected build, stop the Engine, then start it again.")
+            }
+            return Presentation(status: "\(state) · \(identity.displayName)")
+        }
+    }
 
     public static func inspect(_ configuration: EngineConfiguration, session: Session) async throws -> Self {
         guard !configuration.cliPath.isEmpty else { return .firstRun }
