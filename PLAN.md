@@ -34,6 +34,9 @@ The user decisions at the end only block the milestones named there.
 binaries. Users build it and select its `resut` executable in Studio's Settings. Studio
 does not download, install, verify or update the Engine (requirements REL-013, UI-009).
 
+**Studio is source-only too (user, 2026-12-18):** releases are a tag and notes, and users
+build the app with Xcode. There is no app download, updater or signing key.
+
 ## Milestones at a glance
 
 | ID | Outcome | Depends on | Status |
@@ -42,8 +45,8 @@ does not download, install, verify or update the Engine (requirements REL-013, U
 | S2 | Complete P0 generation client: progress, metrics, provenance, every error, accessibility | S1; E1 for size preflight (optional) | `done` |
 | S3 | Verify Engine release metadata against signed fixtures (installer core, no network) | S1; Engine follow-up E2 (done 2026-12-15) | `retired` (done 2026-12-15; unused since the source-only decision, S4 removes it) |
 | S4 | Work with a source-built Engine: first-run guidance, remove the unused release verification | S2; Engine G10 part A for the final build instructions | `todo` |
-| S5 | Studio release pipeline and Sparkle self-update (G10 for the app) | S2; decisions U1, U2 and U7 | `deferred` (user, 2026-12-18: no Developer ID or Sparkle yet) |
-| S6 | G9 qualification: the single final UI-test and accessibility pass, clean install, hardware/OS matrix, notices, docs | S2, S4; S5 depending on U7 | `todo` |
+| S5 | Studio release pipeline and Sparkle self-update | | `retired` (user, 2026-12-18: source only) |
+| S6 | Qualification and source release: the single final UI-test and accessibility pass, clean source build, hardware/OS matrix, notices, docs, CI (G9, G10) | S2, S4 | `todo` |
 | S7 | P1 capability controls (editing, multi-reference, LoRA) | Engine advertises them; approved P0 | `blocked` (Engine) |
 
 Each milestone is implemented by a Codex **implementation** session on its own branch
@@ -184,8 +187,8 @@ does not depend on Engine internals for any of them.
 - **Deployment target:** macOS 27, arm64 only (derived default; OD-02 is settled by S6
   testing).
 - **No App Sandbox:** Studio must execute a user-chosen external binary and reach the
-  per-user Unix socket through it. The sandbox forbids both. Studio is distributed outside
-  the App Store, so Hardened Runtime still applies once it is signed (S5).
+  per-user Unix socket through it. The sandbox forbids both. Users build Studio
+  themselves with Xcode's local ad-hoc signing.
 - **UI verification:** there are no automated UI or accessibility tests before S6.
   Automated tests cover the core framework and its non-UI logic (CLI parsing, state,
   errors, persistence) against the mock CLI. Each milestone also delivers a few
@@ -206,8 +209,7 @@ does not depend on Engine internals for any of them.
   own Application Support folder. Studio clears the previous session's staging at launch
   and never deletes user exports (DAT-003). The staging is bounded to the last few
   outputs.
-- **Dependencies:** none for S1–S4 beyond Apple frameworks. Sparkle 2 arrives in S5
-  through a pinned package resolution and its license notice.
+- **Dependencies:** none beyond Apple frameworks.
 
 ## S1 — First image through the real Engine
 
@@ -462,30 +464,12 @@ does not depend on Engine internals for any of them.
 
 ## S5 — Studio release pipeline and self-update
 
-- **Status:** deferred (user decision 2026-12-18: stay unsigned without Sparkle while
-  local testing continues; revisit U1/U2 before any release) · **Role:** Codex
-  implementation session · **Branch:** `m/s5-app-release`
-- **Outcome:** GitHub Actions builds, tests and packages Studio and signs the Sparkle feed
-  and archive. Studio updates itself from its official Releases under the intended
-  signing policy (REL-004, REL-008, REL-010, REL-011, REL-015, REL-017, Studio's G10,
-  AT-16, AT-22, AT-23, AT-25).
-- **Do:** add Sparkle 2 (pinned) with EdDSA feed and archive signatures and a pinned
-  public key. Add CI with pinned Actions and least privilege, plus a staging verification
-  of the asset set, digests and signatures. Document key backup, rotation and recovery.
-  Updating the app never touches the Engine. **Debug builds never include or start the
-  updater** (user, 2026-12-18): no Sparkle framework, feed URL, scheduled check or update
-  notification in the Debug configuration; only Release builds carry Sparkle.
-- **Acceptance:** run on a physical Mac against a **private staging feed**: old→new app
-  update preserves settings and the selected Engine, and the same Engine binary hash is
-  seen before and after. An altered feed or archive is rejected. A failed build cannot
-  produce a usable update.
-- **Stop:** nothing is published or tagged and no repository is made public without the
-  user (U4). If self-update cannot work safely without Developer ID signing, disable it
-  and report; do not add a fallback.
+- **Status:** retired (user decision 2026-12-18: source only). Nothing was implemented.
+  CI and release preparation move to S6.
 
-## S6 — Distribution and hardware qualification (G9)
+## S6 — Qualification and source release (G9, G10)
 
-- **Status:** todo (after S2 and S4, and S5 if U7 keeps app downloads) · **Role:** Codex implementation session · **Branch:**
+- **Status:** todo (after S2 and S4) · **Role:** Codex implementation session · **Branch:**
   `m/s6-qualification`
 - **Outcome:** Studio is release-ready on paper and on hardware. The deliverables are:
   - **the final UI-test and accessibility pass (the only one):** add the UI-test target
@@ -495,17 +479,23 @@ does not depend on Engine internals for any of them.
     and no repeated full runs. Accessibility that automation cannot check reliably,
     such as VoiceOver reading order, is checked manually and recorded (UI-007, AT-15);
   - a reproducible build;
-  - a clean install on the reference Mac;
+  - a clean source build on a second account on the reference Mac, connected to a
+    source-built Engine (AT-21);
+  - CI with pinned Actions and read-only permissions for the build and core tests;
+  - a scan of the published tree and complete Git history for credentials, personal or
+    machine details and unlicensed material;
   - a verified and unverified hardware and OS matrix (NFR-001, OD-02);
   - `THIRD_PARTY_NOTICES.md` and a dependency inventory (GOV-003, GOV-006);
-  - README covering install, quickstart, compatibility, offline use and trust boundaries
+  - README covering prerequisites, source build, update and removal, quickstart,
+    compatibility, offline use and security boundaries
     (REL-006, REL-016);
   - a release checklist covering AT-15, AT-18 and AT-26.
 - **Acceptance:** the final UI-test run passes on the candidate. The manual
   accessibility checklist is recorded with any gaps. An independent reviewer follows the
-  README for a clean install with no package manager. The checklist is complete, with every claim backed by a test
+  README for a clean source build. The checklist is complete, with every claim backed by a test
   (NFR-010).
-- **Stop:** the release itself waits for U4.
+- **Stop:** going public, the tag and the GitHub Release (notes only, no binaries) wait
+  for U4.
 
 ## S7 — P1 capability controls
 
@@ -522,17 +512,17 @@ decided above.
 | ID | Decision | Recommendation | Blocks |
 |---|---|---|---|
 | U0 | Approve this plan and the 2048 answer ("clients handle refusal; the Engine adds a preflight") | **Approved 2026-12-14** ("Resume Studio"); the 2048 answer is refined by the Engine's `admissible_max_square` (see Plan status) | S1 start |
-| U1 | Signing intent: get an Apple Developer ID for signing and notarization, or stay unsigned (OD-13) | **Decided 2026-12-18: stay unsigned for now**; more local testing comes before any release. Manual, local installs only; S5 is deferred. Revisit only if Studio ships as a download (U7). The Engine needs no signing. | S5 |
-| U2 | Authorize generating a Studio Sparkle signing key | **2026-12-18: no key for now** (Sparkle deferred with S5); when Sparkle comes, Debug builds never include or start it. The Engine needs no key: it is source-only. | S5 |
+| U1 | Signing intent: Apple Developer ID or unsigned (OD-13) | **Closed 2026-12-18:** source only, no Developer ID. | None |
+| U2 | Authorize generating signing keys | **Closed 2026-12-18:** no keys; nothing is signed or updated in the app. | None |
 | U3 | Final icon and legal name review (OD-01) | Use a simple placeholder geometric eye icon for internal builds. Decide the final icon and name review before the first public release. | S6 |
 | U4 | When to make repositories public and publish v0.1.0 | Keep everything private until S6 passes. Then decide release by release. | Publication |
 | U5 | Model setup inside Studio (import/convert UI), or CLI only | CLI only for P0. Studio shows the model state and a copyable `resut model import` command. Import moves 28–50 GiB and is a rare expert step. | None (scope) |
 | U6 | Approve the proposed Engine follow-ups and their order | E3 approved and done 2026-12-14. E2 approved and planned 2026-12-14 (plain Ed25519, fixture-only test keys; production key at G10); retired 2026-12-18. E1 remains deferred. | S2 preflight, S3 |
-| U7 | Release Studio as source only, like the Engine, or as an app download | **Open.** Recommended: source only. Everyone who uses Studio has built the Engine already and has Xcode. It would retire S5, Sparkle, U1 and U2. An app download needs S5 and a signing decision. | S5, S6 |
+| U7 | Release Studio as source only, like the Engine, or as an app download | **Decided 2026-12-18: source only.** | None |
 
 ## Next action
 
 S1 and S2 are done. The Engine is source-only (user, 2026-12-18), so S4 is now a small
-milestone for source-built Engines and no longer waits for a signed release. S5 stays
-deferred, and U7 decides whether it is needed at all. S6 follows. The user decides what
-comes next.
+milestone for source-built Engines and no longer waits for a signed release. Studio is
+source-only as well, which retires S5. S6 follows S4 and prepares the source release.
+The user decides what comes next.

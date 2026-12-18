@@ -41,8 +41,8 @@ clean-room).
 - Generated output goes to ignored `build/` (Cargo target via `CARGO_TARGET_DIR=build/target`
   once a workspace exists). Spike code lives in `drafts/<gate>/`; production code must
   never depend on `drafts/`.
-- The Engine is source-only (user, 2026-12-18): Studio never downloads, builds, installs
-  or updates it. For any Studio updater, never weaken Gatekeeper, strip quarantine or add hash-only fallbacks.
+- Studio and the Engine are source-only (user, 2026-12-18): never publish app binaries,
+  add an updater, or download, build, install or update the Engine from Studio.
 - Never change system settings, permissions or global config to make a test pass.
 - Do not publish, make repositories public, create tags/releases or generate signing
   keys without explicit user authorization.

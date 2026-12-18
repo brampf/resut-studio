@@ -44,7 +44,9 @@ digest. Copy request JSON or Copy CLI invocation to reproduce it with the same
 Engine build and model conversion. The invocation includes the configured CLI
 path and explicit advanced environment values.
 
-## Getting the Engine
+## Getting Studio and the Engine
+
+Studio is released as source code too. Build it with the commands above.
 
 The Engine is released as source code. Build it by following the Engine
 repository's README, then select the built `resut` executable in Settings.
