@@ -33,3 +33,5 @@
 - Kept the prompt editor left-aligned below its label, made text focus visible,
   and used readable metric names and memory units with exact byte counts.
 - Added an isolated mock-Engine UI suite and a hosted Release build and core test workflow.
+- Fixed VoiceOver names for form controls and kept long Settings paths in
+  their own fields. Focus outlines follow the editable fields.

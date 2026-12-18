@@ -399,6 +399,10 @@ final class StudioModel {
         panel.allowsOtherFileTypes = false
         panel.isExtensionHidden = false
         panel.nameFieldStringValue = output.suggestedFilename
+        #if STUDIO_UI_TESTING
+        // Open the native panel in the isolated profile, outside its session cache.
+        panel.directoryURL = session?.directory.deletingLastPathComponent()
+        #endif
         guard await panel.begin() == .OK, let url = panel.url else { return }
         do {
             try await Task.detached { try output.save(to: url) }.value

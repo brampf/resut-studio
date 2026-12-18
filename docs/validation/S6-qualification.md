@@ -22,6 +22,22 @@ for the sandbox fallback. The build jobs used the same fallback macro flags
 with the documented Debug, Release or UI build command. For UI compilation,
 use `build-for-testing` in place of `test` in the UI command below.
 
+## First reviewer run
+
+On `41ca6b9`, the reviewer ran the ordinary Xcode core suite outside the sandbox.
+It executed 34 tests with one opt-in skip and zero failures. All four UI journeys
+failed on the Settings path-field lookup even though Settings opened. The native
+form label was exposed through `AXTitleUIElement`, which the lookup did not
+match. The reviewer also found that the prompt was announced twice and that
+static text could expose its text through `AXValue`.
+
+The follow-up gives form controls explicit accessible names, keeps display labels
+out of the focus outline, and keeps paths in single-line fields. The UI suite
+scopes controls to their window or dialog and matches static text through
+either label or value. The native Save panel opens in the isolated review
+directory during UI tests. The reviewer will rerun the four journeys and check
+the form changes in the running app.
+
 ## Build repeatability
 
 Built `ec2bfbb` twice, from two fresh clones in different directories with
@@ -71,7 +87,8 @@ Record the following with the actual appearance and settings used.
   Check Settings field labels and errors, and the busy Stop dialog’s title,
   explanation and controls. Verify focus returns after dismissing the dialog.
 - **Keyboard.** Tab and Shift-Tab through the main window and Settings. Check
-  visible text focus, a stable left-aligned multiline prompt, Command-Return,
+  focus on each editable field, a stable left-aligned multiline prompt, and a
+  long Settings path that stays in its row with the end reachable. Check Command-Return,
   Command-period, Command-S, and Escape from chooser and Stop confirmation.
   In Settings, submit an invalid budget and correct it. The old error clears
   as soon as the field is edited.
