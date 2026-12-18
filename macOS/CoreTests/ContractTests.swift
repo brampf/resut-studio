@@ -106,6 +106,88 @@ final class ContractTests: XCTestCase {
         XCTAssertThrowsError(try GenerationRequest(model: model, prompt: "Pear", width: 256, height: 256, seed: seed, steps: 51))
     }
 
+    func testSizePresetsFollowAdvertisedLimits() throws {
+        let data = try fixtureData("capabilities", "minimal")
+        let model = try XCTUnwrap(Wire.decode(Capabilities.self, from: data).models.first)
+        let choices = SizePreset.choices(for: model)
+        XCTAssertEqual(Set(choices.map(\.ratio)), ["1:1", "4:3", "3:4", "3:2", "2:3", "16:9", "9:16"])
+        XCTAssertTrue(choices.contains { $0.ratio == "3:2" && $0.id == "1152x768" })
+        XCTAssertTrue(choices.contains { $0.ratio == "16:9" && $0.id == "1920x1088" })
+        XCTAssertTrue(choices.contains { $0.ratio == "9:16" && $0.id == "1088x1920" })
+
+        var limits = try XCTUnwrap(JSONSerialization.jsonObject(with: Wire.encode(model)) as? [String: Any])
+        limits["width"] = ["min": 521, "max": 1030, "multiple_of": 64]
+        limits["height"] = ["min": 259, "max": 710, "multiple_of": 32]
+        let decoder = JSONDecoder()
+        decoder.keyDecodingStrategy = .convertFromSnakeCase
+        let restricted = try decoder.decode(ModelCapability.self, from: JSONSerialization.data(withJSONObject: limits))
+        let adjusted = SizePreset.choices(for: restricted)
+        XCTAssertFalse(adjusted.isEmpty)
+        XCTAssertEqual(Set(adjusted.map(\.id)).count, adjusted.count)
+        XCTAssertTrue(adjusted.allSatisfy { restricted.width.contains($0.width) && restricted.height.contains($0.height) })
+    }
+
+    func testPromptHistoryPersistsDeduplicatesAndCapsEntries() throws {
+        let files = FileManager.default
+        let root = files.temporaryDirectory.appending(path: UUID().uuidString)
+        defer { try? files.removeItem(at: root) }
+        let store = PromptHistory(directory: root)
+        let data = try fixtureData("capabilities", "minimal")
+        let model = try XCTUnwrap(Wire.decode(Capabilities.self, from: data).models.first)
+        func entry(_ prompt: String, seed: String = "0000000000000000", locked: Bool = false) throws -> PromptHistoryEntry {
+            let request = try GenerationRequest(model: model, prompt: prompt, width: 768, height: 512, seed: seed, steps: 4)
+            return PromptHistoryEntry(request: request, lockSeed: locked)
+        }
+
+        let session = root.appending(path: "session")
+        _ = try Session(directory: session)
+        _ = try store.record(entry("Pear"))
+        _ = try store.record(entry("Apple"))
+        let updatedSeed = "ffffffffffffffff"
+        let recent = try store.record(entry("Pear", seed: updatedSeed))
+        XCTAssertEqual(recent.map(\.prompt), ["Pear", "Apple"])
+        XCTAssertEqual(recent.first?.steps, 4)
+        XCTAssertEqual(recent.first?.seed, updatedSeed)
+        XCTAssertEqual(recent.first?.lockSeed, false)
+        _ = try store.record(entry("Pear", locked: true))
+        XCTAssertEqual(try store.record(entry("Pear", seed: updatedSeed, locked: true)).count, 4)
+        _ = try Session(directory: session, clearPrevious: true)
+        XCTAssertEqual(try PromptHistory(directory: root).load().count, 4)
+        let path = root.appending(path: "prompt-history.json").path
+        let permissions = try files.attributesOfItem(atPath: path)[.posixPermissions] as? NSNumber
+        XCTAssertEqual(permissions?.intValue, 0o600)
+
+        for number in 0..<201 { _ = try store.record(entry("Prompt \(number)")) }
+        let capped = try store.load()
+        XCTAssertEqual(capped.count, 200)
+        XCTAssertEqual(capped.first?.prompt, "Prompt 200")
+        XCTAssertEqual(capped.last?.prompt, "Prompt 1")
+        XCTAssertEqual(try store.delete(capped[0].id).first?.prompt, "Prompt 199")
+        _ = try store.clear()
+        XCTAssertTrue(try PromptHistory(directory: root).load().isEmpty)
+    }
+
+    func testPromptHistoryPreservesDamagedAndNewerFiles() throws {
+        let files = FileManager.default
+        let root = files.temporaryDirectory.appending(path: UUID().uuidString)
+        try files.createDirectory(at: root, withIntermediateDirectories: false)
+        defer { try? files.removeItem(at: root) }
+        let url = root.appending(path: "prompt-history.json")
+        let store = PromptHistory(directory: root)
+        let data = try fixtureData("capabilities", "minimal")
+        let model = try XCTUnwrap(Wire.decode(Capabilities.self, from: data).models.first)
+        let request = try GenerationRequest(model: model, prompt: "Pear", width: 512, height: 512, seed: "0000000000000000")
+        let entry = PromptHistoryEntry(request: request, lockSeed: true)
+        for contents in ["{damaged", #"{"revision":2,"entries":[]}"#] {
+            let bytes = Data(contents.utf8)
+            try bytes.write(to: url)
+            XCTAssertThrowsError(try store.load())
+            XCTAssertThrowsError(try store.record(entry))
+            XCTAssertThrowsError(try store.clear())
+            XCTAssertEqual(try Data(contentsOf: url), bytes)
+        }
+    }
+
     private func fixtureData(_ schema: String, _ label: String) throws -> Data {
         let file = Self.directory.appending(path: "\(schema).json")
         let fixtures = try JSONDecoder().decode([Fixture].self, from: Data(contentsOf: file))

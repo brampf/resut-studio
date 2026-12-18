@@ -61,7 +61,7 @@ final class StudioJourneys: XCTestCase {
             return save.exists && save.isEnabled && save.isHittable
         }
         panel(containingButton: "Save").buttons["Save"].click()
-        let saved = profile.appending(path: "Resut-03387165.png")
+        let saved = profile.appending(path: "A-pear-03387165.png")
         try wait("Studio writes the PNG and returns to the main window") {
             self.files.fileExists(atPath: saved.path) && !self.panel(containingButton: "Save").exists
                 && generate.isEnabled && generate.isHittable
@@ -85,7 +85,7 @@ final class StudioJourneys: XCTestCase {
     func testKeyboardGenerationAndMainWindowLabels() throws {
         try launch()
         try connect()
-        for name in ["Refresh", "Stop", "Generate", "Cancel", "Save PNG…"] {
+        for name in ["Refresh", "Stop", "Generate", "Cancel", "Save PNG…", "Prompt History", "Swap width and height"] {
             XCTAssertTrue(mainWindow.buttons[name].exists, "Missing button label: \(name)")
         }
         for name in ["Width", "Height", "Seed"] {
@@ -93,6 +93,8 @@ final class StudioJourneys: XCTestCase {
         }
         XCTAssertTrue(mainWindow.textFields.matching(NSPredicate(format: "label BEGINSWITH %@", "Steps (")).firstMatch.exists)
         XCTAssertTrue(mainWindow.popUpButtons["Model"].exists)
+        XCTAssertTrue(staticText(in: mainWindow, containing: "Precision").exists)
+        XCTAssertTrue(staticText(in: mainWindow, containing: "Full (BF16)").exists)
         XCTAssertTrue(mainWindow.switches["Lock seed"].exists || mainWindow.checkBoxes["Lock seed"].exists)
         for label in ["Preview", "Metrics", "Provenance"] {
             // macOS reports these radio buttons as tabs to XCUITest.
@@ -112,6 +114,53 @@ final class StudioJourneys: XCTestCase {
         let request = try Data(contentsOf: mockData.appending(path: "request"))
         let submitted = try XCTUnwrap(JSONSerialization.jsonObject(with: request) as? [String: Any])
         XCTAssertEqual(submitted["prompt"] as? String, "A pear by a window")
+    }
+
+    func testSizePresetAndPromptHistoryRestore() throws {
+        try launch()
+        try connect()
+        let width = mainWindow.textFields["Width"]
+        let height = mainWindow.textFields["Height"]
+        let generate = mainWindow.buttons["Generate"]
+        let history = profile.appending(path: "prompt-history.json")
+        replace(prompt, with: "A pear")
+        replace(width, with: "257")
+        generate.click()
+        try wait("Studio rejects invalid dimensions") {
+            self.staticText(in: self.mainWindow, containing: "advertised limits").exists
+        }
+        XCTAssertFalse(files.fileExists(atPath: history.path))
+
+        mainWindow.descendants(matching: .any)["Size preset"].firstMatch.click()
+        let ratio = app.menuItems["3:2"]
+        try wait("The size menu offers 3:2") { ratio.exists }
+        ratio.hover()
+        let medium = app.menuItems["Medium · 1152 × 768"]
+        try wait("The 3:2 preset is available") { medium.exists && medium.isHittable }
+        medium.click()
+        XCTAssertEqual(width.value as? String, "1152")
+        XCTAssertEqual(height.value as? String, "768")
+        generate.click()
+        try wait("The mock job is acknowledged and produces a preview") {
+            self.files.fileExists(atPath: history.path) && self.mainWindow.images["Generated image"].exists && generate.isEnabled
+        }
+
+        let request = mockData.appending(path: "request")
+        let submitted = try Data(contentsOf: request)
+        replace(prompt, with: "A different prompt")
+        mainWindow.buttons["Swap width and height"].click()
+        XCTAssertEqual(width.value as? String, "768")
+        mainWindow.buttons["Prompt History"].click()
+        let search = app.textFields["Search History"]
+        try wait("The history popover opens") { search.exists }
+        replace(search, with: "pear")
+        let restore = app.buttons.matching(identifier: "Restore history entry").firstMatch
+        try wait("The saved prompt can be restored") { restore.exists && restore.isHittable }
+        restore.click()
+        XCTAssertEqual(prompt.value as? String, "A pear")
+        XCTAssertEqual(width.value as? String, "1152")
+        XCTAssertEqual(height.value as? String, "768")
+        XCTAssertEqual(try Data(contentsOf: request), submitted)
     }
 
     func testEngineErrorAndBusyStopConfirmation() throws {

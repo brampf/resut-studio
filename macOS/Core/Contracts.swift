@@ -217,7 +217,7 @@ public struct GenerationRequest: Codable, Sendable {
         guard model.width.contains(width), model.height.contains(height) else {
             throw EngineFailure.input("Choose dimensions within the selected model’s advertised limits.")
         }
-        guard Wire.matches(seed, #"\A[0-9a-f]{16}\z"#) else {
+        guard Self.isValidSeed(seed) else {
             throw EngineFailure.input("Enter a seed with 16 hexadecimal digits.")
         }
         if let steps {
@@ -240,6 +240,10 @@ public struct GenerationRequest: Codable, Sendable {
         self.seed = seed
         self.profile = profile
         parameters = Parameters(steps: steps, guidance: guidance, precision: precision)
+    }
+
+    public static func isValidSeed(_ seed: String) -> Bool {
+        Wire.matches(seed, #"\A[0-9a-f]{16}\z"#)
     }
 
     public static func randomSeed() -> String {

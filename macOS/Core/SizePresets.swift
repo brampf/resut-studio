@@ -1,0 +1,50 @@
+public struct SizePreset: Identifiable {
+    public let ratio: String
+    public let name: String
+    public let width: Int
+    public let height: Int
+
+    public var id: String { "\(width)x\(height)" }
+    public var label: String { "\(name) · \(width) × \(height)" }
+
+    public static let likelyRefusal = "The Engine is likely to refuse this size at its current budget."
+
+    public static func choices(for model: ModelCapability) -> [Self] {
+        // Start from familiar resolutions, transpose them for portrait, and round each axis
+        // to the nearest dimension the model accepts. Halfway values round up (1080 to 1088
+        // on a 16-pixel grid). When limits collapse sizes, show each resolution once.
+        let names = ["Small", "Medium", "Large", "Extra large"]
+        let square = [(512, 512), (768, 768), (1024, 1024), (1536, 1536)]
+        let fourThree = [(640, 480), (1024, 768), (1280, 960), (1600, 1200)]
+        let threeTwo = [(768, 512), (1152, 768), (1536, 1024), (1920, 1280)]
+        let sixteenNine = [(640, 360), (1280, 720), (1536, 864), (1920, 1080)]
+        let ratios = [
+            ("1:1", square), ("4:3", fourThree), ("3:4", fourThree.map { ($0.1, $0.0) }),
+            ("3:2", threeTwo), ("2:3", threeTwo.map { ($0.1, $0.0) }),
+            ("16:9", sixteenNine), ("9:16", sixteenNine.map { ($0.1, $0.0) })
+        ]
+        var seen = Set<String>()
+        return ratios.flatMap { ratio, dimensions in
+            zip(names, dimensions).compactMap { name, size in
+                guard let width = model.width.nearest(to: size.0),
+                      let height = model.height.nearest(to: size.1) else { return nil }
+                let preset = SizePreset(ratio: ratio, name: name, width: width, height: height)
+                return seen.insert(preset.id).inserted ? preset : nil
+            }
+        }
+    }
+}
+
+extension ModelCapability.Dimension {
+    public func nearest(to value: Int) -> Int? {
+        let minimum = Swift.max(min, 1)
+        guard multipleOf > 0, max >= minimum else { return nil }
+        let lower = (minimum - 1) / multipleOf + 1
+        let upper = max / multipleOf
+        guard lower <= upper else { return nil }
+        let bounded = Swift.min(Swift.max(value, lower * multipleOf), upper * multipleOf)
+        let quotient = bounded / multipleOf
+        let remainder = bounded % multipleOf
+        return (quotient + (remainder >= multipleOf - remainder ? 1 : 0)) * multipleOf
+    }
+}

@@ -96,3 +96,15 @@
 
 - Continued from `b2a6ded` using the reviewer's UI results and test changes.
   The alignment follow-up used Studio source and the pinned public contracts.
+
+## 2026-12-19 · S8 implementation
+
+- Role: IMPLEMENTATION. Studio baseline `7418c60`. Inputs were the Studio
+  instructions, plan, requirements, README, changelog, session records,
+  architecture and validation notes, macOS source and tests, and Apple SDK
+  declarations for AppKit file promises.
+- Engine inputs were the public contract schemas and conformance fixtures
+  pinned at `af6d603`. All 36 digests matched the
+  [pinned source record](../../tests/fixtures/engine/v1/SOURCE.md).
+- Checks used CPU and the mock CLI. No research handoff or exposure to the
+  research corpus, Engine implementation, private store or Benchmark occurred.

@@ -36,6 +36,9 @@ private final class StudioAppDelegate: NSObject, NSApplicationDelegate {
 private struct StudioView: View {
     @Bindable var studio: StudioModel
     @FocusState private var promptFocused: Bool
+    @State private var showHistory = false
+    @State private var historySearch = ""
+    @State private var confirmClearHistory = false
 
     var body: some View {
         VStack(spacing: 0) {
@@ -134,7 +137,9 @@ private struct StudioView: View {
     }
 
     private var form: some View {
-        VStack(spacing: 0) {
+        let presets = studio.selectedModel.map { SizePreset.choices(for: $0) } ?? []
+        let selectedSize = presets.first { $0.width == Int(studio.width) && $0.height == Int(studio.height) }
+        return VStack(spacing: 0) {
             Form {
                 Section("Generation") {
                     FormRow("Model") {
@@ -151,11 +156,26 @@ private struct StudioView: View {
                         .labelsHidden()
                         .accessibilityLabel("Model")
                     }
-                    if let model = studio.selectedModel {
-                        LabeledContent("Mode", value: [model.profiles.first, model.precision.first].compactMap { $0 }.joined(separator: " / "))
+                    if let precision = studio.selectedModel?.precision.first {
+                        LabeledContent("Precision", value: precisionName(precision))
+                            .help("Precision is set by the converted model in the store.")
                     }
                     Grid(alignment: .leading, verticalSpacing: 6) {
-                        GridRow { Text("Prompt").accessibilityHidden(true) }
+                        GridRow {
+                            HStack {
+                                Text("Prompt").accessibilityHidden(true)
+                                Spacer()
+                                Button {
+                                    historySearch = ""
+                                    showHistory.toggle()
+                                } label: {
+                                    Image(systemName: "clock.arrow.circlepath")
+                                }
+                                .accessibilityLabel("Prompt History")
+                                .help("Prompt History")
+                                .popover(isPresented: $showHistory, arrowEdge: .trailing) { historyPopover }
+                            }
+                        }
                         GridRow {
                             TextField("", text: $studio.prompt, prompt: Text("Enter a prompt"), axis: .vertical)
                                 .labelsHidden()
@@ -166,14 +186,32 @@ private struct StudioView: View {
                                 .modifier(VisibleTextFocus(binding: $promptFocused))
                         }
                     }
+                    if let notice = studio.historyError ?? studio.historyRestoreNotice {
+                        Text(notice).font(.caption).foregroundStyle(.secondary)
+                    }
+                    if let model = studio.selectedModel {
+                        FormRow("Size") {
+                            Spacer(minLength: 0)
+                            Button {
+                                (studio.width, studio.height) = (studio.height, studio.width)
+                            } label: {
+                                Image(systemName: "arrow.left.arrow.right")
+                            }
+                            .accessibilityLabel("Swap width and height")
+                            .help("Swap width and height")
+                            sizeMenu(presets, selected: selectedSize, model: model)
+                        }
+                    }
                     FormRow("Width") { FormInput("Width", text: $studio.width) }
                     FormRow("Height") { FormInput("Height", text: $studio.height) }
                     if let model = studio.selectedModel {
-                        Text("Width \(model.width.min)–\(model.width.max), multiples of \(model.width.multipleOf). Height \(model.height.min)–\(model.height.max), multiples of \(model.height.multipleOf).")
-                            .font(.caption).foregroundStyle(.secondary)
+                        if selectedSize == nil {
+                            Text("Width \(model.width.min)–\(model.width.max), multiples of \(model.width.multipleOf). Height \(model.height.min)–\(model.height.max), multiples of \(model.height.multipleOf).")
+                                .font(.caption).foregroundStyle(.secondary)
+                        }
                         if let width = Int(studio.width), let height = Int(studio.height),
                            model.exceedsAdmissibleSquare(width: width, height: height) {
-                            Label("The Engine is likely to refuse this size at its current budget.", systemImage: "exclamationmark.triangle")
+                            Label(SizePreset.likelyRefusal, systemImage: "exclamationmark.triangle")
                                 .font(.callout).foregroundStyle(.orange)
                         }
                         if let range = model.steps {
@@ -222,18 +260,122 @@ private struct StudioView: View {
         }
     }
 
+    private func precisionName(_ raw: String) -> String {
+        switch raw {
+        case "bf16": "Full (BF16)"
+        case "u8": "8-bit"
+        case "u4": "4-bit"
+        default: raw
+        }
+    }
+
+    private func sizeMenu(_ presets: [SizePreset], selected: SizePreset?, model: ModelCapability) -> some View {
+        let ratios = presets.map(\.ratio).reduce(into: [String]()) { ratios, ratio in
+            if ratios.last != ratio { ratios.append(ratio) }
+        }
+        return Menu {
+            ForEach(ratios, id: \.self) { ratio in
+                Menu(ratio) {
+                    ForEach(presets.filter { $0.ratio == ratio }) { preset in
+                        let warned = model.exceedsAdmissibleSquare(width: preset.width, height: preset.height)
+                        Button {
+                            studio.width = String(preset.width)
+                            studio.height = String(preset.height)
+                        } label: {
+                            Text(warned ? "\(preset.label) · \(SizePreset.likelyRefusal)" : preset.label)
+                        }
+                    }
+                }
+            }
+        } label: {
+            Text(selected.map { "\($0.ratio) · \($0.name)" } ?? "Custom")
+        }
+        .accessibilityLabel("Size preset")
+        .accessibilityIdentifier("Size preset")
+        .accessibilityValue(selected.map { "\($0.ratio) · \($0.label)" } ?? "Custom")
+        .disabled(presets.isEmpty)
+    }
+
+    private var historyPopover: some View {
+        let entries = studio.history.filter {
+            historySearch.isEmpty || $0.prompt.localizedStandardContains(historySearch) ||
+                $0.modelName.localizedStandardContains(historySearch)
+        }
+        return VStack(alignment: .leading, spacing: 10) {
+            TextField("Search History", text: $historySearch)
+                .accessibilityLabel("Search History")
+            if let error = studio.historyError {
+                Text(error).font(.caption).foregroundStyle(.secondary)
+            }
+            if entries.isEmpty {
+                Text(studio.history.isEmpty ? "No recent prompts" : "No matching prompts")
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+                ScrollView {
+                    LazyVStack(alignment: .leading, spacing: 4) {
+                        ForEach(entries) { entry in
+                            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                                Button {
+                                    studio.restore(entry)
+                                    showHistory = false
+                                    promptFocused = true
+                                } label: {
+                                    VStack(alignment: .leading, spacing: 3) {
+                                        Text(entry.prompt).lineLimit(2)
+                                        Text("\(entry.modelName) · \(entry.width) × \(entry.height)")
+                                            .font(.caption).foregroundStyle(.secondary)
+                                    }
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                    .padding(6)
+                                    .contentShape(Rectangle())
+                                }
+                                .buttonStyle(.plain)
+                                .accessibilityIdentifier("Restore history entry")
+                                Button {
+                                    studio.deleteHistoryEntry(entry.id)
+                                } label: {
+                                    Image(systemName: "trash")
+                                }
+                                .accessibilityLabel("Delete history entry")
+                                .accessibilityHint(Text(entry.prompt.prefix(80)))
+                                .help("Delete this history entry")
+                            }
+                            Divider()
+                        }
+                    }
+                }
+            }
+            Button("Clear History…") { confirmClearHistory = true }
+                .disabled(studio.history.isEmpty)
+        }
+        .padding(12)
+        .frame(width: 350, height: 310)
+        .alert("Clear Prompt History?", isPresented: $confirmClearHistory) {
+            Button("Cancel", role: .cancel) {}
+            Button("Clear History", role: .destructive) { studio.clearHistory() }
+        } message: {
+            Text("All saved prompts and settings will be removed.")
+        }
+    }
+
     private var preview: some View {
         VStack(alignment: .leading, spacing: 12) {
             status
             Divider()
             TabView {
                 Tab("Preview", systemImage: "photo") {
-                    if let image = studio.image {
+                    if let image = studio.image, let output = studio.output, let filename = studio.outputFilename {
                         Image(nsImage: image)
                             .resizable()
                             .aspectRatio(contentMode: .fit)
+                            .overlay {
+                                PreviewDrag(image: image, output: output, filename: filename)
+                                    .accessibilityHidden(true)
+                            }
                             .frame(maxWidth: .infinity, maxHeight: .infinity)
                             .accessibilityLabel("Generated image")
+                            .help("Drag the image to export a PNG.")
                     } else {
                         ContentUnavailableView("Image Preview", systemImage: "photo")
                     }

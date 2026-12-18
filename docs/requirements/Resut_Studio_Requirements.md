@@ -89,6 +89,9 @@ A small, native macOS SwiftUI application for human testing of the same capabili
 | UI-008 | P1 | C | Demonstrate supported image editing, multi-reference and LoRA capabilities through unchanged CLI-first integration pattern. | Capability-based UI controls pass request fixtures for supported model only. |
 | UI-009 | P0 | C | Studio MUST NOT download, install or update itself or the Engine. *(user decision 2026-12-18)* | Network inspection shows no update check or software download. |
 | UI-010 | P0 | D | Show Studio's version and the selected Engine's version, build variant and compatibility, with actionable errors. Generation works offline. *(amended 2026-12-18)* | Incompatible and missing Engines are reported with the next step; generation works without a network. |
+| UI-011 | P0 | C | Keep a local history of recent prompts with their settings. Selecting an entry restores the form without generating. The user can delete one entry or all. *(user, 2026-12-19)* | History survives a restart, stays on this Mac, contains no images and is gone after deletion. |
+| UI-012 | P0 | C | Offer common aspect ratios and sizes that the selected model accepts, next to custom width and height. *(user, 2026-12-19)* | Every offered size is valid for the model's reported limits. |
+| UI-013 | P0 | C | The generated image can be dragged to Finder or another app as a PNG. *(user, 2026-12-19)* | The dropped file is byte-identical to the verified artifact. |
 
 ## 11. Evidence, persistence and data contracts
 
@@ -237,3 +240,4 @@ Derived defaults include macOS 27, PNG export for P0 and compatibility checks. S
 | Revision | Date | Change |
 |---|---|---|
 | 1.0 | 2026-12-05 | 1.0 — split from consolidated baseline v1.2 (2026-12-05); Engine made independent; evidence-bundle schema ownership moved to Engine |
+| 1.1 | 2026-12-19 | Added UI-011 to UI-013 (user) |
