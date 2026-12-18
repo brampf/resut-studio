@@ -475,7 +475,7 @@ private struct EngineSettings: View {
     var body: some View {
         Form {
             Section("Resut Engine") {
-                FormRow("Path to resut", labelWidth: Self.labelWidth) {
+                FormRow("Path to resut", labelWidth: 100) {
                     FormInput("Path to resut", text: $draft.cliPath)
                     Button("Choose resut…", action: chooseCLI)
                 }
