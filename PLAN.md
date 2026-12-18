@@ -48,6 +48,8 @@ build the app with Xcode. There is no app download, updater or signing key.
 | S5 | Studio release pipeline and Sparkle self-update | | `retired` (user, 2026-12-18: source only) |
 | S6 | Qualification and source release: the single final UI-test and accessibility pass, clean source build, hardware/OS matrix, notices, docs, CI (G9, G10) | S2, S4 | `done` (2026-12-18) |
 | S7 | P1 capability controls (editing, multi-reference, LoRA) | Engine advertises them; approved P0 | `blocked` (Engine) |
+| S8 | Everyday use: prompt history, size presets, dragging the image out | S6 | `in-progress` (user, 2026-12-19) |
+| S9 | Model manager: disk use, supported models, download by link, precision, removal | S8; Engine E4 | `todo` (needs plan approval) |
 
 Each milestone is implemented by a Codex **implementation** session on its own branch
 and closed by a Claude review before merge (AGENTS.md). The implementer makes the
@@ -556,6 +558,40 @@ does not depend on Engine internals for any of them.
   **Role:** Codex implementation session · **Branch:** `m/s7-p1-capabilities`
 - **Outcome:** controls appear only for models that advertise the capability, through the
   same CLI-first path (UI-008). Planned when the Engine schedules MOD-008.
+
+## S8 — Everyday use
+
+- **Status:** in-progress (2026-12-19) · **Role:** Codex implementation session ·
+  **Branch:** `m/s8-everyday-use`
+- **Outcome:** requested by the user on 2026-12-19 (UI-011 to UI-013):
+  - **prompt history:** recent prompts with the settings used, stored on this Mac only.
+    Choosing one fills the form and starts nothing. Single entries and the whole history
+    can be deleted. It holds text and settings, no images;
+  - **size presets:** aspect ratio and size, limited to what the selected model accepts.
+    Custom width and height stay available;
+  - **drag-out:** dragging the generated image to the desktop or another app creates the
+    same verified PNG that Save writes. Save stays.
+- **Acceptance:** core tests for storage and presets, a mock run, and a reviewer check of
+  dragging, keyboard use and labels.
+- **Stop:** no gallery or image database, no model management (S9), no Engine change.
+
+## S9 — Model manager
+
+- **Status:** todo, waits for plan approval · **Role:** Codex implementation session ·
+  **Branch:** `m/s9-models`
+- **Outcome:** requested by the user on 2026-12-19. One window lists the models in the
+  Engine's store and in the local Hugging Face cache with type, precision and disk use.
+  Models Resut can run are highlighted; others appear from their metadata, disabled, with
+  the reason. A pasted Hugging Face link and a chosen precision download, verify and
+  convert a supported model with progress. Models can be deleted after a confirmation
+  that names the size and what else may use them.
+- **Engine first (E4):** `resut model download` (MOD-001, not implemented yet), progress
+  events for download, import and conversion, several precisions of one model in one
+  store, and removing a single precision. Studio stays a client of the CLI.
+- **Known facts:** the Engine runs two pinned models, so most links are unsupported.
+  Nothing is downloaded before an explicit click (NFR-005, MOD-007). The Hugging Face
+  cache is shared with other apps, and its repositories can share files through a common
+  `blobs` folder, so removal must not break another entry.
 
 ## Decisions for the user
 
