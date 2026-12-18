@@ -31,12 +31,16 @@ form label was exposed through `AXTitleUIElement`, which the lookup did not
 match. The reviewer also found that the prompt was announced twice and that
 static text could expose its text through `AXValue`.
 
-The follow-up gives form controls explicit accessible names, keeps display labels
+Candidate `6a29dca` gives form controls explicit accessible names, keeps display labels
 out of the focus outline, and keeps paths in single-line fields. The UI suite
 scopes controls to their window or dialog and matches static text through
 either label or value. The native Save panel opens in the isolated review
-directory during UI tests. The reviewer will rerun the four journeys and check
-the form changes in the running app.
+directory during UI tests. All 36 contract digests matched. Direct XCTest ran 34
+core tests with one opt-in skip and zero failures. Clean-clone Debug and Release,
+the source archive and UI `build-for-testing` passed with the documented sandbox
+fallback. The two clean Debug builds reproduced the comparison below. The
+reviewer will rerun the four UI journeys and check the form changes in the running
+app.
 
 ## Build repeatability
 

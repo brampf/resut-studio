@@ -492,7 +492,7 @@ does not depend on Engine internals for any of them.
 
 ## S6 — Qualification and source release (G9, G10)
 
-- **Status:** review (2026-12-18) · **Candidate:** `41ca6b9` · **Role:** Codex implementation
+- **Status:** review (2026-12-18) · **Candidate:** `6a29dca` · **Role:** Codex implementation
   session · **Branch:** `m/s6-qualification`
 - **Outcome:** Studio is release-ready on paper and on hardware. The deliverables are:
   - **the final UI-test and accessibility pass (the only one):** add the UI-test target
@@ -517,13 +517,20 @@ does not depend on Engine internals for any of them.
   accessibility checklist is recorded with any gaps. An independent reviewer follows the
   README for a clean source build. The checklist is complete, with every claim backed by a test
   (NFR-010).
-- **Checks on `41ca6b9`:** contract tier, 36 pinned files match. CPU and mock tier,
+- **First review (`41ca6b9`):** the ordinary Xcode core suite ran 34 tests with one
+  opt-in skip and zero failures. All four UI journeys stopped at the Settings path
+  lookup. The reviewer found that the form field name came from `AXTitleUIElement`,
+  which the query did not match. CI configuration, test isolation, notices and
+  release documentation were accepted. `8c5bbd0` removed display profiles from
+  all 25 screenshots in the current tree.
+- **Checks on `6a29dca`:** contract tier, 36 pinned files match. CPU and mock tier,
   33 passed, one real-Engine opt-in skipped, zero failures via direct XCTest after
   sandbox macro and test manager failures. Build tier, two clean-clone Debug
   builds, Release, a Git source archive build and the isolated UI scheme's
   `build-for-testing` passed. The Debug bundle comparison reproduced the resource
-  matches and Debug path/signature differences recorded on `ec2bfbb`.
-- **Open:** the reviewer runs the full Xcode core suite, the separate mock UI suite,
+  matches and Debug path/signature differences recorded on `ec2bfbb`. The revised
+  UI journeys were not executed in the sandbox.
+- **Open:** the reviewer runs the full Xcode core suite, reruns the separate mock UI suite,
   accessibility checks, the second-account README build, Studio replacement and
   real-Engine checks under the GPU lock. Hosted CI has no run result. The history
   audit found display profiles with a device identifier in the screenshots. The current
@@ -557,6 +564,6 @@ decided above.
 
 ## Next action
 
-Claude reviews S6 candidate `41ca6b9` on `m/s6-qualification` and runs the
+Claude reviews S6 candidate `6a29dca` on `m/s6-qualification` and runs the
 [reviewer checks](docs/validation/S6-qualification.md#reviewer-checks).
 The user owns the remaining publication decisions.
