@@ -1,11 +1,13 @@
+import AppKit
 import ResutStudioCore
 import SwiftUI
 
 @main
 struct ResutStudioApp: App {
-    @State private var studio = StudioModel()
+    @NSApplicationDelegateAdaptor(StudioAppDelegate.self) private var appDelegate
 
     var body: some Scene {
+        let studio = appDelegate.studio
         Window("Resut Studio", id: "studio") {
             StudioView(studio: studio)
                 .task {
@@ -19,6 +21,15 @@ struct ResutStudioApp: App {
         Settings {
             EngineSettings(studio: studio)
         }
+    }
+}
+
+@MainActor
+private final class StudioAppDelegate: NSObject, NSApplicationDelegate {
+    let studio = StudioModel()
+
+    func applicationDidBecomeActive(_ notification: Notification) {
+        Task { await studio.refreshSelectionIfNeeded() }
     }
 }
 
@@ -43,13 +54,21 @@ private struct StudioView: View {
                 .background(.red.opacity(0.08))
             }
             Divider()
-            if studio.configuration.cliPath.isEmpty {
+            if studio.needsEngine {
                 ContentUnavailableView {
-                    Label("Connect Resut Engine", systemImage: "terminal")
+                    Label("Studio needs the Resut Engine", systemImage: "terminal")
                 } description: {
-                    Text("Choose a compatible Resut Engine CLI in Settings. Then start the Engine to see available models and generate images.")
+                    VStack(spacing: 6) {
+                        Text(EngineSelection.buildInstructions)
+                        Text(EngineSelection.selectionInstructions)
+                    }
                 } actions: {
-                    SettingsLink { Text("Open Settings") }
+                    HStack {
+                        Link("Open Engine README", destination: URL(string: "https://github.com/brampf/resut-engine")!)
+                        Button("Choose resut…") { Task { await studio.chooseEngine() } }
+                            .disabled(studio.busy)
+                    }
+                    .fixedSize()
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
@@ -67,13 +86,15 @@ private struct StudioView: View {
     }
 
     private var connectionBar: some View {
-        HStack(spacing: 12) {
+        let presentation = studio.selection.presentation(daemon: studio.daemon)
+        return HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 3) {
                 Text("Engine").font(.headline)
-                if let identity = studio.capabilities?.engine ?? studio.identity {
-                    let status = studio.daemon?.state.rawValue.capitalized ?? "Unavailable"
-                    Text("\(status) · \(identity.engineVersion) · \(identity.variant.capitalized)\(identity.dirty ? " · Dirty build" : "")")
-                        .foregroundStyle(.secondary)
+                Text(presentation.status).foregroundStyle(.secondary)
+                if let selected = presentation.selectedBuild {
+                    Text("Selected build · \(selected)").foregroundStyle(.secondary)
+                }
+                if studio.selection.client != nil {
                     if let daemon = studio.daemon, daemon.state != .stopped {
                         let active = daemon.activeJob == nil ? "Idle" : "Job active"
                         let lock = daemon.maintenanceLocked ? " · Maintenance locked" : ""
@@ -84,14 +105,19 @@ private struct StudioView: View {
                         Text("External job · \(job.state.rawValue.capitalized)")
                             .font(.caption).foregroundStyle(.secondary)
                     }
-                } else {
-                    Text(studio.configuration.cliPath.isEmpty ? "CLI required" : "Disconnected")
-                        .foregroundStyle(.secondary)
+                }
+                if let hint = presentation.hint { Text(hint).font(.callout) }
+                if let error = studio.selectionError {
+                    Text(error).font(.callout).foregroundStyle(.red)
                 }
             }
             Spacer()
             if studio.connecting { ProgressView().controlSize(.small).accessibilityLabel("Checking Engine") }
-            if !studio.configuration.cliPath.isEmpty {
+            if !studio.needsEngine {
+                if presentation.offersReplacement {
+                    Button("Choose resut…") { Task { await studio.chooseEngine() } }
+                        .disabled(studio.busy)
+                }
                 Button("Refresh") { Task { await studio.connect() } }
                     .disabled(studio.busy)
                 if studio.daemon?.state == .stopped {
@@ -343,10 +369,12 @@ private struct EngineSettings: View {
         Form {
             Section("Resut Engine") {
                 HStack {
-                    TextField("CLI path", text: $draft.cliPath)
-                    Button("Choose…", action: chooseCLI)
+                    TextField("Path to resut", text: $draft.cliPath)
+                    Button("Choose resut…", action: chooseCLI)
                 }
-                Text("Choose the resut executable from a trusted Engine installation. Studio supports Engine 0.1.x with CLI and discovery revision 1.")
+                if let identity = studio.identity { LabeledContent("Selected build", value: identity.displayName) }
+                if let selectionError = studio.selectionError { Text(selectionError).foregroundStyle(.red) }
+                Text("Choose resut from a source build you trust. Studio supports Engine 0.1.x with CLI and discovery revision 1.")
                     .foregroundStyle(.secondary)
             }
             Section("Advanced environment") {
@@ -382,17 +410,13 @@ private struct EngineSettings: View {
         .frame(width: 560)
         .disabled(applying)
         .onAppear { draft = studio.configuration }
+        .onChange(of: studio.configuration) { _, value in draft = value }
         .onChange(of: draft) { error = nil }
     }
 
     private func chooseCLI() {
-        let panel = NSOpenPanel()
-        panel.canChooseDirectories = false
-        panel.canChooseFiles = true
-        panel.allowsMultipleSelection = false
-        panel.prompt = "Choose CLI"
         Task {
-            if await panel.begin() == .OK, let url = panel.url { draft.cliPath = url.path }
+            if let path = await StudioModel.chooseExecutable() { draft.cliPath = path }
         }
     }
 }

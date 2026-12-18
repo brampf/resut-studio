@@ -1,8 +1,219 @@
 import Foundation
+import Darwin
 import XCTest
 @testable import ResutStudioCore
 
 final class MockCLITests: XCTestCase {
+    func testSourceEngineFirstRunAndUnusableSelections() async throws {
+        let harness = try Harness()
+        defer { harness.remove() }
+        let session = harness.client.session
+        let selection = try await EngineSelection.inspect(.init(), session: session)
+        guard case .firstRun = selection else { return XCTFail("Expected first-run guidance.") }
+        XCTAssertTrue(EngineSelection.buildInstructions.contains("Engine README"))
+        XCTAssertTrue(EngineSelection.selectionInstructions.contains("build/target/release"))
+
+        let executable = URL(fileURLWithPath: harness.configuration.cliPath)
+        let bin = executable.deletingLastPathComponent()
+        let nonExecutable = bin.appending(path: "non-executable")
+        try Data().write(to: nonExecutable)
+        for (url, message) in [(bin, "isn’t an executable"), (nonExecutable, "isn’t an executable"),
+                               (bin.appending(path: "missing"), "selected file is missing"),
+                               (bin.appending(path: "resutd"), "isn’t the Resut Engine CLI")] {
+            var configuration = harness.configuration
+            configuration.cliPath = url.path
+            try await assertSelectionProblem(configuration, session: session, contains: message)
+        }
+
+        for (scenario, reason) in [("invalid-version", "invalid version information"),
+                                   ("large-version", "invalid version information"),
+                                   ("hang-version", "didn’t respond"),
+                                   ("version", "Found Engine 0.2.0. Studio works with Engine 0.1.x")] {
+            try harness.scenario(scenario)
+            try await assertSelectionProblem(harness.configuration, session: session, contains: reason)
+        }
+        try harness.scenario("default")
+        try FileManager.default.removeItem(at: bin.appending(path: "mlx.metallib"))
+        try await assertSelectionProblem(harness.configuration, session: session, contains: "mlx.metallib")
+        try FileManager.default.removeItem(at: bin.appending(path: "resutd"))
+        try await assertSelectionProblem(harness.configuration, session: session, contains: "resutd")
+        try FileManager.default.removeItem(at: executable)
+        try await assertSelectionProblem(harness.configuration, session: session, contains: "selected file is missing")
+    }
+
+    func testUnrelatedProgramReceivesOnlyVersionQueries() async throws {
+        let harness = try Harness("wrong")
+        defer { harness.remove() }
+        try Data().write(to: harness.data.appending(path: "record-commands"))
+        try await assertSelectionProblem(harness.configuration, session: harness.client.session,
+                                         contains: "isn’t the Resut Engine CLI")
+        for command in [harness.client.status, harness.client.start, harness.client.stop] {
+            do {
+                _ = try await command()
+                XCTFail("An unrelated program must receive no Engine commands.")
+            } catch EngineFailure.wrongCLI {}
+        }
+        let commands = try String(contentsOf: harness.data.appending(path: "commands"), encoding: .utf8)
+        XCTAssertEqual(commands.split(separator: "\n"), Array(repeating: "--version --json", count: 3))
+    }
+
+    func testRebuildInPlaceAndPathSwitchPreservePreferencesAndSession() async throws {
+        let harness = try Harness()
+        defer { harness.remove() }
+        let session = harness.client.session
+        let preferences = Preferences(defaults: MemoryDefaults())
+        try preferences.save(harness.configuration)
+        let request = try await harness.startedRequest()
+        let result = try await harness.client.generate(request) { _ in }
+        let preview = try await harness.client.exportPNG(result)
+        let bytes = try preview.verifiedBytes()
+        let initialIdentity = try await harness.client.version()
+        XCTAssertEqual(initialIdentity.displayName, "0.1.3+mock.1 · Standard · aaaaaaaa")
+        XCTAssertFalse(harness.client.buildChanged)
+
+        let next = harness.root.appending(path: "next build")
+        try FileManager.default.createDirectory(at: next, withIntermediateDirectories: false)
+        try Harness.installMock(at: next)
+        let replacement = next.appending(path: "resut")
+        XCTAssertEqual(rename(replacement.path, harness.configuration.cliPath), 0)
+        try harness.scenario("rebuilt")
+        XCTAssertTrue(harness.client.buildChanged)
+        do {
+            _ = try await harness.client.status()
+            XCTFail("The checked client must reject the replaced file.")
+        } catch EngineFailure.buildChanged {}
+        do {
+            _ = try await harness.client.generate(request) { _ in XCTFail("Stale submission must not run.") }
+            XCTFail("The stale selection must fail before submission.")
+        } catch EngineFailure.buildChanged {}
+        let inspected = try await EngineSelection.inspect(preferences.load(), session: session)
+        guard case .selected(let rebuilt, let identity) = inspected else {
+            return XCTFail("Expected to reconnect after rebuilding at the same path.")
+        }
+        XCTAssertEqual(identity.displayName, "0.1.3+mock.1 · Standard · cccccccc · Dirty build")
+        let refreshed = try await rebuilt.discover()
+        XCTAssertEqual(refreshed.engine.gitCommit, identity.gitCommit)
+
+        try FileManager.default.linkItem(at: next.appending(path: "resutd"), to: replacement)
+        var switched = try preferences.load()
+        switched.cliPath = replacement.path
+        try preferences.save(switched)
+        guard case .selected(let second, _) = try await EngineSelection.inspect(preferences.load(), session: session) else {
+            return XCTFail("Expected to connect at the second build path.")
+        }
+        let status = try await second.status()
+        XCTAssertEqual(status.state, .ready)
+        XCTAssertEqual(try preferences.load().overrides, harness.configuration.overrides)
+        XCTAssertEqual(try preview.verifiedBytes(), bytes)
+        XCTAssertTrue(FileManager.default.isExecutableFile(atPath: harness.configuration.cliPath))
+        XCTAssertTrue(FileManager.default.isExecutableFile(atPath: replacement.path))
+    }
+
+    func testCompatibleDaemonFromAnotherBuildCanGenerateAndNeedsExplicitSwitch() async throws {
+        let harness = try Harness()
+        defer { harness.remove() }
+        let client = harness.client
+        let identity = try await client.version()
+        let selection = EngineSelection.selected(client, identity)
+        let started = try await client.start()
+        XCTAssertNotEqual(started.engine.binarySha256, identity.binarySha256)
+        let matching = selection.presentation(daemon: started)
+        XCTAssertEqual(matching.status, "Ready · \(identity.displayName)")
+        XCTAssertNil(matching.selectedBuild)
+        XCTAssertNil(matching.hint)
+
+        try harness.scenario("other-daemon")
+        try Data().write(to: harness.data.appending(path: "queued"))
+        let other = try await client.status()
+        XCTAssertTrue(other.hasWork)
+        let differing = selection.presentation(daemon: other)
+        XCTAssertEqual(differing.status, "Running build · Ready · 0.1.3+mock.1 · Standard · eeeeeeee")
+        XCTAssertEqual(differing.selectedBuild, identity.displayName)
+        XCTAssertTrue(differing.hint?.contains("stop the Engine, then start it again") == true)
+        let capabilities = try await client.discover()
+        let request = try harness.request(XCTUnwrap(capabilities.models.first))
+        let result = try await client.generate(request) { _ in }
+        XCTAssertEqual(result.outcome.state, .succeeded)
+        XCTAssertEqual(result.engine.gitCommit, other.engine.gitCommit)
+        let stillRunning = try await client.status()
+        XCTAssertEqual(stillRunning.engine.gitCommit, other.engine.gitCommit)
+
+        let stopped = try await client.stop()
+        XCTAssertEqual(stopped.state, .stopped)
+        XCTAssertNil(selection.presentation(daemon: stopped).hint)
+        let restarted = try await client.start()
+        XCTAssertNil(selection.presentation(daemon: restarted).hint)
+    }
+
+    func testRecheckBeforeStartAcceptsRebuiltCLIAndRejectsUnsupportedReplacement() async throws {
+        let harness = try Harness()
+        defer { harness.remove() }
+        let session = harness.client.session
+        let selection = try await EngineSelection.inspect(harness.configuration, session: session)
+        let stopped = try await harness.client.status()
+        XCTAssertEqual(stopped.state, .stopped)
+        XCTAssertFalse(selection.shouldRecheck(isBusy: false))
+
+        let replacement = harness.root.appending(path: "replacement")
+        try FileManager.default.createDirectory(at: replacement, withIntermediateDirectories: false)
+        try Harness.installMock(at: replacement)
+        XCTAssertEqual(rename(replacement.appending(path: "resut").path, harness.configuration.cliPath), 0)
+        try harness.scenario("rebuilt")
+        XCTAssertFalse(selection.shouldRecheck(isBusy: true))
+        XCTAssertTrue(selection.shouldRecheck(isBusy: false))
+        let checked = try await EngineSelection.inspect(harness.configuration, session: session)
+        let client = try XCTUnwrap(checked.client)
+        let freshStatus = try await client.status()
+        XCTAssertEqual(freshStatus.state, .stopped)
+        let started = try await client.start()
+        XCTAssertEqual(started.state, .ready)
+        XCTAssertEqual(started.engine.gitCommit, String(repeating: "c", count: 40))
+        _ = try await client.stop()
+
+        try FileManager.default.copyItem(at: replacement.appending(path: "resutd"),
+                                         to: replacement.appending(path: "resut"))
+        XCTAssertEqual(rename(replacement.appending(path: "resut").path, harness.configuration.cliPath), 0)
+        try harness.scenario("version")
+        try Data().write(to: harness.data.appending(path: "record-commands"))
+        XCTAssertTrue(checked.shouldRecheck(isBusy: false))
+        let rejected = try await EngineSelection.inspect(harness.configuration, session: session)
+        XCTAssertNil(rejected.client)
+        XCTAssertTrue(rejected.failure?.localizedDescription.contains("Engine 0.1.x") == true)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: harness.data.appending(path: "running").path))
+        let commands = try String(contentsOf: harness.data.appending(path: "commands"), encoding: .utf8)
+        XCTAssertEqual(commands, "--version --json\n")
+    }
+
+    func testSelectionPresentationOffersReplacementOnlyAfterFailedCheck() async throws {
+        let harness = try Harness()
+        defer { harness.remove() }
+        let session = harness.client.session
+        XCTAssertFalse(EngineSelection.firstRun.shouldRecheck(isBusy: false))
+        XCTAssertFalse(EngineSelection.firstRun.presentation(daemon: nil).offersReplacement)
+        let checking = EngineSelection.checking
+        XCTAssertFalse(checking.shouldRecheck(isBusy: false))
+        XCTAssertEqual(checking.presentation(daemon: nil).status, "Checking…")
+        XCTAssertFalse(checking.presentation(daemon: nil).offersReplacement)
+
+        let selected = try await EngineSelection.inspect(harness.configuration, session: session)
+        XCTAssertFalse(selected.presentation(daemon: nil).offersReplacement)
+        try harness.scenario("version")
+        let unavailable = try await EngineSelection.inspect(harness.configuration, session: session)
+        XCTAssertFalse(unavailable.shouldRecheck(isBusy: true))
+        XCTAssertTrue(unavailable.shouldRecheck(isBusy: false))
+        XCTAssertTrue(unavailable.presentation(daemon: nil).offersReplacement)
+    }
+
+    private func assertSelectionProblem(_ configuration: EngineConfiguration, session: Session,
+                                        contains expected: String, file: StaticString = #filePath,
+                                        line: UInt = #line) async throws {
+        let selection = try await EngineSelection.inspect(configuration, session: session)
+        guard case .unavailable(let problem, _) = selection else {
+            return XCTFail("Expected a selection problem containing \(expected).", file: file, line: line)
+        }
+        XCTAssertTrue(problem.localizedDescription.contains(expected), problem.localizedDescription, file: file, line: line)
+    }
+
     func testDiscoveryLifecycleAndLiteralExecutablePath() async throws {
         let harness = try Harness("dirty")
         defer { harness.remove() }
@@ -52,7 +263,7 @@ final class MockCLITests: XCTestCase {
             guard case EngineFailure.missingCLI = error else { return XCTFail("Unexpected error: \(error)") }
         }
         for path in ["resut", harness.root.appending(path: "missing").path, harness.root.path] {
-            XCTAssertThrowsError(try EngineConfiguration(cliPath: path).resolve())
+            XCTAssertThrowsError(try EngineClient(configuration: .init(cliPath: path), session: harness.client.session))
         }
         for environment in [["RESUT_UNSUPPORTED": "1"], ["PATH": "/bin"], ["RESUT_MODEL_STORE_ROOT": "relative"],
                             ["RESUT_MEMORY_BUDGET_BYTES": "-1"], ["RESUT_MEMORY_BUDGET_BYTES": "0"]] {
@@ -455,12 +666,14 @@ private struct Harness {
         let products = Bundle(for: MockCLITests.self).bundleURL.deletingLastPathComponent()
         root = products.appending(path: "MockCLI-\(UUID().uuidString)", directoryHint: .isDirectory)
         data = root.appending(path: "data ; apostrophe \u{27}", directoryHint: .isDirectory)
-        let executable = root.appending(path: "mock resut ; literal")
+        let binaryDirectory = root.appending(path: "mock build ; literal")
+        let executable = binaryDirectory.appending(path: "resut")
         do {
             try manager.createDirectory(at: data, withIntermediateDirectories: true)
             try manager.copyItem(at: ContractTests.directory, to: data.appending(path: "fixtures"))
             try scenario.write(to: data.appending(path: "scenario"), atomically: true, encoding: .utf8)
-            try manager.createSymbolicLink(at: executable, withDestinationURL: products.appending(path: "ResutStudioMockCLI"))
+            try manager.createDirectory(at: binaryDirectory, withIntermediateDirectories: true)
+            try Self.installMock(at: binaryDirectory)
             configuration = EngineConfiguration(cliPath: executable.path, overrides: ["RESUT_DATA_ROOT": data.path])
             let session = try Session(directory: root.appending(path: "session ; literal"))
             client = try EngineClient(configuration: configuration, session: session)
@@ -468,6 +681,16 @@ private struct Harness {
             try? manager.removeItem(at: root)
             throw error
         }
+    }
+
+    static func installMock(at directory: URL) throws {
+        let manager = FileManager.default
+        let products = Bundle(for: MockCLITests.self).bundleURL.deletingLastPathComponent()
+        let cli = directory.appending(path: "resut")
+        let daemon = directory.appending(path: "resutd")
+        try manager.copyItem(at: products.appending(path: "ResutStudioMockCLI"), to: cli)
+        try manager.linkItem(at: cli, to: daemon)
+        try Data().write(to: directory.appending(path: "mlx.metallib"))
     }
 
     func attempts() throws -> Int {

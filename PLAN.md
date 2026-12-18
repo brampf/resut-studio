@@ -2,9 +2,9 @@
 
 Requirements: [docs/requirements/Resut_Studio_Requirements.md](docs/requirements/Resut_Studio_Requirements.md).
 Roles and review flow: [AGENTS.md](AGENTS.md). Engine interface baseline:
-`brampf/resut-engine` main `66a060d` (E3 merged, 2026-12-14). The baseline covers its
-README, `schemas/v1` with fixtures, and ADRs 0001–0020. Studio uses only that public
-interface.
+`brampf/resut-engine` main `af6d603` (G10 part A, 2026-12-18). The baseline covers its
+README, `schemas/v1` with fixtures, public ADRs and G10 support validation.
+Studio uses only that public interface.
 (The plan was first written against G6, commit `c5b8643` before the history
 rewrite, `9330b49` after it.)
 
@@ -44,7 +44,7 @@ build the app with Xcode. There is no app download, updater or signing key.
 | S1 | Usable app: generate an image with the real Engine CLI/daemon and see and save it | Plan approval (U0, given 2026-12-14) | `done` |
 | S2 | Complete P0 generation client: progress, metrics, provenance, every error, accessibility | S1; E1 for size preflight (optional) | `done` |
 | S3 | Verify Engine release metadata against signed fixtures (installer core, no network) | S1; Engine follow-up E2 (done 2026-12-15) | `retired` (done 2026-12-15; unused since the source-only decision, S4 removes it) |
-| S4 | Work with a source-built Engine: first-run guidance, remove the unused release verification | S2; Engine G10 part A (done 2026-12-18) | `in-progress` |
+| S4 | Work with a source-built Engine: first-run guidance, remove the unused release verification | S2; Engine G10 part A (done 2026-12-18) | `done` (2026-12-18) |
 | S5 | Studio release pipeline and Sparkle self-update | | `retired` (user, 2026-12-18: source only) |
 | S6 | Qualification and source release: the single final UI-test and accessibility pass, clean source build, hardware/OS matrix, notices, docs, CI (G9, G10) | S2, S4 | `todo` |
 | S7 | P1 capability controls (editing, multi-reference, LoRA) | Engine advertises them; approved P0 | `blocked` (Engine) |
@@ -95,6 +95,10 @@ reads the Engine's private store.
    file to a location the user picks, and never touches the Engine artifact (UI-005).
 7. **Update.** The user updates the Engine by building a newer version and, if its
    location changes, selecting the new path. Studio checks the version again (step 2).
+   The build files stay together. If a running daemon reports a different build,
+   Studio shows both identities and keeps status and compatible generation available.
+   The user can stop and start the daemon to use the selected build.
+   See [ADR 0006](docs/adr/0006-source-engine-builds.md).
 
 ## Decision: 2048 capability versus budget
 
@@ -179,7 +183,7 @@ does not depend on Engine internals for any of them.
   core framework target without UI code, plus its unit-test target. Tests use a mock CLI executable built
   as a separate test-helper target, which replays the vendored Engine fixtures. It uses no
   Python and no shell scripts (ARC-002: builds without sibling checkouts).
-- **Contract pinning:** copy `schemas/v1` and `schemas/fixtures` from Engine `66a060d`
+- **Contract pinning:** copy `schemas/v1` and `schemas/fixtures` from Engine `af6d603`
   into `tests/fixtures/engine/v1/`, with a `SOURCE.md` recording the Engine commit and the
   SHA-256 of each file. Tests decode every labelled fixture with Studio's Codable types
   and compare against `valid`. Studio rejects non-object JSON and unknown revisions.
@@ -440,7 +444,7 @@ does not depend on Engine internals for any of them.
 
 ## S4 — Work with a source-built Engine
 
-- **Status:** in-progress (started 2026-12-18; replaces the managed installer) ·
+- **Status:** done (2026-12-18) · **Candidate:** `db003a2` ·
   **Role:** Codex implementation session · **Branch:** `m/s4-source-engine`
 - **Outcome:** someone with a fresh Studio and no Engine learns where to get and how to
   build it, selects the built `resut` and generates an image (UI-002, REL-013, AT-21,
@@ -460,6 +464,25 @@ does not depend on Engine internals for any of them.
   On the reference Mac, after the user confirms GPU use: select a source-built Engine,
   generate, switch to a second build, generate again, with models and outputs intact.
   There are no automated UI tests.
+- **Independent review of `7783e7d` (tip `e854dcf`):** the normal Xcode
+  runner had 29 passes and one opt-in skip. The reviewer observed the mock
+  states in the running app and confirmed that the real Engine `af6d603` CLI
+  and daemon agreed on the compared fields. Activation after replacing the
+  selected executable required a fix. The follow-up also rechecks before Start
+  and Stop and revises the first-run actions and connection status labels.
+- **Checks on `db003a2`:** contract tier, all 36 pinned files match Engine `af6d603` and
+  their SHA-256 records. Build tier, Debug and Release compiled with Xcode
+  27.3. CPU tier, 31 tests passed and the opt-in GPU test skipped in direct
+  XCTest after the full Xcode test action reached the sandboxed test manager.
+- **Review (2026-12-18):** approved. The normal Xcode runner had 31 passes and the
+  opt-in skip. The reviewer confirmed the fixes in the running app. On the reference
+  Mac, two source builds (`e4fac9c`, `af6d603`) gave byte-identical images for the same
+  seed, with models, earlier jobs and images intact. Details, screenshots and what was
+  not checked: [S4 validation record](docs/validation/S4-source-engine.md).
+  [ADR 0006](docs/adr/0006-source-engine-builds.md) records the proposed Engine
+  role and shared build identifiers.
+- **For S6:** keyboard and VoiceOver order of the new views, the stop confirmation, and
+  preferences after rebuilding Studio.
 - **Stop:** Studio never clones, builds, downloads or changes an Engine.
 
 ## S5 — Studio release pipeline and self-update
@@ -522,7 +545,5 @@ decided above.
 
 ## Next action
 
-S1 and S2 are done. The Engine is source-only (user, 2026-12-18), so S4 is now a small
-milestone for source-built Engines and no longer waits for a signed release. Studio is
-source-only as well, which retires S5. S6 follows S4 and prepares the source release.
-The user decides what comes next.
+S4 is done. S6 is next: the final UI and accessibility pass, a clean source build, CI and
+the source release preparation. Publication stays with the user.

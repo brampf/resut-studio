@@ -32,7 +32,8 @@ public struct Preferences {
 
     public func save(_ engine: EngineConfiguration) throws {
         _ = try load()
-        if !engine.cliPath.isEmpty { _ = try engine.resolve() }
+        if !engine.cliPath.isEmpty { _ = try engine.selectionURL() }
+        _ = try engine.environment()
         try store(normalized(engine))
     }
 

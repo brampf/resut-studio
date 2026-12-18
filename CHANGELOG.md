@@ -23,6 +23,9 @@
 - Migrated Studio preferences to revision 2, improved storage error handling
   and bounded verified session staging. Editing a Settings field clears its
   previous Apply error.
-- Added offline-tested Engine release discovery and Ed25519 verification for
-  signed metadata and exact archive bytes. Production verification fails
-  closed until a reviewed Engine publisher pin is provisioned at G10.
+- Added source-build guidance and a first-run file chooser. Studio explains
+  selection problems and shows the chosen build’s version, variant and commit.
+- Studio rechecks replaced executables and shows when the running Engine is
+  from a different build. Switching the running build uses explicit Stop and Start.
+- Removed the retired Engine release discovery and verification code. Pinned
+  the remaining revision 1 contracts to Engine `af6d603`.

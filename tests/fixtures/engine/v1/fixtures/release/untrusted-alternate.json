@@ -1,9 +1,0 @@
-{
-  "key_revision": 1,
-  "purpose": "fixture",
-  "key_id": "untrusted-e2-alternate",
-  "public_key_base64": "hp4iK3aah6M9sBswsc1zwwCi5Je6wr4bd1WMMOKRO8g=",
-  "valid_from_unix": 1798000000,
-  "valid_until_unix": 1815000000,
-  "first_sequence": 1
-}
