@@ -542,7 +542,7 @@ does not depend on Engine internals for any of them.
 - **Final review (2026-12-18):** approved. The complete UI suite, core suite, real-Engine
   checks, Studio replacement and the second-account build passed. See the
   [final review result](docs/validation/S6-qualification.md#final-review-result).
-- **Open for publication:** U3 and U4. Publish from a newly created repository, because
+- **Open for publication:** U4. Publish from a newly created repository, because
   GitHub still serves the commits replaced on 2026-12-18 by ID (earlier screenshots held
   a device identifier). Hosted CI runs only once the repository is public (user decision,
   2026-12-18); a completed, passing run on the release commit comes before the tag.
@@ -567,7 +567,7 @@ decided above.
 | U0 | Approve this plan and the 2048 answer ("clients handle refusal; the Engine adds a preflight") | **Approved 2026-12-14** ("Resume Studio"); the 2048 answer is refined by the Engine's `admissible_max_square` (see Plan status) | S1 start |
 | U1 | Signing intent: Apple Developer ID or unsigned (OD-13) | **Closed 2026-12-18:** source only, no Developer ID. | None |
 | U2 | Authorize generating signing keys | **Closed 2026-12-18:** no keys; nothing is signed or updated in the app. | None |
-| U3 | Final icon and legal name review (OD-01) | Decide the final icon and name review before the first public release. | Publication |
+| U3 | Final icon and legal name review (OD-01) | **Decided 2026-12-18:** keep the name Resut after a web, app store and TMview search, without formal trademark clearance. The icon is the papercut eyelid in `tools/app-icon.swift`. | Publication |
 | U4 | When to make repositories public and publish v0.1.0 | Keep everything private until S6 passes. Then decide release by release. | Publication |
 | U5 | Model setup inside Studio (import/convert UI), or CLI only | CLI only for P0. Studio shows the model state and a copyable `resut model import` command. Import moves 28–50 GiB and is a rare expert step. | None (scope) |
 | U6 | Approve the proposed Engine follow-ups and their order | E3 approved and done 2026-12-14. E2 approved and planned 2026-12-14 (plain Ed25519, fixture-only test keys; production key at G10); retired 2026-12-18. E1 remains deferred. | S2 preflight, S3 |
@@ -575,5 +575,5 @@ decided above.
 
 ## Next action
 
-All P0 milestones are done. Publication (U3, U4) waits for the user. The hosted CI run
+All P0 milestones are done. Publication (U4) waits for the user. The hosted CI run
 follows publication and precedes the tag.

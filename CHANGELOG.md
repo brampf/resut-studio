@@ -6,6 +6,7 @@ First source release. Build it with Xcode; there are no binaries and no updater.
 
 ### Features
 
+- App icon: a closed eyelid in layered paper, after the Eye of Horus.
 - Native macOS app for generating images with a locally built Resut Engine, using the
   Engine's public command line.
 - First-run file chooser for the Engine, with its version, variant and commit shown and

@@ -248,7 +248,10 @@ checked with ImageIO metadata extraction and binary string searches.
 | AT-25 | Workflow and history review recorded here, reference checks passed. Publication review open with user, hosted run after it. |
 | AT-26 | Identity, About, README CLI example and a real Minimal build without MCP passed. [Final review](#final-review-result). |
 
-U3 remains with the user for final icon and name review. U4 covers
+U3 is decided: the name stays, and the icon was added on 2026-12-18 after the final
+review. With it, the core suite (34 tests, one opt-in skip, 0 failures), the Debug and
+Release builds and the UI `build-for-testing` passed, and macOS showed the icon. The UI
+suite was not run again because no behavior changed. U4 covers
 publication, changing visibility, the tag, release and repository settings.
 The order is: create the public repository, let hosted CI pass on the release commit,
 then tag. At publication, protect `main` with PR review and the verified CI check,

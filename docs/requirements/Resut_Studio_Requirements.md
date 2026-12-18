@@ -113,7 +113,7 @@ Studio owns app preferences. It consumes only public CLI outputs and artifacts f
 
 ## 13. Repository and release organization
 
-Repository `brampf/resut-studio`. Public application `Resut Studio.app` and bundle ID `de.brampf.resut.studio`. The final icon and legal name review remain open; the proposed visual identity is a simple geometric eye motif inspired by the project’s dream-related Egyptian naming theme.
+Repository `brampf/resut-studio`. Public application `Resut Studio.app` and bundle ID `de.brampf.resut.studio`. The name and icon are decided *(user, 2026-12-18)*. The icon is a closed eyelid in layered paper with lashes, drop and spiral after the Eye of Horus, following the project’s dream-related Egyptian naming theme. No formal trademark clearance was made.
 
 The bundle identifier prefix is `de.brampf.resut`. GitHub owner is `brampf` and this repository stays private until the user decides otherwise. Do not register names or publish releases without authorization. Initial product version is `0.1.0`, tagged `v0.1.0`. The document revision is independent of the product version. Internal implementation names may remain descriptive; the app and its interfaces use the product names in this section.
 
