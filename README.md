@@ -37,8 +37,8 @@ Use `-configuration Release` in the build command for an optimized app under
 Studio** shows the version.
 
 The test command runs the contract, core and mock CLI suite on CPU by default.
-Run the separate [UI test command](docs/validation/S6-qualification.md#reviewer-checks)
-in a logged-in macOS session. Hosted CI uses the core scheme.
+Run it, and the separate [UI test command](docs/validation/S6-qualification.md#reviewer-checks),
+in a logged-in macOS session. Xcode's test service is unavailable in a terminal opened with `su`. Hosted CI uses the core scheme.
 
 ## Get and choose the Engine
 
