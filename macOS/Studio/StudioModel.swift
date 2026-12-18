@@ -69,6 +69,11 @@ final class StudioModel {
     init() {
         #if DEBUG
         let reviewProfile = ProcessInfo.processInfo.environment["RESUT_STUDIO_REVIEW_PROFILE"]
+        #if STUDIO_UI_TESTING
+        guard let profile = reviewProfile, profile.hasPrefix("/"),
+              (try? URL(fileURLWithPath: profile).resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true
+        else { fatalError("UI tests require an isolated Studio review profile.") }
+        #endif
         preferences = reviewProfile == nil ? Preferences() : Preferences(defaults: ReviewDefaults())
         #else
         let reviewProfile: String? = nil
@@ -87,8 +92,15 @@ final class StudioModel {
                 directory = support.appending(path: "de.brampf.resut.studio/session", directoryHint: .isDirectory)
             }
             session = try Session(directory: directory, clearPrevious: true)
+            #if STUDIO_UI_TESTING
+            try Data().write(to: directory.appending(path: "ui-test-ready"))
+            #endif
         } catch {
+            #if STUDIO_UI_TESTING
+            fatalError("UI tests could not initialize the isolated Studio review profile.")
+            #else
             self.error = error.localizedDescription
+            #endif
         }
     }
 

@@ -633,6 +633,38 @@ final class MockCLITests: XCTestCase {
         XCTAssertEqual(defaults.bytes, future)
     }
 
+    func testReopeningPreferencesAfterReplacingTheAppKeepsTheSameConfiguration() throws {
+        let harness = try Harness()
+        defer { harness.remove() }
+        let oldProcess = MemoryDefaults()
+        let cli = URL(fileURLWithPath: harness.configuration.cliPath)
+        let originalCLI = try Data(contentsOf: cli)
+        try Preferences(defaults: oldProcess).save(harness.configuration)
+
+        let newProcess = MemoryDefaults()
+        newProcess.bytes = try XCTUnwrap(oldProcess.bytes)
+        XCTAssertEqual(try Preferences(defaults: newProcess).load(), harness.configuration)
+        XCTAssertEqual(newProcess.bytes, oldProcess.bytes)
+        XCTAssertEqual(try Data(contentsOf: cli), originalCLI)
+    }
+
+    func testExportUsesPhysicalPathWithSymlinkedSessionParent() async throws {
+        let harness = try Harness()
+        defer { harness.remove() }
+        // Foundation can shorten /private/tmp to /tmp even after resolving symlinks.
+        let parent = URL(fileURLWithPath: "/private/tmp", isDirectory: true)
+            .appending(path: "studio-export-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: parent, withIntermediateDirectories: false,
+                                                attributes: [.posixPermissions: 0o700])
+        defer { try? FileManager.default.removeItem(at: parent) }
+        let session = try Session(directory: parent.appending(path: "session"))
+        let client = try EngineClient(configuration: harness.configuration, session: session)
+        let request = try await harness.startedRequest()
+        let result = try await client.generate(request) { _ in }
+        let image = try await client.exportPNG(result)
+        XCTAssertEqual(try image.verifiedBytes().count, 69)
+    }
+
     func testUnverifiedExportsAreRejectedAndRemoved() async throws {
         for scenario in ["bad-size", "bad-digest", "symlink", "unsafe-export-path", "export-denied"] {
             let harness = try Harness(scenario)

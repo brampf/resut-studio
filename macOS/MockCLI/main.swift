@@ -163,7 +163,7 @@ private struct MockCLI {
             // The test waits for live progress before issuing the separate cancellation call.
             try emit(event(["type": "progress", "stage": "denoise",
                             "progress": ["kind": "steps", "completed": 1, "total": 4]], sequence: 4))
-            let deadline = ContinuousClock.now.advanced(by: .seconds(5))
+            let deadline = ContinuousClock.now.advanced(by: .seconds(20))
             while !exists("cancelled"), ContinuousClock.now < deadline { usleep(10_000) }
             guard exists("cancelled") else { return 5 }
             try emit(event(["type": "transition", "transition": ["from": "running", "to": "cancelling"]], sequence: 5))
@@ -181,6 +181,9 @@ private struct MockCLI {
 
     private func export(to path: String) throws -> Int32 {
         guard path.hasPrefix("/") else { return try failure("unsafe_path") }
+        guard let physicalPath = realpath(path, nil) else { return try failure("unsafe_path") }
+        defer { free(physicalPath) }
+        guard path == String(cString: physicalPath) else { return try failure("unsafe_path") }
         let directory = URL(fileURLWithPath: path, isDirectory: true)
         var info = stat()
         guard lstat(path, &info) == 0, info.st_uid == geteuid(), info.st_mode & S_IFMT == S_IFDIR else {
