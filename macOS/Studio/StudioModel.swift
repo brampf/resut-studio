@@ -8,6 +8,12 @@ import UniformTypeIdentifiers
 final class StudioModel {
     private let preferences: Preferences
     private var session: Session?
+    private var historyStore: PromptHistory?
+    private(set) var history: [PromptHistoryEntry] = []
+    private(set) var historyError: String?
+    private(set) var historyRestoreNotice: String?
+    private var outputPrompt = ""
+    var outputFilename: String? { output?.suggestedFilename(for: outputPrompt) }
     private(set) var configuration = EngineConfiguration()
     private(set) var selection = EngineSelection.firstRun
     private var client: EngineClient? { selection.client }
@@ -44,8 +50,12 @@ final class StudioModel {
             steps = ""
             guidance = ""
             if let model = selectedModel {
-                if !model.width.contains(Int(width) ?? 0) { width = String(model.width.min) }
-                if !model.height.contains(Int(height) ?? 0) { height = String(model.height.min) }
+                if !model.width.contains(Int(width) ?? 0), let fallback = model.width.nearest(to: model.width.min) {
+                    width = String(fallback)
+                }
+                if !model.height.contains(Int(height) ?? 0), let fallback = model.height.nearest(to: model.height.min) {
+                    height = String(fallback)
+                }
             }
         }
     }
@@ -82,15 +92,22 @@ final class StudioModel {
         do {
             configuration = try preferences.load()
             if !needsEngine { selection = .checking }
-            let directory: URL
+            let root: URL
             if let reviewProfile {
-                directory = URL(fileURLWithPath: reviewProfile, isDirectory: true).appending(path: "session")
+                root = URL(fileURLWithPath: reviewProfile, isDirectory: true)
             } else {
                 let support = try FileManager.default.url(
                     for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true
                 )
-                directory = support.appending(path: "de.brampf.resut.studio/session", directoryHint: .isDirectory)
+                guard let bundleID = Bundle.main.bundleIdentifier else {
+                    throw EngineFailure.input("Studio could not identify its Application Support folder.")
+                }
+                root = support.appending(path: bundleID, directoryHint: .isDirectory)
             }
+            let store = PromptHistory(directory: root)
+            historyStore = store
+            updateHistory { try $0.load() }
+            let directory = root.appending(path: "session", directoryHint: .isDirectory)
             session = try Session(directory: directory, clearPrevious: true)
             #if STUDIO_UI_TESTING
             try Data().write(to: directory.appending(path: "ui-test-ready"))
@@ -279,13 +296,13 @@ final class StudioModel {
                 guidance: guidance.isEmpty ? nil : decimal(guidance)
             )
             self.seed = seed
-            await run(request)
+            await run(request, lockSeed: lockSeed)
         } catch {
             report(error)
         }
     }
 
-    private func run(_ request: GenerationRequest) async {
+    private func run(_ request: GenerationRequest, lockSeed: Bool) async {
         guard !busy else { return }
         await refreshSelectionIfNeeded()
         guard !busy, let client else { return }
@@ -305,16 +322,18 @@ final class StudioModel {
             let reproduction = try client.reproduction(of: request)
             let result = try await client.generate(request, onReconnect: {
                 await self.reconnecting()
-            }) { event in await self.receive(event) }
+            }) { event in
+                await self.receive(event, request: request, lockSeed: lockSeed)
+            }
             finish(result)
             if result.outcome.state == .succeeded {
-                await stage(result, reproduction: reproduction, client: client)
+                await stage(result, prompt: request.prompt, reproduction: reproduction, client: client)
             } else if let failure = result.outcome.error {
-                report(failure, retry: { [weak self] in await self?.run(request) })
+                report(failure, retry: { [weak self] in await self?.run(request, lockSeed: lockSeed) })
             }
         } catch {
             if let startedAt { finishedAfter = startedAt.duration(to: .now) }
-            report(error, retry: { [weak self] in await self?.run(request) })
+            report(error, retry: { [weak self] in await self?.run(request, lockSeed: lockSeed) })
             message = jobState == nil ? "Generation request failed" : "Generation outcome unavailable"
             jobState = nil
         }
@@ -337,7 +356,7 @@ final class StudioModel {
         if let startedAt, finishedAfter == nil { finishedAfter = startedAt.duration(to: .now) }
     }
 
-    private func stage(_ result: GenerationResult, reproduction: EngineClient.Reproduction, client: EngineClient) async {
+    private func stage(_ result: GenerationResult, prompt: String, reproduction: EngineClient.Reproduction, client: EngineClient) async {
         message = "Exporting PNG…"
         defer { message = nil }
         do {
@@ -346,6 +365,7 @@ final class StudioModel {
             guard let image = NSImage(data: bytes) else {
                 throw EngineFailure.protocolError("The verified output could not be opened as an image.")
             }
+            self.outputPrompt = prompt
             self.output = output
             self.image = image
             self.result = result
@@ -355,7 +375,7 @@ final class StudioModel {
                 guard let self, !self.busy else { return }
                 self.generating = true
                 self.clearError()
-                await self.stage(result, reproduction: reproduction, client: client)
+                await self.stage(result, prompt: prompt, reproduction: reproduction, client: client)
                 self.generating = false
             })
         }
@@ -393,12 +413,12 @@ final class StudioModel {
     }
 
     func save() async {
-        guard let output else { return }
+        guard let output, let outputFilename else { return }
         let panel = NSSavePanel()
         panel.allowedContentTypes = [.png]
         panel.allowsOtherFileTypes = false
         panel.isExtensionHidden = false
-        panel.nameFieldStringValue = output.suggestedFilename
+        panel.nameFieldStringValue = outputFilename
         #if STUDIO_UI_TESTING
         // Open the native panel in the isolated profile, outside its session cache.
         panel.directoryURL = session?.directory.deletingLastPathComponent()
@@ -411,16 +431,76 @@ final class StudioModel {
         }
     }
 
+    func restore(_ entry: PromptHistoryEntry) {
+        prompt = entry.prompt
+        var skipped: [String] = []
+        if capabilities?.models.contains(where: { $0.id == entry.modelID && $0.canGenerate }) == true {
+            modelID = entry.modelID
+        } else {
+            skipped.append("model")
+        }
+        let model = selectedModel
+        if model?.width.contains(entry.width) == true { width = String(entry.width) }
+        else { skipped.append("width") }
+        if model?.height.contains(entry.height) == true { height = String(entry.height) }
+        else { skipped.append("height") }
+
+        if let savedSteps = entry.steps {
+            if let range = model?.steps, savedSteps >= range.min, savedSteps <= range.max {
+                steps = String(savedSteps)
+            } else {
+                skipped.append("steps")
+            }
+        } else {
+            steps = ""
+        }
+        if let savedGuidance = entry.guidance {
+            if let range = model?.guidance, savedGuidance >= range.min, savedGuidance <= range.max {
+                guidance = String(savedGuidance)
+            } else {
+                skipped.append("guidance")
+            }
+        } else {
+            guidance = ""
+        }
+        if GenerationRequest.isValidSeed(entry.seed) {
+            seed = entry.seed
+            lockSeed = entry.lockSeed
+        } else {
+            skipped.append("seed")
+        }
+        historyRestoreNotice = skipped.isEmpty ? nil : "Could not restore: \(skipped.joined(separator: ", "))."
+    }
+
+    func deleteHistoryEntry(_ id: PromptHistoryEntry.ID) {
+        updateHistory { try $0.delete(id) }
+    }
+
+    func clearHistory() {
+        updateHistory { try $0.clear() }
+    }
+
+    private func updateHistory(_ change: (PromptHistory) throws -> [PromptHistoryEntry]) {
+        guard let historyStore else { return }
+        do {
+            history = try change(historyStore)
+            historyError = nil
+        } catch {
+            historyError = error.localizedDescription
+        }
+    }
+
     private func updateCapabilities(_ new: Capabilities) {
         capabilities = new
         if let modelID, new.models.contains(where: { $0.id == modelID }) { return }
         modelID = new.models.first(where: \.canGenerate)?.id ?? new.models.first?.id
     }
 
-    private func receive(_ event: JobEvent) {
+    private func receive(_ event: JobEvent, request: GenerationRequest, lockSeed: Bool) {
         jobID = event.jobId
         switch event.event.type {
         case .queued:
+            updateHistory { try $0.record(PromptHistoryEntry(request: request, lockSeed: lockSeed)) }
             startedAt = .now
             jobState = .queued
             message = nil

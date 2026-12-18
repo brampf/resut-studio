@@ -67,12 +67,25 @@ Optimized precision, OS and hardware coverage are listed in the
 
 1. Click **Start** to start the selected Engine. Select an available model,
    enter a prompt, and click **Generate** or press Command-Return.
-2. Watch progress or cancel with **Cancel** or Command-period once the Engine
+2. Choose a **Size preset** by aspect ratio, type a custom width and height, or
+   swap the two dimensions. Studio marks sizes the Engine is likely to refuse
+   at its current budget. **Precision** comes from the converted model in the
+   selected store.
+3. Watch progress or cancel with **Cancel** or Command-period once the Engine
    acknowledges the job. If the Engine refuses a size at its current memory
    budget, try a smaller image.
-3. Click **Save PNG…** or press Command-S to save the last successful image.
+4. Drag the preview to Finder, the desktop or an app that accepts promised
+   files. Click **Save PNG…** or press Command-S to choose a destination.
+   Both actions export the verified PNG using a suggested name based on the
+   submitted prompt and the output digest.
    **Metrics** shows reported measurements, including estimates and missing
    telemetry. **Provenance** shows effective settings and the output digest.
+
+Open **Prompt History** beside the prompt to search up to 200 recent entries.
+Studio records prompts and submitted settings when the Engine acknowledges a
+job. Select an entry to fill the form, use the trash button to delete one, or
+choose **Clear History…** to remove all entries. History stays in the app’s
+Application Support folder in a private JSON file and survives relaunch.
 
 To reproduce the output, click **Copy CLI invocation** in **Provenance**,
 review the copied command, and paste it into a terminal while the same
@@ -99,7 +112,7 @@ README uses your browser and needs a network connection.
 
 Studio calls the public CLI with argument arrays. The Engine owns the daemon,
 models and job records. Studio verifies the staged PNG before previewing it
-or saving a copy. Studio clears its session cache at launch. Saved files stay
+or exporting a copy. Studio clears its session cache at launch. Saved files stay
 where you put them. Studio supports text-to-image generation and PNG export.
 Full Engine controls remain available through the CLI.
 
@@ -120,7 +133,7 @@ running.
 To remove Studio, quit and remove its app copy and unwanted build output. To
 remove its preferences, run `defaults delete de.brampf.resut.studio`. Move the
 `de.brampf.resut.studio` folder in your user Library’s Application Support
-folder to the Trash to remove its session cache. This leaves saved PNGs in
+folder to the Trash to remove its prompt history and session cache. This leaves saved PNGs in
 place. Follow the [Engine README](https://github.com/brampf/resut-engine)
 to remove the Engine and, if desired, its data.
 

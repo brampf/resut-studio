@@ -47,7 +47,14 @@ public struct VerifiedImage: Sendable {
         return bytes
     }
 
-    public var suggestedFilename: String { "Resut-\(artifact.sha256.prefix(8)).png" }
+    public func suggestedFilename(for prompt: String) -> String {
+        let safe = CharacterSet.letters.subtracting(.nonBaseCharacters).union(.decimalDigits)
+        let words = prompt.precomposedStringWithCanonicalMapping.components(separatedBy: safe.inverted)
+            .lazy.filter { !$0.isEmpty }.prefix(5)
+        let prefix = String(words.joined(separator: "-").unicodeScalars.prefix(48))
+            .trimmingCharacters(in: CharacterSet(charactersIn: "-"))
+        return "\(prefix.isEmpty ? "Resut" : prefix)-\(artifact.sha256.prefix(8)).png"
+    }
 
     public func save(to destination: URL) throws {
         try save(to: destination, writing: Session.atomicWrite)

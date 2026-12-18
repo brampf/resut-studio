@@ -543,8 +543,12 @@ final class MockCLITests: XCTestCase {
         for _ in 0..<4 { images.append(try await client.exportPNG(result)) }
         XCTAssertFalse(FileManager.default.fileExists(atPath: images[0].url.path))
         let latest = try XCTUnwrap(images.last)
-        XCTAssertEqual(latest.suggestedFilename, "Resut-03387165.png")
-        let path = harness.root.appending(path: latest.suggestedFilename)
+        XCTAssertEqual(latest.suggestedFilename(for: "../🖼️"), "Resut-03387165.png")
+        XCTAssertEqual(latest.suggestedFilename(for: "Été 東京"), "Été-東京-03387165.png")
+        let name = latest.suggestedFilename(for: "../A pear: beside / a window at night")
+        XCTAssertEqual(name, "A-pear-beside-a-window-03387165.png")
+        XCTAssertEqual(latest.suggestedFilename(for: String(repeating: "A", count: 100)).count, 61)
+        let path = harness.root.appending(path: name)
         try latest.save(to: path)
         let saved = try Data(contentsOf: path)
         XCTAssertThrowsError(try latest.save(to: path) { _, _ in
@@ -604,6 +608,9 @@ final class MockCLITests: XCTestCase {
         changed[changed.startIndex] = 0
         try changed.write(to: image.url)
         XCTAssertThrowsError(try image.save(to: saved))
+        let newDestination = harness.root.appending(path: "new.png")
+        XCTAssertThrowsError(try image.save(to: newDestination))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: newDestination.path))
         XCTAssertEqual(try Data(contentsOf: saved), original)
         let session = try Session(directory: harness.client.session.directory, clearPrevious: true)
         XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: session.directory.path), [])
