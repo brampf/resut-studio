@@ -48,7 +48,7 @@ build the app with Xcode. There is no app download, updater or signing key.
 | S5 | Studio release pipeline and Sparkle self-update | | `retired` (user, 2026-12-18: source only) |
 | S6 | Qualification and source release: the single final UI-test and accessibility pass, clean source build, hardware/OS matrix, notices, docs, CI (G9, G10) | S2, S4 | `done` (2026-12-18) |
 | S7 | P1 capability controls (editing, multi-reference, LoRA) | Engine advertises them; approved P0 | `blocked` (Engine) |
-| S8 | Everyday use: prompt history, size presets, dragging the image out | S6 | `in-progress` (user, 2026-12-19) |
+| S8 | Everyday use: prompt history, size presets, dragging the image out | S6 | `review` (2026-12-19) |
 | S9 | Model manager: disk use, supported models, download by link, precision, removal | S8; Engine E4 | `todo` (needs plan approval) |
 
 Each milestone is implemented by a Codex **implementation** session on its own branch
@@ -561,8 +561,8 @@ does not depend on Engine internals for any of them.
 
 ## S8 — Everyday use
 
-- **Status:** in-progress (2026-12-19) · **Role:** Codex implementation session ·
-  **Branch:** `m/s8-everyday-use`
+- **Status:** review (2026-12-19) · **Role:** Codex implementation session ·
+  **Branch:** `m/s8-everyday-use` · **Candidate:** `923ec8a`
 - **Outcome:** requested by the user on 2026-12-19 (UI-011 to UI-013):
   - **prompt history:** recent prompts with the settings used, stored on this Mac only.
     Choosing one fills the form and starts nothing. Single entries and the whole history
@@ -570,9 +570,26 @@ does not depend on Engine internals for any of them.
   - **size presets:** aspect ratio and size, limited to what the selected model accepts.
     Custom width and height stay available;
   - **drag-out:** dragging the generated image to the desktop or another app creates the
-    same verified PNG that Save writes. Save stays.
+    same verified PNG that Save writes. Save stays;
+  - **precision:** show the converted model's precision in plain language. The
+    provenance view retains the Engine's exact values.
 - **Acceptance:** core tests for storage and presets, a mock run, and a reviewer check of
   dragging, keyboard use and labels.
+- **Candidate checks:**
+  - **Contract tier:** all 36 pinned schema and fixture digests matched.
+  - **CPU and mock tier:** 36 passed, one real-Engine opt-in skipped, zero failures.
+    The README test command hit the sandbox macro loader restriction. With the
+    documented in-process macro flags, the test build completed and the sandbox
+    denied access to `com.apple.testmanagerd.control`. Ran the resulting bundle
+    with the [direct XCTest fallback](docs/validation/S6-qualification.md#checks-run).
+  - **Build tier:** Debug, Release and UI `build-for-testing` passed using the
+    documented in-process macro flags.
+- **Known limits:** UI tests were compiled and await execution in a logged-in review
+  session with the isolated mock profile. Review the running form at minimum
+  width, keyboard navigation, accessible labels, and PNG drag to Finder and
+  another app, including the dropped file's digest. No real Engine or GPU check
+  was run for S8.
+- **Design:** [prompt history, size presets and PNG drag-out](docs/adr/0007-everyday-use.md).
 - **Stop:** no gallery or image database, no model management (S9), no Engine change.
 
 ## S9 — Model manager
