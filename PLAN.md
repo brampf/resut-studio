@@ -542,9 +542,11 @@ does not depend on Engine internals for any of them.
 - **Final review (2026-12-18):** approved. The complete UI suite, core suite, real-Engine
   checks, Studio replacement and the second-account build passed. See the
   [final review result](docs/validation/S6-qualification.md#final-review-result).
-- **Open before publication:** a passing hosted CI run, removing GitHub's copies of the
-  commits replaced on 2026-12-18 (earlier screenshots held a device identifier), and U3
-  and U4. VoiceOver listening and system accessibility settings were not checked.
+- **Open for publication:** U3 and U4. Publish from a newly created repository, because
+  GitHub still serves the commits replaced on 2026-12-18 by ID (earlier screenshots held
+  a device identifier). Hosted CI runs only once the repository is public (user decision,
+  2026-12-18); a completed, passing run on the release commit comes before the tag.
+  VoiceOver listening and system accessibility settings were not checked.
 - **Stop:** going public, the tag and the GitHub Release (notes only, no binaries) wait
   for U4.
 
@@ -573,4 +575,5 @@ decided above.
 
 ## Next action
 
-All P0 milestones are done. Publication (U3, U4) and the hosted CI run wait for the user.
+All P0 milestones are done. Publication (U3, U4) waits for the user. The hosted CI run
+follows publication and precedes the tag.

@@ -38,7 +38,7 @@ Studio** shows the version.
 
 The test command runs the contract, core and mock CLI suite on CPU by default.
 Run it, and the separate [UI test command](docs/validation/S6-qualification.md#reviewer-checks),
-in a logged-in macOS session. Xcode's test service is unavailable in a terminal opened with `su`. Hosted CI uses the core scheme.
+in a logged-in macOS session. Xcode's test service is unavailable in a terminal opened with `su`. Hosted CI uses the core scheme and runs while the repository is public.
 
 ## Get and choose the Engine
 

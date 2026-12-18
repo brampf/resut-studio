@@ -11,7 +11,7 @@ Studio is a source-only release. The candidate and reviewer are named in
 | Core and mock CLI | 33 passed, one real-Engine opt-in skipped, zero failures in direct XCTest. The preferences test reopens the stored configuration in a fresh instance. The symlinked staging test failed with `unsafe_path` when run with the previous export implementation and passed with the physical path passed to the CLI. |
 | Build | arm64 Debug and Release built with Xcode 27.3 (27C47) on macOS 27.3 (26C62). The clean clone and extracted source archive built with the fallback below. Release declares a macOS 27.0 minimum. The app and core link only to each other and Apple system libraries. |
 | UI build | The separate **Resut Studio UI Tests** scheme passed `build-for-testing`. The app uses the review bundle identifier and terminates if the isolated profile is absent or initialization fails. The suite waits for the profile marker before interacting and uses the mock Engine in the test bundle. |
-| Hosted | [The workflow](../../.github/workflows/build.yml) uses `xcode-27`, which GitHub documents as macOS 27 on arm64 with Xcode 27. It can build and run the core suite at the declared deployment target. Hosted runs do not start for this account, so there is no hosted result. [GitHub runner inventory](https://github.com/actions/runner-images/blob/main/images/macos/xcode-27-arm64-Readme.md) · [availability announcement](https://blog.github.com/changelog/2026-10-15-xcode-27-runner-image-generally-available/). |
+| Hosted | [The workflow](../../.github/workflows/build.yml) uses `xcode-27`, which GitHub documents as macOS 27 on arm64 with Xcode 27. It can build and run the core suite at the declared deployment target. Its job is skipped while the repository is private, because macOS runners are free for public repositories only. There is no hosted result yet, and a skipped job is not a pass. [GitHub runner inventory](https://github.com/actions/runner-images/blob/main/images/macos/xcode-27-arm64-Readme.md) · [availability announcement](https://blog.github.com/changelog/2026-10-15-xcode-27-runner-image-generally-available/). |
 
 The [README test command](../../README.md#build-and-test) failed at the sandboxed
 Swift macro loader. The in-process macro flags in [S4’s commands](S4-source-engine.md#commands)
@@ -230,10 +230,10 @@ checked with ImageIO metadata extraction and binary string searches.
 | REL-002 | [Compatibility policy](../../README.md#get-and-choose-the-engine) and [changelog](../../CHANGELOG.md). |
 | REL-003 | [Pinned public contracts](../../tests/fixtures/engine/v1/SOURCE.md) and core checks above. |
 | REL-004 | Source-only. After approval, user creates the annotated `v0.1.0` tag and GitHub Release with notes and generated source archives. |
-| REL-005 | [Checks run](#checks-run) and [Final review](#final-review-result). Hosted run open with user. |
+| REL-005 | [Checks run](#checks-run) and [Final review](#final-review-result). Hosted run follows publication. |
 | REL-006 | [README](../../README.md) followed on a second account. [Final review](#final-review-result). |
 | REL-007, REL-009, REL-010, REL-014 | Retired. |
-| REL-008 | [Hosted workflow](../../.github/workflows/build.yml). Passing run and immutable tag on reviewed `main` open with user. |
+| REL-008 | [Hosted workflow](../../.github/workflows/build.yml). A passing run follows publication and precedes the immutable tag on reviewed `main`. |
 | REL-011 | [Workflow permissions and SHA pin](../../.github/workflows/build.yml), [audit](#source-and-history-audit). Repository settings and GitHub's copies of the replaced commits open with user. |
 | REL-012 | Core checks cover incompatible versions and revisions and selection rechecking before generating. |
 | REL-013 | [Two-build S4 evidence](S4-source-engine.md#review-result). Stop confirmation passed in the UI suite. |
@@ -245,12 +245,13 @@ checked with ImageIO metadata extraction and binary string searches.
 | AT-18 | [Provenance](../provenance/sessions.md), [notices](../../THIRD_PARTY_NOTICES.md) and [audit](#source-and-history-audit). Reviewer sign-off in the [final review](#final-review-result). |
 | AT-21 | First run in the UI suite, real Engine in the app and the second-account journey passed. [Final review](#final-review-result). |
 | AT-22 | S4 Engine switch and S6 Studio replacement passed. [Final review](#final-review-result). |
-| AT-25 | Workflow and history review recorded here, reference checks passed. Hosted run and publication review open with user. |
+| AT-25 | Workflow and history review recorded here, reference checks passed. Publication review open with user, hosted run after it. |
 | AT-26 | Identity, About, README CLI example and a real Minimal build without MCP passed. [Final review](#final-review-result). |
 
 U3 remains with the user for final icon and name review. U4 covers
 publication, changing visibility, the tag, release and repository settings.
-At publication, protect `main` with PR review and the verified CI check,
+The order is: create the public repository, let hosted CI pass on the release commit,
+then tag. At publication, protect `main` with PR review and the verified CI check,
 restrict updates/deletions and unauthorized creation of `v*` tags, enable
 immutable releases where available, and enable secret scanning and push
 protection where available. Keep default Actions permissions read-only.

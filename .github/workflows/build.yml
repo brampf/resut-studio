@@ -2,13 +2,19 @@ name: Build and core tests
 
 on:
   push:
+    branches:
+      - main
   pull_request:
+  workflow_dispatch:
 
 permissions:
   contents: read
 
 jobs:
   macos:
+    # macOS runners are free for public repositories only. While this repository is
+    # private the jobs are skipped, and the same checks run on the reference Mac.
+    if: ${{ !github.event.repository.private }}
     runs-on: xcode-27
     timeout-minutes: 20
     steps:
