@@ -44,7 +44,7 @@ build the app with Xcode. There is no app download, updater or signing key.
 | S1 | Usable app: generate an image with the real Engine CLI/daemon and see and save it | Plan approval (U0, given 2026-12-14) | `done` |
 | S2 | Complete P0 generation client: progress, metrics, provenance, every error, accessibility | S1; E1 for size preflight (optional) | `done` |
 | S3 | Verify Engine release metadata against signed fixtures (installer core, no network) | S1; Engine follow-up E2 (done 2026-12-15) | `retired` (done 2026-12-15; unused since the source-only decision, S4 removes it) |
-| S4 | Work with a source-built Engine: first-run guidance, remove the unused release verification | S2; Engine G10 part A (done 2026-12-18) | `in-progress` |
+| S4 | Work with a source-built Engine: first-run guidance, remove the unused release verification | S2; Engine G10 part A (done 2026-12-18) | `review` |
 | S5 | Studio release pipeline and Sparkle self-update | | `retired` (user, 2026-12-18: source only) |
 | S6 | Qualification and source release: the single final UI-test and accessibility pass, clean source build, hardware/OS matrix, notices, docs, CI (G9, G10) | S2, S4 | `todo` |
 | S7 | P1 capability controls (editing, multi-reference, LoRA) | Engine advertises them; approved P0 | `blocked` (Engine) |
@@ -444,7 +444,7 @@ does not depend on Engine internals for any of them.
 
 ## S4 — Work with a source-built Engine
 
-- **Status:** in-progress (started 2026-12-18; replaces the managed installer) ·
+- **Status:** review (2026-12-18) · **Candidate:** `7783e7d` ·
   **Role:** Codex implementation session · **Branch:** `m/s4-source-engine`
 - **Outcome:** someone with a fresh Studio and no Engine learns where to get and how to
   build it, selects the built `resut` and generates an image (UI-002, REL-013, AT-21,
@@ -464,6 +464,17 @@ does not depend on Engine internals for any of them.
   On the reference Mac, after the user confirms GPU use: select a source-built Engine,
   generate, switch to a second build, generate again, with models and outputs intact.
   There are no automated UI tests.
+- **Checks:** contract tier, all 36 pinned files match Engine `af6d603` and
+  their SHA-256 records. Build tier, Debug and Release compiled with Xcode
+  27.3. CPU tier, 29 tests passed and the opt-in GPU test skipped in direct
+  XCTest after the full Xcode test action reached the sandboxed test manager.
+- **Review limits:** the Debug GUI launch exited in the sandbox and screen
+  capture access was unavailable. Claude owns the native screenshots,
+  keyboard and VoiceOver checks, normal Xcode test runner, and the authorized
+  two-build real-Engine journey. The
+  [S4 validation record](docs/validation/S4-source-engine.md) provides the procedures.
+  [ADR 0006](docs/adr/0006-source-engine-builds.md) records the proposed Engine
+  role and shared build identifiers.
 - **Stop:** Studio never clones, builds, downloads or changes an Engine.
 
 ## S5 — Studio release pipeline and self-update
@@ -526,7 +537,6 @@ decided above.
 
 ## Next action
 
-S1 and S2 are done. The Engine is source-only (user, 2026-12-18), so S4 is now a small
-milestone for source-built Engines and no longer waits for a signed release. Studio is
-source-only as well, which retires S5. S6 follows S4 and prepares the source release.
-The user decides what comes next.
+Claude reviews S4 candidate `7783e7d` using the
+[S4 validation record](docs/validation/S4-source-engine.md). S6 follows S4
+and prepares the source release.
