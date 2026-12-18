@@ -35,17 +35,44 @@ and zero failures outside the sandbox. The reviewer ran the UI suite on
 | 3 | 3 passed, 1 failed | macOS exposes Preview, Metrics and Provenance as tabs to XCUITest. |
 | 4 | 3 passed, 1 failed | The keyboard test assumed the prompt already had focus when Settings closed. It now reaches the prompt with Tab. |
 | 5 | 1 passed, keyboard test only | The corrected keyboard journey passed. |
+| 6 · `4bd88bb` | 4 passed | Complete run on the final app candidate. |
 
 On `6a29dca` the reviewer confirmed that every control had one correct accessible
 name, focus outlines were confined to the editable fields, and Settings paths
 stayed in their rows. The follow-up aligns the single-line fields in both forms.
-A complete UI run and a visual check of the alignment on the final candidate
-remain with the reviewer.
+The reviewer then checked the alignment in the running app and widened the Engine
+path field in `4bd88bb`.
 
 On the alignment candidate, all 36 contract digests matched, and direct XCTest
 ran 34 core tests with one opt-in skip and zero failures. Debug, Release and a
 clean UI `build-for-testing` passed. Both bundled mock executables passed
 signature verification. This session did not execute the UI suite.
+
+## Final review result
+
+Approved on 2026-12-18. App candidate `4bd88bb`, with a README note in `7172ac1`.
+All runs used macOS 27.3, Xcode 27.3 and the M5 Pro with 64 GB.
+
+| Check | Result |
+| --- | --- |
+| Core suite, outside the sandbox | 34 tests, the opt-in skipped, 0 failures |
+| Complete UI suite | 4 of 4 passed in one run: first run and Settings, generate/save/cancel, Engine refusal and busy stop, keyboard-only generation |
+| Real Engine `af6d603` in the app | Generated a 256×256 image in an isolated copy, with readable metrics. About shows Resut Studio 0.1.0 |
+| Replacing Studio | A freshly built app at the same path kept the Engine path and every override, reconnected to the running daemon, and left the CLI and stored image unchanged |
+| Second account, standard user | Clean clone, README build, 34 core tests, CLI version example and the real-Engine core journey passed. The journey generated, reproduced and saved images with FLUX.2 Klein 4B and Z-Image-Turbo, was refused at 2048², and recovered from a killed daemon |
+| Minimal Engine, IP network blocked | The same journey passed with no measurements reported. Its images match the second account's byte for byte |
+| Appearance | Light, dark and the minimum window size checked in the running app |
+| Accessibility names | Main window and Settings controls each expose one correct name, read from the running app |
+
+On the second account the checks ran in a `su` terminal. Xcode's test service needs
+a login session, so the bundle built by the README test command was run with
+`xcrun xctest`, and the app window was not opened there. The Engine and model
+store were supplied as copies; the Engine's own clean build is covered in its
+repository.
+
+**Accessibility not checked:** listening to VoiceOver and its reading order, larger
+text, increased contrast and reduced motion. These need system settings that the
+review did not change.
 
 ## Build repeatability
 
@@ -68,10 +95,10 @@ from source and are not byte-identical across directories.
 
 | Hardware and OS | Verified | Open |
 | --- | --- | --- |
-| Mac mini M5 Pro, 64 GB, macOS 27.3 | S6 build and CPU/mock checks above. S4 previously qualified two Standard source Engine builds for 256×256 FLUX.2 Klein 4B with BF16. [S4 review](S4-source-engine.md#review-result). | Candidate real Engine, UI, VoiceOver and second-account qualification. |
-| Mac mini M5 Pro, 64 GB, macOS 27.2.1 | S2 previously generated both FLUX.2 Klein 4B and Z-Image-Turbo with BF16, supported CLI revision 1. [S2 GPU evidence](S2-generation-client.md#gpu-core). | S6 candidate runtime. |
+| Mac mini M5 Pro, 64 GB, macOS 27.3 | [Final review result](#final-review-result): core, UI and real-Engine checks with FLUX.2 Klein 4B and Z-Image-Turbo in BF16, Standard and Minimal Engine builds, and a second account. | VoiceOver listening and system accessibility settings. |
+| Mac mini M5 Pro, 64 GB, macOS 27.2.1 | S2 generated both models with BF16. [S2 GPU evidence](S2-generation-client.md#gpu-core). | S6 candidate runtime. |
 | macOS 27.0, other macOS 27 builds and earlier Apple Silicon chips | Deployment target is 27.0. | Physical support unverified. Hosted macOS 27 is documented by GitHub and has no run result. |
-| Other configurations | The mock exercises Minimal without telemetry and optimized U4 capabilities. | Real Minimal without MCP, U4, U8 and other Engine variants remain unverified for Studio. Intel and macOS earlier than 27 are outside the build target. |
+| Other configurations | The mock exercises optimized U4 capabilities. | U4, U8, Observable and Research Engines remain unverified for Studio. Intel and macOS earlier than 27 are outside the build target. |
 
 ## Reviewer checks
 
@@ -202,23 +229,23 @@ checked with ImageIO metadata extraction and binary string searches.
 | REL-002 | [Compatibility policy](../../README.md#get-and-choose-the-engine) and [changelog](../../CHANGELOG.md). |
 | REL-003 | [Pinned public contracts](../../tests/fixtures/engine/v1/SOURCE.md) and core checks above. |
 | REL-004 | Source-only. After approval, user creates the annotated `v0.1.0` tag and GitHub Release with notes and generated source archives. |
-| REL-005 | [Checks run](#checks-run). Hosted run and candidate reference checks open with user and reviewer, respectively. |
-| REL-006 | [README](../../README.md) followed in a clean clone and source archive as far as the sandbox allows. Independent run open with reviewer. |
+| REL-005 | [Checks run](#checks-run) and [Final review](#final-review-result). Hosted run open with user. |
+| REL-006 | [README](../../README.md) followed on a second account. [Final review](#final-review-result). |
 | REL-007, REL-009, REL-010, REL-014 | Retired. |
 | REL-008 | [Hosted workflow](../../.github/workflows/build.yml). Passing run and immutable tag on reviewed `main` open with user. |
 | REL-011 | [Workflow permissions and SHA pin](../../.github/workflows/build.yml), [audit](#source-and-history-audit). Earlier screenshot versions in history and repository settings open with user. |
 | REL-012 | Core checks cover incompatible versions and revisions and selection rechecking before generating. |
-| REL-013 | [Two-build S4 evidence](S4-source-engine.md#review-result). Candidate stop confirmation and two-build check open with reviewer. |
-| REL-015 | Core preference round trip passed. [Replacement check](#reviewer-checks) open with reviewer. |
-| REL-016 | [Build](../../README.md#build-and-test) and [update/removal](../../README.md#update-or-remove-studio) documented. Second-account build and removal open with reviewer. |
-| REL-017 | Build metadata shows arm64 `Resut Studio.app`, `de.brampf.resut.studio`, version `0.1.0`. About check open with reviewer. |
-| AT-15 | Mock and contract checks passed. UI run and accessibility open with reviewer. |
-| AT-16 | Independent [clean build](#build-repeatability), S4 update and compatibility tests. Candidate reference check and published release open with reviewer and user. |
+| REL-013 | [Two-build S4 evidence](S4-source-engine.md#review-result). Stop confirmation passed in the UI suite. |
+| REL-015 | Replacement check passed. [Final review](#final-review-result). |
+| REL-016 | [Build](../../README.md#build-and-test) and [update/removal](../../README.md#update-or-remove-studio) documented. Build and removal of the checkout exercised on a second account. |
+| REL-017 | Build metadata and About show `Resut Studio`, `de.brampf.resut.studio`, version `0.1.0`. |
+| AT-15 | UI suite and accessibility names passed. [Final review](#final-review-result). VoiceOver listening open. |
+| AT-16 | Independent [clean build](#build-repeatability), S4 update and compatibility tests, [final review](#final-review-result). Published release open with user. |
 | AT-18 | [Provenance](../provenance/sessions.md), [notices](../../THIRD_PARTY_NOTICES.md) and [audit](#source-and-history-audit). Earlier screenshot versions in history open with user, independent sign-off with reviewer. |
-| AT-21 | S4 source-build result and [second-account check](#reviewer-checks) open on candidate with reviewer. |
-| AT-22 | S4 Engine switch passed. Candidate switch and Studio replacement open with reviewer. |
-| AT-25 | Workflow and history review recorded here. Hosted and reference passes and publication review open with user and reviewer. |
-| AT-26 | Build identity and mock Minimal check passed. README CLI example, About and real Minimal without MCP open with reviewer. |
+| AT-21 | First run in the UI suite, real Engine in the app and the second-account journey passed. [Final review](#final-review-result). |
+| AT-22 | S4 Engine switch and S6 Studio replacement passed. [Final review](#final-review-result). |
+| AT-25 | Workflow and history review recorded here, reference checks passed. Hosted run and publication review open with user. |
+| AT-26 | Identity, About, README CLI example and a real Minimal build without MCP passed. [Final review](#final-review-result). |
 
 U3 remains with the user for final icon and name review. U4 covers
 publication, changing visibility, the tag, release and repository settings.

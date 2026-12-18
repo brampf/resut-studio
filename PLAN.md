@@ -46,7 +46,7 @@ build the app with Xcode. There is no app download, updater or signing key.
 | S3 | Verify Engine release metadata against signed fixtures (installer core, no network) | S1; Engine follow-up E2 (done 2026-12-15) | `retired` (done 2026-12-15; unused since the source-only decision, S4 removes it) |
 | S4 | Work with a source-built Engine: first-run guidance, remove the unused release verification | S2; Engine G10 part A (done 2026-12-18) | `done` (2026-12-18) |
 | S5 | Studio release pipeline and Sparkle self-update | | `retired` (user, 2026-12-18: source only) |
-| S6 | Qualification and source release: the single final UI-test and accessibility pass, clean source build, hardware/OS matrix, notices, docs, CI (G9, G10) | S2, S4 | `review` |
+| S6 | Qualification and source release: the single final UI-test and accessibility pass, clean source build, hardware/OS matrix, notices, docs, CI (G9, G10) | S2, S4 | `done` (2026-12-18) |
 | S7 | P1 capability controls (editing, multi-reference, LoRA) | Engine advertises them; approved P0 | `blocked` (Engine) |
 
 Each milestone is implemented by a Codex **implementation** session on its own branch
@@ -492,7 +492,7 @@ does not depend on Engine internals for any of them.
 
 ## S6 — Qualification and source release (G9, G10)
 
-- **Status:** review (2026-12-18) · **Candidate:** `b852fbc` · **Role:** Codex implementation
+- **Status:** done (2026-12-18) · **Candidate:** `4bd88bb` · **Role:** Codex implementation
   session · **Branch:** `m/s6-qualification`
 - **Outcome:** Studio is release-ready on paper and on hardware. The deliverables are:
   - **the final UI-test and accessibility pass (the only one):** add the UI-test target
@@ -539,12 +539,12 @@ does not depend on Engine internals for any of them.
   Debug, Release and clean UI `build-for-testing` passed. Verified the test
   bundle and both mock executable signatures. UI execution and minimum-width
   alignment remain for the reviewer.
-- **Open:** the reviewer runs the full Xcode core suite, reruns the separate mock UI suite,
-  accessibility checks, the second-account README build, Studio replacement and
-  real-Engine checks under the GPU lock. Hosted CI has no run result. The history
-  audit found display profiles with a device identifier in the screenshots. The current
-  files are clean, and their earlier versions in history are open with the user.
-  Evidence, procedures and owners are in the [qualification record](docs/validation/S6-qualification.md).
+- **Final review (2026-12-18):** approved. The complete UI suite, core suite, real-Engine
+  checks, Studio replacement and the second-account build passed. See the
+  [final review result](docs/validation/S6-qualification.md#final-review-result).
+- **Open before publication:** a passing hosted CI run, removing earlier screenshot
+  versions with a device identifier from the history (approved by the user), and U3 and
+  U4. VoiceOver listening and system accessibility settings were not checked.
 - **Stop:** going public, the tag and the GitHub Release (notes only, no binaries) wait
   for U4.
 
@@ -573,6 +573,4 @@ decided above.
 
 ## Next action
 
-Claude reviews S6 candidate `b852fbc` on `m/s6-qualification` and runs the
-[reviewer checks](docs/validation/S6-qualification.md#reviewer-checks).
-The user owns the remaining publication decisions.
+All P0 milestones are done. Publication (U3, U4) and the hosted CI run wait for the user.
