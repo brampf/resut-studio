@@ -48,7 +48,7 @@ build the app with Xcode. There is no app download, updater or signing key.
 | S5 | Studio release pipeline and Sparkle self-update | | `retired` (user, 2026-12-18: source only) |
 | S6 | Qualification and source release: the single final UI-test and accessibility pass, clean source build, hardware/OS matrix, notices, docs, CI (G9, G10) | S2, S4 | `done` (2026-12-18) |
 | S7 | P1 capability controls (editing, multi-reference, LoRA) | Engine advertises them; approved P0 | `blocked` (Engine) |
-| S8 | Everyday use: prompt history, size presets, dragging the image out | S6 | `review` (2026-12-19) |
+| S8 | Everyday use: prompt history, size presets, dragging the image out | S6 | `done` (2026-12-19) |
 | S9 | Model manager: disk use, supported models, download by link, precision, removal | S8; Engine E4 | `todo` (needs plan approval) |
 
 Each milestone is implemented by a Codex **implementation** session on its own branch
@@ -561,7 +561,7 @@ does not depend on Engine internals for any of them.
 
 ## S8 — Everyday use
 
-- **Status:** review (2026-12-19) · **Role:** Codex implementation session ·
+- **Status:** done (2026-12-19) · **Role:** Codex implementation session ·
   **Branch:** `m/s8-everyday-use` · **Candidate:** `923ec8a`
 - **Outcome:** requested by the user on 2026-12-19 (UI-011 to UI-013):
   - **prompt history:** recent prompts with the settings used, stored on this Mac only.
@@ -591,6 +591,14 @@ does not depend on Engine internals for any of them.
   was run for S8.
 - **Design:** [prompt history, size presets and PNG drag-out](docs/adr/0007-everyday-use.md).
 - **Stop:** no gallery or image database, no model management (S9), no Engine change.
+- **Final review (2026-12-19):** approved. Core suite 37 tests, one opt-in skip, zero
+  failures outside the sandbox. A test program ran the drag file writer on a background
+  queue: the file matched the artifact byte for byte, and a tampered artifact produced no
+  file. In a separate copy with the mock Engine, generation stored one owner-only history
+  entry and the popover listed it. The reviewer changed the initial size to 512×512 so it
+  matches a preset.
+- **Open:** a real drop in Finder, and the UI suite with the new journey, which runs once
+  with S9.
 
 ## S9 — Model manager
 

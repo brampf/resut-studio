@@ -61,8 +61,8 @@ final class StudioModel {
     }
 
     var prompt = ""
-    var width = "256"
-    var height = "256"
+    var width = "512"
+    var height = "512"
     var steps = ""
     var guidance = ""
     var seed = GenerationRequest.randomSeed()
