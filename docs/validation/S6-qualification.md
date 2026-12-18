@@ -150,13 +150,14 @@ checked with ImageIO metadata extraction and binary string searches.
   fixtures. The historical archives are synthetic. The valid gzip copies
   contain one text file. The deliberately damaged copy fails decompression
   and matches the pinned upstream tamper fixture byte for byte.
-- One historical public fixture uses an example home path for literal argument
+- One public request fixture uses an example home path for literal argument
   handling. Commit metadata contains configured authorship and attribution.
   No personal paths or account data were identified in screenshot pixels.
-  All screenshots carry an embedded display-specific ICC profile, including
-  display metadata and a vendor copyright tag. Its redistribution terms remain
-  open. Resolve the profile issue for both the candidate tree and reachable
-  history before public release (decision owner and reviewer).
+  All 25 screenshots carry one of two embedded ICC profile variants with
+  display make/model data and a vendor copyright notice. A serial number was
+  not confirmed. Resolve the display metadata and the profile redistribution
+  terms for both the candidate tree and reachable history before public release
+  (decision owner and reviewer). [ICC tag registry](https://registry.color.org/tag-signatures/).
 - The release tree contains no weight files, standalone Engine binaries,
   external source submodules or package lockfiles. Checked the current asset
   and dependency list against the source tree, build project and linked
