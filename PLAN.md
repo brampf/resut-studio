@@ -492,7 +492,7 @@ does not depend on Engine internals for any of them.
 
 ## S6 — Qualification and source release (G9, G10)
 
-- **Status:** review (2026-12-18) · **Candidate:** `6a29dca` · **Role:** Codex implementation
+- **Status:** review (2026-12-18) · **Candidate:** `b852fbc` · **Role:** Codex implementation
   session · **Branch:** `m/s6-qualification`
 - **Outcome:** Studio is release-ready on paper and on hardware. The deliverables are:
   - **the final UI-test and accessibility pass (the only one):** add the UI-test target
@@ -530,6 +530,15 @@ does not depend on Engine internals for any of them.
   `build-for-testing` passed. The Debug bundle comparison reproduced the resource
   matches and Debug path/signature differences recorded on `ec2bfbb`. The revised
   UI journeys were not executed in the sandbox.
+- **Follow-up review:** the reviewer confirmed the three form fixes on `6a29dca`
+  and corrected the mock packaging, tab lookup and keyboard journey in `04eb135`.
+  The corrected keyboard test passed on its own. The complete candidate run
+  remains open. See [reviewer runs](docs/validation/S6-qualification.md#reviewer-runs).
+- **Checks on `b852fbc`:** contract tier, 36 pinned files match. CPU and mock tier,
+  34 tests with one opt-in skip and zero failures via direct XCTest. Build tier,
+  Debug, Release and clean UI `build-for-testing` passed. Verified the test
+  bundle and both mock executable signatures. UI execution and minimum-width
+  alignment remain for the reviewer.
 - **Open:** the reviewer runs the full Xcode core suite, reruns the separate mock UI suite,
   accessibility checks, the second-account README build, Studio replacement and
   real-Engine checks under the GPU lock. Hosted CI has no run result. The history
@@ -564,6 +573,6 @@ decided above.
 
 ## Next action
 
-Claude reviews S6 candidate `6a29dca` on `m/s6-qualification` and runs the
+Claude reviews S6 candidate `b852fbc` on `m/s6-qualification` and runs the
 [reviewer checks](docs/validation/S6-qualification.md#reviewer-checks).
 The user owns the remaining publication decisions.
