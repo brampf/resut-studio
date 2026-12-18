@@ -1,15 +1,24 @@
 # Resut Studio
 
-A native SwiftUI client for Resut Engine on Apple Silicon. Studio uses the Engine's
-public CLI to generate images, watch jobs and save PNGs. The app bundle is
-`Resut Studio.app` (`de.brampf.resut.studio`).
+Resut Studio is a native macOS app for generating images locally with Resut Engine.
+Studio shows job progress and provenance and saves verified PNGs.
 
 ## Build and test
 
-Use Xcode 27 on Apple Silicon with macOS 27 or later. For a release, clone
-Studio and check out the tag named in the release notes, or unpack the
-source archive for that tag. Run these commands from the Studio repository root.
-Xcode signs the local app without a developer account.
+Use an Apple Silicon Mac with macOS 27 or later and Xcode 27. Open Xcode once
+to finish its first-launch setup. Studio needs no developer account or
+package downloads. Engine and model setup is separate.
+
+For the first published release, clone the tagged source:
+
+```sh
+git clone --branch v0.1.0 https://github.com/brampf/resut-studio.git
+cd resut-studio
+```
+
+You can also unpack GitHub’s **Source code** archive for the same tag. In either
+case, run the commands below from the directory containing this README.
+Xcode signs the local app ad hoc.
 
 ```sh
 xcodebuild -project 'macOS/Resut Studio.xcodeproj' -scheme 'Resut Studio' \
@@ -21,70 +30,102 @@ xcodebuild -project 'macOS/Resut Studio.xcodeproj' -scheme 'Resut Studio' \
   test
 ```
 
-The Debug app is at `build/DerivedData/Build/Products/Debug/Resut Studio.app`.
-Open it from Finder. For a Release configuration, use `-configuration Release`
-and open the app under `Build/Products/Release` in the same DerivedData directory.
-Choose About Resut Studio from the app menu to see the Studio version.
+Open `build/DerivedData/Build/Products/Debug/Resut Studio.app` from Finder,
+or run `open 'build/DerivedData/Build/Products/Debug/Resut Studio.app'`.
+Use `-configuration Release` in the build command for an optimized app under
+`Build/Products/Release` in the same DerivedData directory. **About Resut
+Studio** shows the version.
 
-To update, quit Studio, check out a newer tag or unpack its archive, and rebuild.
-Open the rebuilt app or replace your previous app copy. Preferences and the
-selected Engine path stay with the same app identifier. The Engine is updated separately.
+The test command runs the contract, core and mock CLI suite on CPU by default.
+Run the separate [UI test command](docs/validation/S6-qualification.md#reviewer-checks)
+in a logged-in macOS session. Hosted CI uses the core scheme.
 
 ## Get and choose the Engine
 
-Build the Engine from source on this Mac using the
-[official Engine README](https://github.com/brampf/resut-engine). From Studio’s
-first-run screen, click **Choose resut…**, or use **Settings → Resut Engine**.
-Choose the `resut` executable in `build/target/release` inside the Engine
-checkout unless you built to a different target directory. Keep `resut`,
-`resutd` and `mlx.metallib` together. Use the Engine README to prepare models.
+Build Resut Engine and prepare a local model store with the
+[official Engine instructions](https://github.com/brampf/resut-engine).
+Leave `resut`, `resutd` and `mlx.metallib` together in the build directory.
+In Studio, click **Choose resut…** on the first-run screen or in **Settings**
+and pick the `resut` executable, typically in the Engine checkout’s
+`build/target/release` directory. Click **Apply** if you used Settings.
+For a custom model store, set its absolute path in **Settings → Advanced
+environment → RESUT_MODEL_STORE_ROOT**.
 
-Studio shows the selected build’s version, variant and short commit. It marks
-dirty builds and supports Engine `>=0.1.0, <0.2.0` with CLI and discovery
-revision 1. If a file moved, choose its new location. If a file is unusable,
-choose `resut` from a complete, supported build. Studio gives the reason and
-next step. Generation works offline with a prepared local model store.
+Studio accepts Engine `>=0.1.0, <0.2.0` with CLI and discovery revision 1.
+It shows the selected build’s version, variant and commit and marks dirty
+builds. If a build is missing, moved or incompatible, follow the message in
+Studio and choose a complete, supported build. Until 1.0, breaking public
+changes bump the minor version and document migration, and compatible fixes
+bump the patch version.
 
-To switch builds, select the other build’s `resut` in Settings and click
-**Apply**. After rebuilding at the same path, return to Studio or click
-**Refresh**. Studio also checks the build before submitting a job. Switching
-keeps your preferences, current preview, saved outputs and model store.
-If another build is running, Studio shows its identity. Compatible running
-builds can still generate. To switch the running build, click **Stop** and
-then **Start**. Studio asks for confirmation if the Engine has queued or
-active jobs. Quitting Studio leaves the Engine running.
+FLUX.2 Klein 4B and Z-Image-Turbo were exercised with BF16 on the reference
+Mac. Available models, precision and sizes come from the running Engine.
+Optimized precision, OS and hardware coverage are listed in the
+[qualification matrix](docs/validation/S6-qualification.md#support-matrix).
 
 ## Generate an image
 
-Choose a compatible `resut` executable in Settings, then select Start in the
-main window. The available models and generation controls come from the Engine.
-Select a model, enter a prompt and press Command-Return. Command-period cancels
-a running Studio job once the Engine acknowledges it. Command-S opens Save PNG
-for the most recent successful image.
+1. Click **Start** to start the selected Engine. Select an available model,
+   enter a prompt, and click **Generate** or press Command-Return.
+2. Watch progress or cancel with **Cancel** or Command-period once the Engine
+   acknowledges the job. If the Engine refuses a size at its current memory
+   budget, try a smaller image.
+3. Click **Save PNG…** or press Command-S to save the last successful image.
+   **Metrics** shows reported measurements, including estimates and missing
+   telemetry. **Provenance** shows effective settings and the output digest.
 
-Metrics shows the Engine's result measurements and their availability.
-Provenance shows the last successful image's effective settings, build and
-digest. Copy request JSON or Copy CLI invocation to reproduce it with the same
-Engine build and model conversion. The invocation includes the configured CLI
-path and explicit advanced environment values.
+To reproduce the output, click **Copy CLI invocation** in **Provenance**,
+review the copied command, and paste it into a terminal while the same
+Engine build is running with the same model conversion. The command includes
+the selected executable, submitted request and explicit environment overrides.
+For a read-only check of your chosen executable, enter its path when prompted:
 
-## Remove Studio
+```sh
+(
+  printf 'Absolute path to the selected resut executable: '
+  IFS= read -r resut_cli
+  "$resut_cli" --version --json
+)
+```
 
-Quit Studio and remove the app copy and any Studio build output you no longer
-need. To also remove preferences, run `defaults delete de.brampf.resut.studio`.
-Remove Studio’s session cache by moving the `de.brampf.resut.studio` folder
-in your user Library’s Application Support folder to the Trash. Saved PNGs
-remain in the locations you chose. For Engine removal, follow the
-[Engine README](https://github.com/brampf/resut-engine).
+## Offline use and boundaries
 
-## Documents
+Once the Engine and the local model store are ready, generation works offline.
+Studio uses OS frameworks and the selected local CLI under your account.
+Choose an executable you trust. Compatibility checks cannot establish the
+origin or integrity of that executable. Studio sends no cloud telemetry and
+performs no software or model downloads or update checks. Opening the Engine
+README uses your browser and needs a network connection.
 
-- [Requirements](docs/requirements/Resut_Studio_Requirements.md)
-- [Milestone plan](PLAN.md)
-- [Architecture decisions](docs/adr/)
-- [Source Engine validation and opt-in review procedures](docs/validation/S4-source-engine.md)
-- [Repository workflow](AGENTS.md)
+Studio calls the public CLI with argument arrays. The Engine owns the daemon,
+models and job records. Studio verifies the staged PNG before previewing it
+or saving a copy. Studio clears its session cache at launch. Saved files stay
+where you put them. Studio supports text-to-image generation and PNG export.
+Full Engine controls remain available through the CLI.
 
-## License
+## Update or remove Studio
 
-MIT for original code. See [LICENSE](LICENSE).
+Quit Studio, check out a newer tag or unpack its source archive, and rebuild
+using the same commands. Open the rebuilt app or replace the old copy.
+The bundle identifier `de.brampf.resut.studio` keeps your preferences and
+Engine selection across builds. The Engine is updated separately.
+
+After rebuilding the Engine at the same path, return to Studio or click
+**Refresh**. To switch paths, choose the new `resut` in Settings and **Apply**.
+If a different compatible daemon is already running, Studio displays both
+builds. Use **Stop** and then **Start** to switch the daemon. Studio asks for
+confirmation when work is queued or running. Quitting Studio leaves the daemon
+running.
+
+To remove Studio, quit and remove its app copy and unwanted build output. To
+remove its preferences, run `defaults delete de.brampf.resut.studio`. Move the
+`de.brampf.resut.studio` folder in your user Library’s Application Support
+folder to the Trash to remove its session cache. This leaves saved PNGs in
+place. Follow the [Engine README](https://github.com/brampf/resut-engine)
+to remove the Engine and, if desired, its data.
+
+## License and development
+
+Original code is [MIT licensed](LICENSE). See the [third-party notices and
+dependency inventory](THIRD_PARTY_NOTICES.md), [requirements](docs/requirements/Resut_Studio_Requirements.md),
+[milestone plan](PLAN.md) and [architecture decisions](docs/adr/).

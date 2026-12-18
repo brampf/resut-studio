@@ -41,7 +41,7 @@ and VoiceOver order (S6).
 
 **Non-blocking note:** with a home folder under `/private/tmp`, generation succeeds but
 the preview fails with a path error, because Foundation shortens the path to a symlink.
-Normal home folders are not affected.
+S6 resolves the physical path before requesting export.
 
 | State | Screenshot |
 | --- | --- |
