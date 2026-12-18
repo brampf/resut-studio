@@ -44,7 +44,7 @@ build the app with Xcode. There is no app download, updater or signing key.
 | S1 | Usable app: generate an image with the real Engine CLI/daemon and see and save it | Plan approval (U0, given 2026-12-14) | `done` |
 | S2 | Complete P0 generation client: progress, metrics, provenance, every error, accessibility | S1; E1 for size preflight (optional) | `done` |
 | S3 | Verify Engine release metadata against signed fixtures (installer core, no network) | S1; Engine follow-up E2 (done 2026-12-15) | `retired` (done 2026-12-15; unused since the source-only decision, S4 removes it) |
-| S4 | Work with a source-built Engine: first-run guidance, remove the unused release verification | S2; Engine G10 part A (done 2026-12-18) | `review` |
+| S4 | Work with a source-built Engine: first-run guidance, remove the unused release verification | S2; Engine G10 part A (done 2026-12-18) | `done` (2026-12-18) |
 | S5 | Studio release pipeline and Sparkle self-update | | `retired` (user, 2026-12-18: source only) |
 | S6 | Qualification and source release: the single final UI-test and accessibility pass, clean source build, hardware/OS matrix, notices, docs, CI (G9, G10) | S2, S4 | `todo` |
 | S7 | P1 capability controls (editing, multi-reference, LoRA) | Engine advertises them; approved P0 | `blocked` (Engine) |
@@ -444,7 +444,7 @@ does not depend on Engine internals for any of them.
 
 ## S4 — Work with a source-built Engine
 
-- **Status:** review (2026-12-18) · **Candidate:** `db003a2` ·
+- **Status:** done (2026-12-18) · **Candidate:** `db003a2` ·
   **Role:** Codex implementation session · **Branch:** `m/s4-source-engine`
 - **Outcome:** someone with a fresh Studio and no Engine learns where to get and how to
   build it, selects the built `resut` and generates an image (UI-002, REL-013, AT-21,
@@ -474,14 +474,15 @@ does not depend on Engine internals for any of them.
   their SHA-256 records. Build tier, Debug and Release compiled with Xcode
   27.3. CPU tier, 31 tests passed and the opt-in GPU test skipped in direct
   XCTest after the full Xcode test action reached the sandboxed test manager.
-- **Review limits:** the Debug GUI launch exited in the sandbox and screen
-  capture access was unavailable. Verify app activation with the main window
-  or Settings as the key window. Claude owns the native screenshots,
-  keyboard and VoiceOver checks, normal Xcode test runner, and the authorized
-  two-build real-Engine journey. The
-  [S4 validation record](docs/validation/S4-source-engine.md) provides the procedures.
+- **Review (2026-12-18):** approved. The normal Xcode runner had 31 passes and the
+  opt-in skip. The reviewer confirmed the fixes in the running app. On the reference
+  Mac, two source builds (`e4fac9c`, `af6d603`) gave byte-identical images for the same
+  seed, with models, earlier jobs and images intact. Details, screenshots and what was
+  not checked: [S4 validation record](docs/validation/S4-source-engine.md).
   [ADR 0006](docs/adr/0006-source-engine-builds.md) records the proposed Engine
   role and shared build identifiers.
+- **For S6:** keyboard and VoiceOver order of the new views, the stop confirmation, and
+  preferences after rebuilding Studio.
 - **Stop:** Studio never clones, builds, downloads or changes an Engine.
 
 ## S5 — Studio release pipeline and self-update
@@ -544,6 +545,5 @@ decided above.
 
 ## Next action
 
-Claude reviews S4 candidate `db003a2` using the
-[S4 validation record](docs/validation/S4-source-engine.md). S6 follows S4
-and prepares the source release.
+S4 is done. S6 is next: the final UI and accessibility pass, a clean source build, CI and
+the source release preparation. Publication stays with the user.

@@ -7,7 +7,50 @@ Engine public contract `af6d603`. Xcode 27.3 (27C47), macOS 27.3, arm64.
 | Public contract | All 36 retained schema and fixture files match Engine `af6d603` byte for byte and match their recorded SHA-256 digests. The contract test checks every labelled fixture. |
 | CPU and mock CLI | 31 passed and the opt-in real-Engine test skipped. Coverage includes first run, bounded version checks, refusal to run further commands on an unrelated executable, a path switch that preserves preferences and the staged image, recheck decisions while idle or busy, Start after replacement, the checking state, and separate identities for a different compatible daemon. |
 | Xcode | Debug app and full test bundle compiled. The normal runner failed on the sandboxed macro loader. With the in-process loader, the sandbox still denied `com.apple.testmanagerd.control`. Direct XCTest ran the complete bundle. Release built successfully. |
-| UI and GPU | The sandbox does not provide in-app verification. The reviewer observed the first candidate in the running app and confirmed the selected CLI and daemon agreed on the compared fields for real Engine `af6d603`. The updated activation and screenshot checks and opt-in two-build journey below remain for independent review. |
+| Reviewer, outside the sandbox | `xcodebuild test` on `db003a2`: 32 tests, the opt-in GPU test skipped, 0 failures. |
+| UI and GPU | Passed on 2026-12-18, see [Review result](#review-result). |
+
+## Review result
+
+Candidate `db003a2`, approved on 2026-12-18 with no blocking findings left.
+
+**Screens (simulated Engine, review profile).** The first candidate missed a rebuild
+when Studio became active, and five smaller display issues were returned with it. On
+`db003a2` the reviewer saw the corrected first-run screen, the changed commit after
+activation with Settings as the key window, Start continuing directly after a
+rebuild, separate lines for the running and selected build, and the unsupported
+version message. The missing-file message was seen on both candidates and the wrong
+program message on the first.
+
+**Two real builds (M5 Pro, 64 GB, under the GPU lock).** Run in a copy of the app with
+its own bundle identifier.
+
+| Check | Result |
+| --- | --- |
+| Builds | Engine `e4fac9c`, then `af6d603`, both clean Standard release builds |
+| Switch while the first daemon runs | Both builds shown; daemon, preview, prompt and overrides kept; stop and start were explicit |
+| FLUX.2 klein 4B, 256×256, same prompt and seed | PNG byte-identical on both builds (SHA-256 `7782cd32…`) |
+| Earlier data through the second build | Same model list, both earlier jobs unchanged, both earlier images exported with matching checksums |
+| Engine binaries | Checksums unchanged |
+| Reopening Studio | Selected build and overrides kept; Studio reconnected to the running daemon |
+
+**Not checked:** preferences after rebuilding Studio itself (only after reopening the
+same build), **Save PNG…** in this run (covered in S2), the timeout and oversized
+version responses in the app (covered by tests), the stop confirmation, and keyboard
+and VoiceOver order (S6).
+
+**Non-blocking note:** with a home folder under `/private/tmp`, generation succeeds but
+the preview fails with a path error, because Foundation shortens the path to a symlink.
+Normal home folders are not affected.
+
+| State | Screenshot |
+| --- | --- |
+| First run | ![First run](S4/01-first-run.jpg) |
+| Missing file | ![Missing file](S4/02-missing-file.jpg) |
+| Unsupported version | ![Unsupported version](S4/03-unsupported-version.jpg) |
+| Rebuild noticed on activation | ![Rebuilt](S4/04-rebuilt-on-activation.jpg) |
+| Running and selected build differ (real Engine) | ![Different build](S4/05-different-build.jpg) |
+| Image from the second build (real Engine) | ![Second build](S4/06-second-build.jpg) |
 
 ## Commands
 
@@ -91,8 +134,14 @@ Run only after GPU use is authorized and while holding the existing shared
 `$RESUT_GPU_LOCK`. Build two compatible Engine checkouts with different commits
 or variants, using the [Engine README](https://github.com/brampf/resut-engine).
 Keep both complete build directories and use an existing verified model store.
-Use a private review profile and new, owned data and runtime directories while
-sharing the same model store across the two runs. Keep the runtime path short.
+Use new, owned data and runtime directories while sharing the same model store
+across the two runs. Keep the runtime path short.
+
+`CFFIXED_USER_HOME` moves Studio's preview cache but not its preferences, which
+macOS stores by bundle identifier. Run a copy of the app with its own identifier,
+otherwise the review overwrites the real Studio preferences. Keep the isolated home
+outside `/tmp` and `/private/tmp`: Foundation shortens the latter to the `/tmp`
+symlink, and the Engine refuses to export through a symlink.
 For example, launch from the Studio root and keep the following command
 running until the review daemon is stopped and Studio quits. Use the same
 isolated home again for the rebuild check.
@@ -100,13 +149,21 @@ isolated home again for the rebuild check.
 ```sh
 s4_real="$(mktemp -d "$(pwd -P)/build/s4-real.XXXXXX")"
 mkdir -m 700 "$s4_real/home" "$s4_real/d" "$s4_real/r"
+review_app="$s4_real/Resut Studio Review.app"
+ditto './build/DerivedData/Build/Products/Debug/Resut Studio.app' "$review_app"
+plutil -replace CFBundleIdentifier -string de.brampf.resut.studio.review \
+  "$review_app/Contents/Info.plist"
+codesign --force --sign - "$review_app"
 : "${RESUT_GPU_LOCK:?set to the existing shared GPU lock file}"
 test -f "$RESUT_GPU_LOCK" && lockf -k "$RESUT_GPU_LOCK" env \
   -u RESUT_STUDIO_REVIEW_PROFILE CFFIXED_USER_HOME="$s4_real/home" \
-  './build/DerivedData/Build/Products/Debug/Resut Studio.app/Contents/MacOS/Resut Studio'
+  "$review_app/Contents/MacOS/Resut Studio"
 ```
 
-1. With the lock held, open the rebuilt Studio app in the review profile.
+Afterwards remove the copy's preferences with
+`defaults delete de.brampf.resut.studio.review`.
+
+1. With the lock held, open the review copy.
    Set `RESUT_MODEL_STORE_ROOT` to the verified store. Set `RESUT_DATA_ROOT`
    and `RESUT_RUNTIME_ROOT` to the new `d` and `r` directories in Settings.
    Select the first build through the first-run chooser and click
@@ -124,7 +181,7 @@ test -f "$RESUT_GPU_LOCK" && lockf -k "$RESUT_GPU_LOCK" env \
    still be read, and the exported first image matches the saved checksum.
    Record the second identity and both binary checksums before and after the
    path switch. Stop the review daemon from Studio before releasing the lock.
-4. Rebuild Studio and open it again with the same persistent review preferences.
+4. Rebuild Studio, copy it again as above and open it with the same home.
    Confirm the selected Engine and overrides persist and the saved PNG checksum
    is unchanged. Check that rebuilding Studio leaves both Engine binaries intact.
 
