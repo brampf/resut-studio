@@ -526,7 +526,8 @@ does not depend on Engine internals for any of them.
 - **Open:** the reviewer runs the full Xcode core suite, the separate mock UI suite,
   accessibility checks, the second-account README build, Studio replacement and
   real-Engine checks under the GPU lock. Hosted CI has no run result. The history
-  audit found display-specific ICC profiles with unresolved redistribution rights.
+  audit found display profiles with a device identifier in the screenshots. The current
+  files are clean, and their earlier versions in history are open with the user.
   Evidence, procedures and owners are in the [qualification record](docs/validation/S6-qualification.md).
 - **Stop:** going public, the tag and the GitHub Release (notes only, no binaries) wait
   for U4.

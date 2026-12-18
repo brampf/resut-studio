@@ -153,11 +153,11 @@ checked with ImageIO metadata extraction and binary string searches.
 - One public request fixture uses an example home path for literal argument
   handling. Commit metadata contains configured authorship and attribution.
   No personal paths or account data were identified in screenshot pixels.
-  All 25 screenshots carry one of two embedded ICC profile variants with
-  display make/model data and a vendor copyright notice. A serial number was
-  not confirmed. Resolve the display metadata and the profile redistribution
-  terms for both the candidate tree and reachable history before public release
-  (decision owner and reviewer). [ICC tag registry](https://registry.color.org/tag-signatures/).
+  All 25 screenshots carried an embedded display ICC profile. The reviewer parsed
+  its `mmod` tag and found the display's make, model and a non-zero serial field,
+  which is a device identifier. The screenshots in the current tree were converted
+  to sRGB and stripped of profile and Exif metadata. The earlier versions remain in
+  the reachable history and must be resolved before publication (decision owner).
 - The release tree contains no weight files, standalone Engine binaries,
   external source submodules or package lockfiles. Checked the current asset
   and dependency list against the source tree, build project and linked
@@ -178,7 +178,7 @@ checked with ImageIO metadata extraction and binary string searches.
 | REL-006 | [README](../../README.md) followed in a clean clone and source archive as far as the sandbox allows. Independent run open with reviewer. |
 | REL-007, REL-009, REL-010, REL-014 | Retired. |
 | REL-008 | [Hosted workflow](../../.github/workflows/build.yml). Passing run and immutable tag on reviewed `main` open with user. |
-| REL-011 | [Workflow permissions and SHA pin](../../.github/workflows/build.yml), [audit](#source-and-history-audit). ICC profile and repository settings open with user. |
+| REL-011 | [Workflow permissions and SHA pin](../../.github/workflows/build.yml), [audit](#source-and-history-audit). Earlier screenshot versions in history and repository settings open with user. |
 | REL-012 | Core checks cover incompatible versions and revisions and selection rechecking before generating. |
 | REL-013 | [Two-build S4 evidence](S4-source-engine.md#review-result). Candidate stop confirmation and two-build check open with reviewer. |
 | REL-015 | Core preference round trip passed. [Replacement check](#reviewer-checks) open with reviewer. |
@@ -186,7 +186,7 @@ checked with ImageIO metadata extraction and binary string searches.
 | REL-017 | Build metadata shows arm64 `Resut Studio.app`, `de.brampf.resut.studio`, version `0.1.0`. About check open with reviewer. |
 | AT-15 | Mock and contract checks passed. UI run and accessibility open with reviewer. |
 | AT-16 | Independent [clean build](#build-repeatability), S4 update and compatibility tests. Candidate reference check and published release open with reviewer and user. |
-| AT-18 | [Provenance](../provenance/sessions.md), [notices](../../THIRD_PARTY_NOTICES.md) and [audit](#source-and-history-audit). Screenshot profile rights and independent sign-off open with user and reviewer. |
+| AT-18 | [Provenance](../provenance/sessions.md), [notices](../../THIRD_PARTY_NOTICES.md) and [audit](#source-and-history-audit). Earlier screenshot versions in history open with user, independent sign-off with reviewer. |
 | AT-21 | S4 source-build result and [second-account check](#reviewer-checks) open on candidate with reviewer. |
 | AT-22 | S4 Engine switch passed. Candidate switch and Studio replacement open with reviewer. |
 | AT-25 | Workflow and history review recorded here. Hosted and reference passes and publication review open with user and reviewer. |
