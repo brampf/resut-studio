@@ -46,7 +46,7 @@ build the app with Xcode. There is no app download, updater or signing key.
 | S3 | Verify Engine release metadata against signed fixtures (installer core, no network) | S1; Engine follow-up E2 (done 2026-12-15) | `retired` (done 2026-12-15; unused since the source-only decision, S4 removes it) |
 | S4 | Work with a source-built Engine: first-run guidance, remove the unused release verification | S2; Engine G10 part A (done 2026-12-18) | `done` (2026-12-18) |
 | S5 | Studio release pipeline and Sparkle self-update | | `retired` (user, 2026-12-18: source only) |
-| S6 | Qualification and source release: the single final UI-test and accessibility pass, clean source build, hardware/OS matrix, notices, docs, CI (G9, G10) | S2, S4 | `in-progress` |
+| S6 | Qualification and source release: the single final UI-test and accessibility pass, clean source build, hardware/OS matrix, notices, docs, CI (G9, G10) | S2, S4 | `done` (2026-12-18) |
 | S7 | P1 capability controls (editing, multi-reference, LoRA) | Engine advertises them; approved P0 | `blocked` (Engine) |
 
 Each milestone is implemented by a Codex **implementation** session on its own branch
@@ -492,8 +492,8 @@ does not depend on Engine internals for any of them.
 
 ## S6 — Qualification and source release (G9, G10)
 
-- **Status:** in-progress (2026-12-18) · **Role:** Codex implementation session · **Branch:**
-  `m/s6-qualification`
+- **Status:** done (2026-12-18) · **Candidate:** `4bd88bb` · **Role:** Codex implementation
+  session · **Branch:** `m/s6-qualification`
 - **Outcome:** Studio is release-ready on paper and on hardware. The deliverables are:
   - **the final UI-test and accessibility pass (the only one):** add the UI-test target
     with a few journeys: first run without an Engine, the generate/cancel/save
@@ -517,6 +517,34 @@ does not depend on Engine internals for any of them.
   accessibility checklist is recorded with any gaps. An independent reviewer follows the
   README for a clean source build. The checklist is complete, with every claim backed by a test
   (NFR-010).
+- **First review (`41ca6b9`):** the ordinary Xcode core suite ran 34 tests with one
+  opt-in skip and zero failures. All four UI journeys stopped at the Settings path
+  lookup. The reviewer found that the form field name came from `AXTitleUIElement`,
+  which the query did not match. CI configuration, test isolation, notices and
+  release documentation were accepted. `8c5bbd0` removed display profiles from
+  all 25 screenshots in the current tree.
+- **Checks on `6a29dca`:** contract tier, 36 pinned files match. CPU and mock tier,
+  33 passed, one real-Engine opt-in skipped, zero failures via direct XCTest after
+  sandbox macro and test manager failures. Build tier, two clean-clone Debug
+  builds, Release, a Git source archive build and the isolated UI scheme's
+  `build-for-testing` passed. The Debug bundle comparison reproduced the resource
+  matches and Debug path/signature differences recorded on `ec2bfbb`. The revised
+  UI journeys were not executed in the sandbox.
+- **Follow-up review:** the reviewer confirmed the three form fixes on `6a29dca`
+  and corrected the mock packaging, tab lookup and keyboard journey in `04eb135`.
+  The corrected keyboard test passed on its own. The complete candidate run
+  remains open. See [reviewer runs](docs/validation/S6-qualification.md#reviewer-runs).
+- **Checks on `b852fbc`:** contract tier, 36 pinned files match. CPU and mock tier,
+  34 tests with one opt-in skip and zero failures via direct XCTest. Build tier,
+  Debug, Release and clean UI `build-for-testing` passed. Verified the test
+  bundle and both mock executable signatures. UI execution and minimum-width
+  alignment remain for the reviewer.
+- **Final review (2026-12-18):** approved. The complete UI suite, core suite, real-Engine
+  checks, Studio replacement and the second-account build passed. See the
+  [final review result](docs/validation/S6-qualification.md#final-review-result).
+- **Open before publication:** a passing hosted CI run, removing earlier screenshot
+  versions with a device identifier from the history (approved by the user), and U3 and
+  U4. VoiceOver listening and system accessibility settings were not checked.
 - **Stop:** going public, the tag and the GitHub Release (notes only, no binaries) wait
   for U4.
 
@@ -537,7 +565,7 @@ decided above.
 | U0 | Approve this plan and the 2048 answer ("clients handle refusal; the Engine adds a preflight") | **Approved 2026-12-14** ("Resume Studio"); the 2048 answer is refined by the Engine's `admissible_max_square` (see Plan status) | S1 start |
 | U1 | Signing intent: Apple Developer ID or unsigned (OD-13) | **Closed 2026-12-18:** source only, no Developer ID. | None |
 | U2 | Authorize generating signing keys | **Closed 2026-12-18:** no keys; nothing is signed or updated in the app. | None |
-| U3 | Final icon and legal name review (OD-01) | Use a simple placeholder geometric eye icon for internal builds. Decide the final icon and name review before the first public release. | S6 |
+| U3 | Final icon and legal name review (OD-01) | Decide the final icon and name review before the first public release. | Publication |
 | U4 | When to make repositories public and publish v0.1.0 | Keep everything private until S6 passes. Then decide release by release. | Publication |
 | U5 | Model setup inside Studio (import/convert UI), or CLI only | CLI only for P0. Studio shows the model state and a copyable `resut model import` command. Import moves 28–50 GiB and is a rare expert step. | None (scope) |
 | U6 | Approve the proposed Engine follow-ups and their order | E3 approved and done 2026-12-14. E2 approved and planned 2026-12-14 (plain Ed25519, fixture-only test keys; production key at G10); retired 2026-12-18. E1 remains deferred. | S2 preflight, S3 |
@@ -545,5 +573,4 @@ decided above.
 
 ## Next action
 
-Codex implements S6 on `m/s6-qualification`. Claude then reviews it, runs the UI tests once
-and checks the clean source build. Publication stays with the user.
+All P0 milestones are done. Publication (U3, U4) and the hosted CI run wait for the user.

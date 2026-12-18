@@ -71,3 +71,28 @@
 - The mock CLI exercised local build selection and daemon behavior. No research
   handoff, Engine source, build internals, private stores or real Engine
   execution was involved.
+
+## 2026-12-18 · S6 implementation
+
+- Role: IMPLEMENTATION. Studio baseline `42208f2`. Inputs were the Studio
+  requirements, plan, ADRs, validation records, tracked source, tests and
+  reachable Git history. Reviewed screenshots are Studio validation outputs.
+- Engine inputs were public README and license materials at `af6d603`, plus
+  the public schemas, fixtures and license at the revisions in the
+  [pinned source records](../../tests/fixtures/engine/v1/SOURCE.md)
+  (including historical `20fcaff`, `66a060d` and `9cebce0`).
+  Verified the recorded SHA-256 handoffs against those public files.
+- Used Apple SDK declarations and GitHub's published runner and release
+  documentation. The mock CLI and synthetic audit positives supplied local
+  test data. No research handoff or exposure to the research corpus, Engine
+  implementation, private store or Benchmark occurred.
+
+## 2026-12-18 · S6 review follow-up
+
+- Role: IMPLEMENTATION. Continued from `8c5bbd0` using the Studio source, tests
+  and the reviewer's accessibility observations and test results. Engine inputs
+  were the previously recorded public contract fixtures. No new research
+  handoff or exposure to restricted source or stores occurred.
+
+- Continued from `04eb135` using the reviewer's UI results and test changes.
+  The alignment follow-up used Studio source and the pinned public contracts.

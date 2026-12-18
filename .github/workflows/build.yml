@@ -1,0 +1,33 @@
+name: Build and core tests
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  macos:
+    runs-on: xcode-27
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Verify the vendored contracts
+        working-directory: tests/fixtures/engine/v1
+        run: |
+          awk '/^`{3}text$/ { block=1; next } /^`{3}$/ { block=0 } block { print }' SOURCE.md |
+            shasum -c
+      - name: Build Release
+        run: |
+          xcodebuild -project 'macOS/Resut Studio.xcodeproj' -scheme 'Resut Studio' \
+            -configuration Release -destination 'platform=macOS,arch=arm64' \
+            -derivedDataPath build/DerivedData build
+      - name: Run core tests
+        run: |
+          unset RESUT_STUDIO_REAL_ENGINE TEST_RUNNER_RESUT_STUDIO_REAL_ENGINE
+          xcodebuild -project 'macOS/Resut Studio.xcodeproj' -scheme 'Resut Studio' \
+            -destination 'platform=macOS,arch=arm64' -derivedDataPath build/DerivedData \
+            -skip-testing:ResutStudioCoreTests/RealEngineTests test

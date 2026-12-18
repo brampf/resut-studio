@@ -1,3 +1,4 @@
+import Darwin
 import Foundation
 import os
 
@@ -351,7 +352,14 @@ public struct EngineClient: Sendable {
         do {
             let reply: IPCResponse.Reply
             do {
-                reply = try await ipc(["artifact", "export", artifact.id, "--directory", directory.path, "--json"])
+                // Foundation can shorten physical paths such as /private/tmp back to /tmp.
+                // The Engine checks every component of the supplied path for symlinks.
+                guard let physicalPath = realpath(directory.path, nil) else {
+                    throw EngineFailure.input("Studio could not resolve the PNG staging directory.")
+                }
+                defer { free(physicalPath) }
+                let path = String(cString: physicalPath)
+                reply = try await ipc(["artifact", "export", artifact.id, "--directory", path, "--json"])
             } catch let failure as EngineFailure {
                 switch failure {
                 case .command(let error), .resourceRefused(let error): throw EngineFailure.exportRefused(error)

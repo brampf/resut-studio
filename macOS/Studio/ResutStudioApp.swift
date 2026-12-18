@@ -35,6 +35,7 @@ private final class StudioAppDelegate: NSObject, NSApplicationDelegate {
 
 private struct StudioView: View {
     @Bindable var studio: StudioModel
+    @FocusState private var promptFocused: Bool
 
     var body: some View {
         VStack(spacing: 0) {
@@ -136,27 +137,37 @@ private struct StudioView: View {
         VStack(spacing: 0) {
             Form {
                 Section("Generation") {
-                    Picker("Model", selection: $studio.modelID) {
-                        if studio.modelID == nil {
-                            Text("No model available").tag(String?.none)
+                    FormRow("Model") {
+                        Spacer(minLength: 0)
+                        Picker("", selection: $studio.modelID) {
+                            if studio.modelID == nil {
+                                Text("No model available").tag(String?.none)
+                            }
+                            ForEach(studio.capabilities?.models ?? []) { model in
+                                Text(model.canGenerate ? model.name : "\(model.name) (\(model.state))")
+                                    .tag(Optional(model.id))
+                            }
                         }
-                        ForEach(studio.capabilities?.models ?? []) { model in
-                            Text(model.canGenerate ? model.name : "\(model.name) (\(model.state))")
-                                .tag(Optional(model.id))
-                        }
+                        .labelsHidden()
+                        .accessibilityLabel("Model")
                     }
                     if let model = studio.selectedModel {
                         LabeledContent("Mode", value: [model.profiles.first, model.precision.first].compactMap { $0 }.joined(separator: " / "))
                     }
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text("Prompt").accessibilityHidden(true)
-                        TextField("Enter a prompt", text: $studio.prompt, axis: .vertical)
-                            .textFieldStyle(.roundedBorder)
-                            .lineLimit(4...7)
-                            .accessibilityLabel("Prompt")
+                    Grid(alignment: .leading, verticalSpacing: 6) {
+                        GridRow { Text("Prompt").accessibilityHidden(true) }
+                        GridRow {
+                            TextField("", text: $studio.prompt, prompt: Text("Enter a prompt"), axis: .vertical)
+                                .labelsHidden()
+                                .multilineTextAlignment(.leading)
+                                .lineLimit(4...7)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .accessibilityLabel("Prompt")
+                                .modifier(VisibleTextFocus(binding: $promptFocused))
+                        }
                     }
-                    TextField("Width", text: $studio.width)
-                    TextField("Height", text: $studio.height)
+                    FormRow("Width") { FormInput("Width", text: $studio.width) }
+                    FormRow("Height") { FormInput("Height", text: $studio.height) }
                     if let model = studio.selectedModel {
                         Text("Width \(model.width.min)–\(model.width.max), multiples of \(model.width.multipleOf). Height \(model.height.min)–\(model.height.max), multiples of \(model.height.multipleOf).")
                             .font(.caption).foregroundStyle(.secondary)
@@ -166,25 +177,35 @@ private struct StudioView: View {
                                 .font(.callout).foregroundStyle(.orange)
                         }
                         if let range = model.steps {
-                            TextField("Steps (\(range.min)–\(range.max))", text: $studio.steps, prompt: Text("Engine default"))
+                            let title = "Steps (\(range.min)–\(range.max))"
+                            FormRow(title) { FormInput(title, text: $studio.steps, prompt: Text("Engine default")) }
                         }
                         if let range = model.guidance {
-                            TextField("Guidance (\(range.min.formatted())–\(range.max.formatted()))", text: $studio.guidance,
-                                      prompt: Text("Engine default"))
+                            let title = "Guidance (\(range.min.formatted())–\(range.max.formatted()))"
+                            FormRow(title) { FormInput(title, text: $studio.guidance, prompt: Text("Engine default")) }
                         }
                     }
-                    TextField("Seed", text: Binding(
-                        get: { studio.seed },
-                        set: {
-                            studio.seed = $0
-                            studio.lockSeed = true
-                        }
-                    ))
-                    .font(.system(.body, design: .monospaced))
-                    Toggle("Lock seed", isOn: $studio.lockSeed)
+                    FormRow("Seed") {
+                        FormInput("Seed", text: Binding(
+                            get: { studio.seed },
+                            set: {
+                                studio.seed = $0
+                                studio.lockSeed = true
+                            }
+                        ))
+                        .font(.system(.body, design: .monospaced))
+                    }
+                    FormRow("Lock seed") {
+                        Spacer(minLength: 0)
+                        Toggle("", isOn: $studio.lockSeed)
+                            .labelsHidden()
+                            .toggleStyle(.switch)
+                            .accessibilityLabel("Lock seed")
+                    }
                 }
             }
             .formStyle(.grouped)
+            .defaultFocus($promptFocused, true)
             .disabled(studio.generating)
             Divider()
             HStack {
@@ -275,9 +296,10 @@ private struct StudioView: View {
                 } else {
                     Form {
                         ForEach(Array(measurements.enumerated()), id: \.offset) { _, measurement in
-                            let name = measurement.metric.replacingOccurrences(of: "_", with: " ").capitalized
+                            let name = measurementName(measurement.metric)
                             VStack(alignment: .leading, spacing: 4) {
-                                LabeledContent([name, measurement.stage].compactMap { $0 }.joined(separator: " · "),
+                                let stage = measurement.stage == "model_load" ? "Model load" : measurement.stage
+                                LabeledContent([name, stage].compactMap { $0 }.joined(separator: " · "),
                                                value: measurementValue(measurement))
                                 if let reason = measurement.observation.reason {
                                     Text(reason).foregroundStyle(.secondary).font(.caption)
@@ -294,11 +316,32 @@ private struct StudioView: View {
         }
     }
 
+    private func measurementName(_ metric: String) -> String {
+        switch metric {
+        case "admission_peak": "Estimated peak memory at admission"
+        case "queue_wait": "Time in queue"
+        case "peak_memory": "Peak memory"
+        case "kernel_time": "GPU kernel time"
+        case "device_time": "Device time"
+        case "mlx_active_bytes": "MLX active memory"
+        case "mlx_cache_bytes": "MLX cached memory"
+        case "mlx_peak_bytes": "MLX peak memory"
+        case "mlx_model_load_peak_bytes": "MLX peak memory during model loading"
+        case "resident_weights_bytes": "Resident weights"
+        case "activation_allowance_bytes": "Activation allowance"
+        case "estimated_peak_bytes": "Estimated peak memory"
+        case "estimated_headroom_bytes": "Estimated memory headroom"
+        default: metric
+        }
+    }
+
     private func measurementValue(_ measurement: JobMeasurement) -> String {
         guard let value = measurement.observation.value else { return "Unavailable" }
         let display = switch measurement.unit {
         case "nanoseconds": "\((value / 1_000_000).formatted()) ms"
-        case "bytes": "\(value.formatted()) bytes"
+        case "bytes": Int64(exactly: value)?.formatted(
+            .byteCount(style: .binary, spellsOutZero: false, includesActualByteCount: true)
+        ) ?? "\(value) bytes"
         case "ratio": value.formatted(.percent)
         default: value.formatted()
         }
@@ -359,7 +402,71 @@ private struct StudioView: View {
     }
 }
 
+// Keeping the label outside the control gives its editor a stable width and its own focus outline.
+private struct FormRow<Content: View>: View {
+    let title: String
+    let labelWidth: CGFloat
+    let content: Content
+
+    init(_ title: String, labelWidth: CGFloat = 136, @ViewBuilder content: () -> Content) {
+        self.title = title
+        self.labelWidth = labelWidth
+        self.content = content()
+    }
+
+    var body: some View {
+        HStack {
+            Text(title)
+                .frame(width: labelWidth, alignment: .leading)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityHidden(true)
+            content
+        }
+    }
+}
+
+private struct FormInput: View {
+    let title: String
+    @Binding var text: String
+    var prompt: Text?
+
+    init(_ title: String, text: Binding<String>, prompt: Text? = nil) {
+        self.title = title
+        _text = text
+        self.prompt = prompt
+    }
+
+    var body: some View {
+        TextField("", text: $text, prompt: prompt)
+            .labelsHidden()
+            .multilineTextAlignment(.leading)
+            .frame(minWidth: 0, maxWidth: .infinity)
+            .accessibilityLabel(Text(title))
+            .modifier(VisibleTextFocus())
+    }
+}
+
+private struct VisibleTextFocus: ViewModifier {
+    @FocusState private var focused: Bool
+    var binding: FocusState<Bool>.Binding? = nil
+
+    func body(content: Content) -> some View {
+        let focus = binding ?? $focused
+        content
+            .textFieldStyle(.roundedBorder)
+            .focused(focus)
+            .overlay {
+                RoundedRectangle(cornerRadius: 5)
+                    .strokeBorder(focus.wrappedValue ? Color(nsColor: .keyboardFocusIndicatorColor) : .clear, lineWidth: 2)
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+            }
+    }
+}
+
 private struct EngineSettings: View {
+    private static let labelWidth: CGFloat = 240
+
     @Bindable var studio: StudioModel
     @State private var draft = EngineConfiguration()
     @State private var error: String?
@@ -368,8 +475,8 @@ private struct EngineSettings: View {
     var body: some View {
         Form {
             Section("Resut Engine") {
-                HStack {
-                    TextField("Path to resut", text: $draft.cliPath)
+                FormRow("Path to resut", labelWidth: 100) {
+                    FormInput("Path to resut", text: $draft.cliPath)
                     Button("Choose resut…", action: chooseCLI)
                 }
                 if let identity = studio.identity { LabeledContent("Selected build", value: identity.displayName) }
@@ -379,11 +486,12 @@ private struct EngineSettings: View {
             }
             Section("Advanced environment") {
                 ForEach(EngineConfiguration.Override.allCases, id: \.rawValue) { key in
-                    TextField(key.rawValue, text: Binding(
-                        get: { draft.overrides[key.rawValue, default: ""] },
-                        set: { draft.overrides[key.rawValue] = $0 }
-                    ), prompt: Text(key == .memoryBudget ? "Engine default" : "Engine default path"))
-                    .accessibilityLabel(Text(key.rawValue))
+                    FormRow(key.rawValue, labelWidth: Self.labelWidth) {
+                        FormInput(key.rawValue, text: Binding(
+                            get: { draft.overrides[key.rawValue, default: ""] },
+                            set: { draft.overrides[key.rawValue] = $0 }
+                        ), prompt: Text(key == .memoryBudget ? "Engine default" : "Engine default path"))
+                    }
                 }
                 Text("Restart the Engine after changing start-time settings. Leave fields blank for Engine defaults.")
                     .foregroundStyle(.secondary)

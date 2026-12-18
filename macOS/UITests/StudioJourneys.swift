@@ -1,0 +1,250 @@
+import CryptoKit
+import Foundation
+import XCTest
+
+@MainActor
+final class StudioJourneys: XCTestCase {
+    private let files = FileManager.default
+    private var root: URL!
+    private var app: XCUIApplication!
+    private var mockData: URL { root.appending(path: "data") }
+    private var profile: URL { root.appending(path: "profile") }
+    // The sandboxed runner quarantines files it writes, so Studio runs the mock from the test bundle.
+    private var executable: URL { Bundle(for: Self.self).resourceURL!.appending(path: "mock-engine/resut") }
+    private var mainWindow: XCUIElement { app.windows["Resut Studio"] }
+    private var settingsWindow: XCUIElement {
+        app.windows.containing(.button, identifier: "Apply").firstMatch
+    }
+
+    override func tearDown() async throws {
+        app?.terminate()
+        if let root { try files.removeItem(at: root) }
+    }
+
+    func testFirstRunAndSettingsLabels() throws {
+        try launch()
+        try wait("Studio shows first-run guidance") {
+            self.staticText(in: self.mainWindow, containing: "Studio needs the Resut Engine").exists
+        }
+        XCTAssertTrue(mainWindow.links["Open Engine README"].exists)
+        XCTAssertTrue(mainWindow.buttons["Choose resut…"].exists)
+
+        try openSettings()
+        let settings = settingsWindow
+        for name in ["Path to resut", "RESUT_MODEL_STORE_ROOT", "RESUT_DATA_ROOT",
+                     "RESUT_RUNTIME_ROOT", "RESUT_MEMORY_BUDGET_BYTES"] {
+            XCTAssertTrue(settings.textFields[name].exists, "Missing field label: \(name)")
+        }
+        XCTAssertTrue(settings.buttons["Choose resut…"].exists)
+        let apply = settings.buttons["Apply"]
+        let budget = settings.textFields["RESUT_MEMORY_BUDGET_BYTES"]
+        replace(budget, with: "invalid")
+        apply.click()
+        let error = staticText(in: settings, containing: "Enter a positive memory budget in bytes")
+        try wait("Settings reports the invalid budget") { error.exists }
+        replace(budget, with: "4096")
+        try wait("Editing the budget clears the previous error") { !error.exists }
+    }
+
+    func testGenerateSaveAndCancel() throws {
+        try launch()
+        try connect()
+        replace(prompt, with: "A pear")
+        let generate = mainWindow.buttons["Generate"]
+        let preview = mainWindow.images["Generated image"]
+        let savePNG = mainWindow.buttons["Save PNG…"]
+        generate.click()
+        try wait("The generated preview can be saved") { preview.exists && savePNG.isEnabled }
+        savePNG.click()
+        try wait("The native save panel opens") {
+            let save = self.panel(containingButton: "Save").buttons["Save"]
+            return save.exists && save.isEnabled && save.isHittable
+        }
+        panel(containingButton: "Save").buttons["Save"].click()
+        let saved = profile.appending(path: "Resut-03387165.png")
+        try wait("Studio writes the PNG and returns to the main window") {
+            self.files.fileExists(atPath: saved.path) && !self.panel(containingButton: "Save").exists
+                && generate.isEnabled && generate.isHittable
+        }
+        let digest = SHA256.hash(data: try Data(contentsOf: saved)).map { String(format: "%02x", $0) }.joined()
+        XCTAssertEqual(digest, "03387165ffd909039b63abd8deecb012b8881296a019fd4dfdcf26e47814ff4b")
+
+        try scenario("cancel")
+        generate.click()
+        let cancel = mainWindow.buttons["Cancel"]
+        try wait("The mock job can be cancelled") {
+            cancel.exists && cancel.isEnabled && self.files.fileExists(atPath: self.mockData.appending(path: "active").path)
+        }
+        cancel.click()
+        try wait("The job ends as Cancelled") {
+            self.staticText(in: self.mainWindow, containing: "Cancelled").exists && !cancel.isEnabled
+        }
+        XCTAssertTrue(preview.exists)
+    }
+
+    func testKeyboardGenerationAndMainWindowLabels() throws {
+        try launch()
+        try connect()
+        for name in ["Refresh", "Stop", "Generate", "Cancel", "Save PNG…"] {
+            XCTAssertTrue(mainWindow.buttons[name].exists, "Missing button label: \(name)")
+        }
+        for name in ["Width", "Height", "Seed"] {
+            XCTAssertTrue(mainWindow.textFields[name].exists, "Missing field label: \(name)")
+        }
+        XCTAssertTrue(mainWindow.textFields.matching(NSPredicate(format: "label BEGINSWITH %@", "Steps (")).firstMatch.exists)
+        XCTAssertTrue(mainWindow.popUpButtons["Model"].exists)
+        XCTAssertTrue(mainWindow.switches["Lock seed"].exists || mainWindow.checkBoxes["Lock seed"].exists)
+        for label in ["Preview", "Metrics", "Provenance"] {
+            // macOS reports these radio buttons as tabs to XCUITest.
+            XCTAssertTrue(mainWindow.tabs[label].exists || mainWindow.radioButtons[label].exists, "Missing tab label: \(label)")
+        }
+
+        XCTAssertTrue(prompt.exists)
+        // After Settings closes, Tab reaches the prompt without the pointer.
+        for _ in 0..<8 where !hasFocus(prompt) { app.typeKey(.tab, modifierFlags: []) }
+        XCTAssertTrue(hasFocus(prompt), "Tab does not reach the prompt")
+        app.typeText("A pear by a window")
+        try wait("Typing without clicking edits the prompt") {
+            self.prompt.value as? String == "A pear by a window"
+        }
+        app.typeKey(.return, modifierFlags: .command)
+        try wait("Command-Return generates an image") { self.mainWindow.images["Generated image"].exists }
+        let request = try Data(contentsOf: mockData.appending(path: "request"))
+        let submitted = try XCTUnwrap(JSONSerialization.jsonObject(with: request) as? [String: Any])
+        XCTAssertEqual(submitted["prompt"] as? String, "A pear by a window")
+    }
+
+    func testEngineErrorAndBusyStopConfirmation() throws {
+        try launch(scenario: "error:resource_refused")
+        try connect()
+        replace(prompt, with: "A pear")
+        mainWindow.buttons["Generate"].click()
+        let guidance = staticText(in: mainWindow, containing: "Try a smaller image")
+        try wait("The refusal includes its next step") { guidance.exists }
+        XCTAssertFalse(mainWindow.images["Generated image"].exists)
+
+        try Data().write(to: mockData.appending(path: "queued"))
+        let stop = mainWindow.buttons["Stop"]
+        try wait("Studio can request a stop") { stop.exists && stop.isEnabled }
+        stop.click()
+        try wait("Stopping with queued work requires confirmation") {
+            self.panel(containingButton: "Stop Engine").buttons["Cancel"].exists
+        }
+        panel(containingButton: "Stop Engine").buttons["Cancel"].click()
+        try wait("Stop can be dismissed") {
+            !self.panel(containingButton: "Stop Engine").exists && stop.isEnabled && stop.isHittable
+        }
+        XCTAssertTrue(files.fileExists(atPath: mockData.appending(path: "running").path))
+        stop.click()
+        try wait("Stop can be confirmed") {
+            let confirm = self.panel(containingButton: "Stop Engine").buttons["Stop Engine"]
+            return confirm.exists && confirm.isEnabled
+        }
+        panel(containingButton: "Stop Engine").buttons["Stop Engine"].click()
+        try wait("The Engine reports stopped") { self.mainWindow.buttons["Start"].exists }
+        XCTAssertFalse(files.fileExists(atPath: mockData.appending(path: "running").path))
+    }
+
+    private var prompt: XCUIElement {
+        mainWindow.descendants(matching: .any).matching(
+            NSPredicate(format: "label == %@ AND (elementType == %d OR elementType == %d)",
+                        "Prompt", XCUIElement.ElementType.textView.rawValue, XCUIElement.ElementType.textField.rawValue)
+        ).firstMatch
+    }
+
+    private func hasFocus(_ element: XCUIElement) -> Bool {
+        element.value(forKey: "hasKeyboardFocus") as? Bool == true
+    }
+
+    private func staticText(in container: XCUIElement, containing text: String) -> XCUIElement {
+        container.staticTexts.matching(NSPredicate(format: "label CONTAINS %@ OR value CONTAINS %@", text, text)).firstMatch
+    }
+
+    private func panel(containingButton name: String) -> XCUIElement {
+        let sheet = app.sheets.containing(.button, identifier: name).firstMatch
+        if sheet.exists { return sheet }
+        let dialog = app.dialogs.containing(.button, identifier: name).firstMatch
+        if dialog.exists { return dialog }
+        // A standalone NSSavePanel can appear as a window instead of a sheet.
+        return app.windows.matching(NSPredicate(format: "label != %@ AND identifier != %@", "Resut Studio", "Resut Studio"))
+            .containing(.button, identifier: name).firstMatch
+    }
+
+    private func launch(scenario value: String = "default") throws {
+        continueAfterFailure = false
+        let workspace = files.temporaryDirectory.appending(path: "StudioUI-\(UUID().uuidString)")
+        try files.createDirectory(at: workspace, withIntermediateDirectories: false,
+                                  attributes: [.posixPermissions: 0o700])
+        root = workspace
+        try files.createDirectory(at: profile, withIntermediateDirectories: false)
+        try files.createDirectory(at: mockData, withIntermediateDirectories: false)
+        let resources = try XCTUnwrap(Bundle(for: Self.self).resourceURL)
+        try files.copyItem(at: resources.appending(path: "fixtures"), to: mockData.appending(path: "fixtures"))
+        try scenario(value)
+
+        let application = XCUIApplication()
+        application.launchEnvironment["RESUT_STUDIO_REVIEW_PROFILE"] = profile.path
+        application.launch()
+        app = application
+        let marker = profile.appending(path: "session/ui-test-ready")
+        try wait("The app initialized its isolated profile") { self.files.fileExists(atPath: marker.path) }
+        try wait("Studio’s main window appears") { self.mainWindow.exists }
+    }
+
+    private func connect() throws {
+        try openSettings()
+        let settings = settingsWindow
+        let path = settings.textFields["Path to resut"]
+        replace(path, with: executable.path)
+        XCTAssertEqual(path.value as? String, executable.path)
+        replace(settings.textFields["RESUT_DATA_ROOT"], with: mockData.path)
+        let apply = settings.buttons["Apply"]
+        apply.click()
+        let selected = staticText(in: settings, containing: "0.1.3+mock.1")
+        try wait("The selected mock build is checked in Settings") {
+            selected.exists && !apply.isEnabled
+        }
+        app.typeKey("w", modifierFlags: .command)
+        let start = mainWindow.buttons["Start"]
+        try wait("Settings closes and Studio can start the mock Engine") {
+            !settings.exists && start.exists && start.isEnabled && start.isHittable
+        }
+        start.click()
+        let stop = mainWindow.buttons["Stop"]
+        try wait("The mock Engine is ready") {
+            stop.exists && stop.isEnabled
+        }
+    }
+
+    private func openSettings() throws {
+        app.typeKey(",", modifierFlags: .command)
+        try wait("Settings opens") {
+            let path = self.settingsWindow.textFields["Path to resut"]
+            return path.exists && path.isHittable
+        }
+    }
+
+    private func scenario(_ value: String) throws {
+        try value.write(to: mockData.appending(path: "scenario"), atomically: true, encoding: .utf8)
+    }
+
+    private func replace(_ field: XCUIElement, with value: String) {
+        field.click()
+        field.typeKey("a", modifierFlags: .command)
+        field.typeText(value)
+    }
+
+    private func wait(_ description: String, until condition: @escaping @MainActor () -> Bool) throws {
+        let predicate = NSPredicate { _, _ in MainActor.assumeIsolated { condition() } }
+        let expectation = XCTNSPredicateExpectation(predicate: predicate, object: nil)
+        expectation.expectationDescription = description
+        guard XCTWaiter.wait(for: [expectation], timeout: 10) == .completed else {
+            throw JourneyTimeout(condition: description)
+        }
+    }
+
+    private struct JourneyTimeout: LocalizedError {
+        let condition: String
+        var errorDescription: String? { "Timed out waiting for: \(condition)" }
+    }
+}
