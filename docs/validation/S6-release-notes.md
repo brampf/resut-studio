@@ -1,0 +1,18 @@
+# Resut Studio 0.1.0 release notes
+
+Draft for the first source release.
+
+Resut Studio is a native macOS app for generating images locally with Resut Engine.
+It shows job progress, measurements and provenance, and saves verified PNGs.
+
+Build Studio with Xcode 27 on an Apple Silicon Mac with macOS 27 or later. Follow the
+[README](../../README.md). You also need a locally built Resut Engine
+`>=0.1.0, <0.2.0` and a prepared model store. This release contains source code only.
+Studio has no updater, sends no telemetry and works offline once the Engine and its models
+are ready.
+
+The reference results cover Apple M5 Pro, 64 GB, macOS 27.3, with FLUX.2 Klein 4B and
+Z-Image-Turbo in BF16. Other configurations are unverified. Listening with VoiceOver,
+larger text, increased contrast and reduced motion are not checked. See the
+[support matrix](S6-qualification.md#support-matrix) and the
+[changelog](../../CHANGELOG.md).

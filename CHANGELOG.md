@@ -1,38 +1,36 @@
 # Changelog
 
-## Unreleased
+## 0.1.0 (unreleased)
 
-- Decided that Studio is released as source only and works with Engines the user
-  builds from source. The planned Engine installer and app updater are dropped.
-- Added the initial native Studio app and its CLI-first core for Engine discovery,
-  explicit daemon lifecycle, and capability-driven generation.
-- Pinned the Engine revision 1 public schemas and conformance fixtures at
-  `20fcaff`. Added the opt-in real-Engine core journey.
-- Added a standalone mock CLI and tests for the pinned contracts, live job
-  events, cancellation, lifecycle, error handling, and verified PNG export and save.
-- Verified the documented `artifact_export` reply with the Engine E3 release CLI.
-  The core generated and saved verified PNGs for both models, handled cancellation
-  and default-budget refusal, and stopped the isolated daemon.
-- Added queue and run status, elapsed time, and Engine measurements with
-  estimated and unavailable values identified.
-- Added effective settings, output provenance, and copy actions for the exact
-  request and a runnable CLI invocation. The last successful image remains
-  available after a later job fails.
-- Added actionable Engine errors, explicit retry for retryable outcomes, external
-  daemon and job status, and recovery of acknowledged jobs after a restart.
-- Migrated Studio preferences to revision 2, improved storage error handling
-  and bounded verified session staging. Editing a Settings field clears its
-  previous Apply error.
-- Added source-build guidance and a first-run file chooser. Studio explains
-  selection problems and shows the chosen build’s version, variant and commit.
-- Studio rechecks replaced executables and shows when the running Engine is
-  from a different build. Switching the running build uses explicit Stop and Start.
-- Removed the retired Engine release discovery and verification code. Pinned
-  the remaining revision 1 contracts to Engine `af6d603`.
-- Fixed PNG staging for session paths with symlinked ancestors.
-- Kept the prompt editor left-aligned below its label, made text focus visible,
-  and used readable metric names and memory units with exact byte counts.
-- Added an isolated mock-Engine UI suite and a hosted Release build and core test workflow.
-- Fixed VoiceOver names for form controls and kept long Settings paths in
-  their own fields. Single-line fields share a left edge in each form, and
-  focus outlines follow the editable fields.
+First source release. Build it with Xcode; there are no binaries and no updater.
+
+### Features
+
+- Native macOS app for generating images with a locally built Resut Engine, using the
+  Engine's public command line.
+- First-run file chooser for the Engine, with its version, variant and commit shown and
+  clear messages for missing, moved or incompatible builds.
+- Explicit Start and Stop of the Engine's daemon, with a confirmation while work is
+  queued or running, and a notice when the running Engine is a different build.
+- Models, precision and sizes come from the running Engine.
+- Queue and run progress, cancellation, retry where the Engine allows it, and recovery
+  of acknowledged jobs after a restart.
+- PNGs are verified before preview and saving. The last successful image stays available
+  after a later job fails.
+- Metrics with estimated and unavailable values marked, and provenance with the effective
+  settings, the exact request and a command that reproduces the image.
+- Keyboard operation for generating, cancelling and saving, and accessibility names for
+  every control in the main window and Settings.
+
+### Compatibility
+
+- Resut Engine `>=0.1.0, <0.2.0`, CLI and discovery revision 1.
+- macOS 27 or later on Apple Silicon.
+
+### Known limits
+
+- Verified on an M5 Pro with 64 GB and macOS 27.3 only.
+- Listening with VoiceOver, larger text, increased contrast and reduced motion are not
+  checked.
+- Studio was not tested with Observable or Research Engine builds or with 8-bit and 4-bit
+  model conversions on the real Engine.

@@ -9,7 +9,7 @@ Use an Apple Silicon Mac with macOS 27 or later and Xcode 27. Open Xcode once
 to finish its first-launch setup. Studio needs no developer account or
 package downloads. Engine and model setup is separate.
 
-For the first published release, clone the tagged source:
+Clone the tagged source:
 
 ```sh
 git clone --branch v0.1.0 https://github.com/brampf/resut-studio.git
