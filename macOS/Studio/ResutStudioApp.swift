@@ -4,6 +4,7 @@ import SwiftUI
 @main
 struct ResutStudioApp: App {
     @State private var studio = StudioModel()
+    @Environment(\.scenePhase) private var scenePhase
 
     var body: some Scene {
         Window("Resut Studio", id: "studio") {
@@ -11,6 +12,9 @@ struct ResutStudioApp: App {
                 .task {
                     await studio.connect()
                     await studio.monitorEngine()
+                }
+                .onChange(of: scenePhase) { _, phase in
+                    if phase == .active { Task { await studio.refreshSelectionIfNeeded() } }
                 }
                 .frame(minWidth: 760, minHeight: 540)
         }
@@ -43,13 +47,17 @@ private struct StudioView: View {
                 .background(.red.opacity(0.08))
             }
             Divider()
-            if studio.configuration.cliPath.isEmpty {
+            if studio.needsEngine {
                 ContentUnavailableView {
-                    Label("Connect Resut Engine", systemImage: "terminal")
+                    Label("Studio needs the Resut Engine", systemImage: "terminal")
                 } description: {
-                    Text("Choose a compatible Resut Engine CLI in Settings. Then start the Engine to see available models and generate images.")
+                    Text(EngineSelection.buildInstructions)
                 } actions: {
-                    SettingsLink { Text("Open Settings") }
+                    HStack {
+                        Link("Open Engine README", destination: URL(string: "https://github.com/brampf/resut-engine")!)
+                        Button("Choose resut…") { Task { await studio.chooseEngine() } }
+                            .disabled(studio.busy)
+                    }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
@@ -70,9 +78,9 @@ private struct StudioView: View {
         HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 3) {
                 Text("Engine").font(.headline)
-                if let identity = studio.capabilities?.engine ?? studio.identity {
+                if let identity = studio.identity {
                     let status = studio.daemon?.state.rawValue.capitalized ?? "Unavailable"
-                    Text("\(status) · \(identity.engineVersion) · \(identity.variant.capitalized)\(identity.dirty ? " · Dirty build" : "")")
+                    Text("\(status) · \(identity.displayName)")
                         .foregroundStyle(.secondary)
                     if let daemon = studio.daemon, daemon.state != .stopped {
                         let active = daemon.activeJob == nil ? "Idle" : "Job active"
@@ -85,13 +93,21 @@ private struct StudioView: View {
                             .font(.caption).foregroundStyle(.secondary)
                     }
                 } else {
-                    Text(studio.configuration.cliPath.isEmpty ? "CLI required" : "Disconnected")
+                    Text(studio.needsEngine ? "Engine required" : "Disconnected")
                         .foregroundStyle(.secondary)
+                }
+                if let notice = studio.daemonBuildNotice { Text(notice).font(.callout) }
+                if let error = studio.selectionError {
+                    Text(error).font(.callout).foregroundStyle(.red)
                 }
             }
             Spacer()
             if studio.connecting { ProgressView().controlSize(.small).accessibilityLabel("Checking Engine") }
-            if !studio.configuration.cliPath.isEmpty {
+            if !studio.needsEngine {
+                if !studio.hasUsableSelection {
+                    Button("Choose resut…") { Task { await studio.chooseEngine() } }
+                        .disabled(studio.busy)
+                }
                 Button("Refresh") { Task { await studio.connect() } }
                     .disabled(studio.busy)
                 if studio.daemon?.state == .stopped {
@@ -343,10 +359,12 @@ private struct EngineSettings: View {
         Form {
             Section("Resut Engine") {
                 HStack {
-                    TextField("CLI path", text: $draft.cliPath)
-                    Button("Choose…", action: chooseCLI)
+                    TextField("Path to resut", text: $draft.cliPath)
+                    Button("Choose resut…", action: chooseCLI)
                 }
-                Text("Choose the resut executable from a trusted Engine installation. Studio supports Engine 0.1.x with CLI and discovery revision 1.")
+                if let identity = studio.identity { LabeledContent("Selected build", value: identity.displayName) }
+                if let selectionError = studio.selectionError { Text(selectionError).foregroundStyle(.red) }
+                Text("Choose resut from a source build you trust. Studio supports Engine 0.1.x with CLI and discovery revision 1.")
                     .foregroundStyle(.secondary)
             }
             Section("Advanced environment") {
@@ -382,17 +400,13 @@ private struct EngineSettings: View {
         .frame(width: 560)
         .disabled(applying)
         .onAppear { draft = studio.configuration }
+        .onChange(of: studio.configuration) { _, value in draft = value }
         .onChange(of: draft) { error = nil }
     }
 
     private func chooseCLI() {
-        let panel = NSOpenPanel()
-        panel.canChooseDirectories = false
-        panel.canChooseFiles = true
-        panel.allowsMultipleSelection = false
-        panel.prompt = "Choose CLI"
         Task {
-            if await panel.begin() == .OK, let url = panel.url { draft.cliPath = url.path }
+            if let path = await StudioModel.chooseExecutable() { draft.cliPath = path }
         }
     }
 }

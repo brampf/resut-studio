@@ -1,19 +1,110 @@
 import Foundation
+import os
+
+public enum EngineSelection: Sendable {
+    case firstRun
+    case unavailable(EngineFailure, BuildIdentity? = nil)
+    case selected(EngineClient, BuildIdentity)
+
+    public static let buildInstructions = "Build it from source on this Mac using the Engine README. Then choose resut next to resutd in build/target/release inside the Engine checkout."
+
+    public static func inspect(_ configuration: EngineConfiguration, session: Session) async throws -> Self {
+        guard !configuration.cliPath.isEmpty else { return .firstRun }
+        var identity: BuildIdentity?
+        do {
+            let client = try EngineClient(configuration: configuration, session: session)
+            let reported = try await client.reportedVersion()
+            identity = reported
+            try client.accept(reported)
+            return .selected(client, reported)
+        } catch let failure as EngineFailure {
+            return .unavailable(failure, identity)
+        }
+    }
+}
 
 public struct EngineClient: Sendable {
     private let cli: CLIProcess
+    private let checked = OSAllocatedUnfairLock<Result<Void, EngineFailure>?>(initialState: nil)
     public let session: Session
 
     public init(configuration: EngineConfiguration, session: Session) throws {
         let (executable, environment) = try configuration.resolve()
-        cli = CLIProcess(executable: executable, environment: environment)
+        cli = try CLIProcess(executable: executable, environment: environment)
         self.session = session
     }
 
     public func version() async throws -> BuildIdentity {
-        let identity: BuildIdentity = try await command(["--version", "--json"])
-        try identity.checkCompatibility()
+        do {
+            let identity = try await reportedVersion()
+            try accept(identity)
+            return identity
+        } catch let failure as EngineFailure {
+            checked.withLock { $0 = .failure(failure) }
+            throw failure
+        }
+    }
+
+    fileprivate func reportedVersion() async throws -> BuildIdentity {
+        let names = [cli.executable, cli.executable.resolvingSymlinksInPath()].map { $0.lastPathComponent.lowercased() }
+        guard !names.contains("resutd"), !names.contains("resut-mcp") else { throw EngineFailure.wrongCLI }
+        let output: (bytes: Data, exit: Int32?)
+        do {
+            output = try await collect(["--version", "--json"], limit: 1_048_576, timeout: 5)
+        } catch EngineFailure.timeout {
+            throw EngineFailure.versionTimeout
+        } catch EngineFailure.protocolError {
+            throw EngineFailure.invalidVersionOutput
+        } catch EngineFailure.unavailable {
+            throw EngineFailure.notExecutable
+        }
+        guard output.exit == 0, let first = output.bytes.first(where: { ![9, 10, 13, 32].contains($0) }),
+              first == 123 || first == 91 else { throw EngineFailure.wrongCLI }
+        if let document = try? JSONDecoder().decode(ContractJSON.self, from: output.bytes),
+           document["engine_version"] == nil {
+            throw EngineFailure.wrongCLI
+        }
+        guard let identity = try? Wire.decode(BuildIdentity.self, from: output.bytes) else {
+            throw EngineFailure.invalidVersionOutput
+        }
         return identity
+    }
+
+    fileprivate func accept(_ identity: BuildIdentity) throws {
+        try identity.checkCompatibility()
+        try cli.checkExecutable()
+        try checkCompanions()
+        checked.withLock { $0 = .success(()) }
+    }
+
+    public var buildChanged: Bool {
+        do {
+            try cli.checkExecutable()
+            try checkCompanions()
+            return false
+        } catch {
+            return true
+        }
+    }
+
+    private func checkCompanions() throws {
+        let directory = cli.executable.resolvingSymlinksInPath().deletingLastPathComponent()
+        guard (try? ExecutableStamp(directory.appending(path: "resutd"))) != nil else {
+            throw EngineFailure.missingCompanion("resutd")
+        }
+        let library = directory.appending(path: "mlx.metallib")
+        guard (try? library.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true,
+              FileManager.default.isReadableFile(atPath: library.path) else {
+            throw EngineFailure.missingCompanion("mlx.metallib")
+        }
+    }
+
+    private func checkSelection() async throws {
+        if let result = checked.withLock({ $0 }) {
+            try result.get()
+        } else {
+            _ = try await version()
+        }
     }
 
     public func discover() async throws -> Capabilities {
@@ -225,16 +316,22 @@ public struct EngineClient: Sendable {
         return response.reply
     }
 
-    private func command<T: ContractDocument>(_ arguments: [String], timeout: TimeInterval = 35) async throws -> T {
+    private func collect(_ arguments: [String], limit: Int, timeout: TimeInterval) async throws -> (bytes: Data, exit: Int32?) {
         var bytes = Data()
         var exit: Int32?
-        for try await output in cli.run(arguments, limit: 1_048_576, timeout: timeout) {
+        for try await output in cli.run(arguments, limit: limit, timeout: timeout) {
             switch output {
             case .data(let data): bytes = data
             case .exit(let code): exit = code
             }
         }
         try Task.checkCancellation()
+        return (bytes, exit)
+    }
+
+    private func command<T: ContractDocument>(_ arguments: [String], timeout: TimeInterval = 35) async throws -> T {
+        try await checkSelection()
+        let (bytes, exit) = try await collect(arguments, limit: 1_048_576, timeout: timeout)
         if let error = try? Wire.decode(StructuredError.self, from: bytes) {
             try Wire.requireRevision(error.errorRevision)
             throw EngineFailure(engine: error)

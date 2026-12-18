@@ -51,6 +51,18 @@ public struct BuildIdentity: Codable, Sendable {
     public let compilerFlags: [String]
     public let binarySha256: String?
 
+    public var displayName: String {
+        "\(engineVersion) · \(variant.capitalized) · \(gitCommit.prefix(8))" + (dirty ? " · Dirty build" : "")
+    }
+
+    fileprivate func matchesBuild(_ other: Self) -> Bool {
+        // The CLI and daemon are separate executables with their own digests.
+        engineVersion == other.engineVersion && gitCommit == other.gitCommit && dirty == other.dirty &&
+        target == other.target && toolchain == other.toolchain && cargoLockSha256 == other.cargoLockSha256 &&
+        profile == other.profile && variant == other.variant &&
+        Set(features) == Set(other.features) && compilerFlags == other.compilerFlags
+    }
+
     private static let semver = #"\A(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(?:-((?:0|[1-9][0-9]*|[0-9]*[A-Za-z-][0-9A-Za-z-]*)(?:\.(?:0|[1-9][0-9]*|[0-9]*[A-Za-z-][0-9A-Za-z-]*))*))?(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?\z"#
 
     public func checkCompatibility() throws {
@@ -58,7 +70,7 @@ public struct BuildIdentity: Codable, Sendable {
         let version = base[0].split(separator: ".")
         guard Wire.matches(engineVersion, Self.semver), version.count == 3,
               version[0] == "0", version[1] == "1", version[2] != "0" || base.count == 1 else {
-            throw EngineFailure.incompatible("Engine \(engineVersion). Studio supports Engine >=0.1.0, <0.2.0.")
+            throw EngineFailure.incompatible("Found Engine \(engineVersion). Studio supports Engine >=0.1.0, <0.2.0. Choose a supported resut build.")
         }
     }
 }
@@ -166,6 +178,11 @@ public struct DaemonStatus: Codable, Sendable {
     public let maintenanceLocked: Bool
 
     public var hasWork: Bool { activeJob != nil || waitingJobs > 0 }
+
+    public func buildNotice(comparedTo selected: BuildIdentity) -> String? {
+        guard state != .stopped, !engine.matchesBuild(selected) else { return nil }
+        return "The running Engine is from a different build (\(engine.displayName)). To use the selected build, stop the Engine, then start it again."
+    }
 }
 
 public struct GenerationRequest: Codable, Sendable {

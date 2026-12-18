@@ -58,3 +58,16 @@
   stores or the research corpus occurred. Per-file input hashes are in the
   [Engine source record](../../tests/fixtures/engine/v1/SOURCE.md). The discovery
   response fixture was authored in Studio for offline replay.
+
+## 2026-12-18 · S4 implementation
+
+- Role IMPLEMENTATION. Studio baseline `ee6c6c8`, including `AGENTS.md`,
+  the full plan, referenced requirements, README, ADRs, S1–S3 validation,
+  source and tests.
+- Engine inputs at `af6d603` were the public README, schemas and fixtures,
+  ADRs and G10 support validation. The retained revision 1 files matched
+  byte for byte. The [source record](../../tests/fixtures/engine/v1/SOURCE.md)
+  lists their SHA-256 digests.
+- The mock CLI exercised local build selection and daemon behavior. No research
+  handoff, Engine source, build internals, private stores or real Engine
+  execution was involved.

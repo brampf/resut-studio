@@ -19,13 +19,36 @@ private struct MockCLI {
     }
 
     func run() throws -> Int32 {
+        if exists("record-commands") {
+            let descriptor = open(state("commands").path, O_WRONLY | O_APPEND | O_CREAT, 0o600)
+            guard descriptor >= 0 else { throw FixtureError.missing }
+            let log = FileHandle(fileDescriptor: descriptor, closeOnDealloc: true)
+            try log.write(contentsOf: Data((arguments.joined(separator: " ") + "\n").utf8))
+        }
         switch arguments {
         case ["--version", "--json"]:
+            switch scenario {
+            case "wrong":
+                print("Another program 1.0")
+                return 0
+            case "invalid-version":
+                print("{\"engine_version\":")
+                return 0
+            case "large-version":
+                try FileHandle.standardOutput.write(contentsOf: Data(repeating: 123, count: 1_048_577))
+                return 0
+            case "hang-version":
+                signal(SIGTERM, SIG_IGN)
+                sleep(60)
+                return 0
+            default: break
+            }
             try emit(identity())
         case ["status", "--json"]:
             try emit(status())
         case ["start", "--json"]:
             try Data().write(to: state("running"))
+            if scenario == "other-daemon" { try Data().write(to: state("selected-start")) }
             if exists("request") { try Data().write(to: state("restarted")) }
             try emit(status())
         case ["stop", "--json"]:
@@ -201,15 +224,25 @@ private struct MockCLI {
     private func identity() throws -> Object {
         var identity = try fixture("build-identity", "version-with-build-metadata")
         identity["engine_version"] = scenario == "version" ? "0.2.0" : "0.1.3+mock.1"
-        identity["dirty"] = scenario == "dirty"
+        identity["dirty"] = ["dirty", "rebuilt"].contains(scenario)
+        if scenario == "rebuilt" { identity["git_commit"] = String(repeating: "c", count: 40) }
         identity["variant"] = scenario == "minimal" ? "minimal" : "standard"
         identity["features"] = scenario == "minimal" ? [] : ["telemetry"]
         return identity
     }
 
+    private func daemonIdentity() throws -> Object {
+        var value = try identity()
+        value["binary_sha256"] = String(repeating: "d", count: 64)
+        if scenario == "other-daemon", !exists("selected-start") {
+            value["git_commit"] = String(repeating: "e", count: 40)
+        }
+        return value
+    }
+
     private func capabilities() throws -> Object {
         var value = try fixture("capabilities", "minimal")
-        value["engine"] = try identity()
+        value["engine"] = try daemonIdentity()
         switch scenario {
         case "discovery": value["discovery_revision"] = 2
         case "cli":
@@ -233,14 +266,14 @@ private struct MockCLI {
         var value = try fixture("daemon-status", "ready-with-work")
         value["state"] = exists("running") ? "ready" : "stopped"
         value["active_job"] = exists("active") ? job as Any : NSNull()
-        value["waiting_jobs"] = 0
-        value["engine"] = try identity()
+        value["waiting_jobs"] = exists("queued") ? 1 : 0
+        value["engine"] = try exists("running") ? daemonIdentity() : identity()
         return value
     }
 
     private func result(label: String) throws -> Object {
         var value = try fixture("generation-result", label)
-        value["engine"] = try identity()
+        value["engine"] = try daemonIdentity()
         if label == "succeeded" {
             let request = try object(JSONSerialization.jsonObject(with: Data(contentsOf: state("request"))))
             let parameters = try object(request["parameters"])
@@ -272,7 +305,7 @@ private struct MockCLI {
 
     private func snapshot(state jobState: String) throws -> Object {
         var value = try fixture("job-snapshot", "queued")
-        value["engine"] = try identity()
+        value["engine"] = try daemonIdentity()
         value["state"] = jobState
         value["request"] = try JSONSerialization.jsonObject(with: Data(contentsOf: state("request")))
         if ["succeeded", "cancelled", "interrupted"].contains(jobState) { value["outcome"] = try result(label: jobState)["outcome"] }

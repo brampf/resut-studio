@@ -2,9 +2,9 @@
 
 Requirements: [docs/requirements/Resut_Studio_Requirements.md](docs/requirements/Resut_Studio_Requirements.md).
 Roles and review flow: [AGENTS.md](AGENTS.md). Engine interface baseline:
-`brampf/resut-engine` main `66a060d` (E3 merged, 2026-12-14). The baseline covers its
-README, `schemas/v1` with fixtures, and ADRs 0001–0020. Studio uses only that public
-interface.
+`brampf/resut-engine` main `af6d603` (G10 part A, 2026-12-18). The baseline covers its
+README, `schemas/v1` with fixtures, public ADRs and G10 support validation.
+Studio uses only that public interface.
 (The plan was first written against G6, commit `c5b8643` before the history
 rewrite, `9330b49` after it.)
 
@@ -95,6 +95,10 @@ reads the Engine's private store.
    file to a location the user picks, and never touches the Engine artifact (UI-005).
 7. **Update.** The user updates the Engine by building a newer version and, if its
    location changes, selecting the new path. Studio checks the version again (step 2).
+   The build files stay together. If a running daemon reports a different build,
+   Studio shows both identities and keeps status and compatible generation available.
+   The user can stop and start the daemon to use the selected build.
+   See [ADR 0006](docs/adr/0006-source-engine-builds.md).
 
 ## Decision: 2048 capability versus budget
 
@@ -179,7 +183,7 @@ does not depend on Engine internals for any of them.
   core framework target without UI code, plus its unit-test target. Tests use a mock CLI executable built
   as a separate test-helper target, which replays the vendored Engine fixtures. It uses no
   Python and no shell scripts (ARC-002: builds without sibling checkouts).
-- **Contract pinning:** copy `schemas/v1` and `schemas/fixtures` from Engine `66a060d`
+- **Contract pinning:** copy `schemas/v1` and `schemas/fixtures` from Engine `af6d603`
   into `tests/fixtures/engine/v1/`, with a `SOURCE.md` recording the Engine commit and the
   SHA-256 of each file. Tests decode every labelled fixture with Studio's Codable types
   and compare against `valid`. Studio rejects non-object JSON and unknown revisions.

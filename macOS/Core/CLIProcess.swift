@@ -1,8 +1,16 @@
+import Darwin
 import Foundation
 import os
 
 public enum EngineFailure: LocalizedError, Sendable {
     case missingCLI
+    case missingExecutable
+    case notExecutable
+    case wrongCLI
+    case invalidVersionOutput
+    case versionTimeout
+    case missingCompanion(String)
+    case buildChanged
     case input(String)
     case incompatible(String)
     case unavailable(String)
@@ -35,7 +43,21 @@ public enum EngineFailure: LocalizedError, Sendable {
     public var errorDescription: String? {
         switch self {
         case .missingCLI:
-            "Choose the Resut Engine CLI in Settings."
+            "Studio needs the Resut Engine."
+        case .missingExecutable:
+            "The selected file is missing. If the build moved or was deleted, rebuild the Engine or choose another resut file."
+        case .notExecutable:
+            "The selected item isn’t an executable file. Choose the resut file from a complete Engine build."
+        case .wrongCLI:
+            "The selected file isn’t the Resut Engine CLI. Choose resut next to resutd in the Engine build."
+        case .invalidVersionOutput:
+            "The selected file returned invalid version information. Rebuild the Engine or choose another resut file."
+        case .versionTimeout:
+            "The selected file didn’t respond to the version check. Rebuild the Engine or choose another resut file."
+        case .missingCompanion(let name):
+            "The Engine build is missing a usable \(name). Follow the Engine README to rebuild, or choose resut from a complete build."
+        case .buildChanged:
+            "The selected Engine changed. Refresh to check the build again."
         case .input(let message), .incompatible(let message), .protocolError(let message):
             message
         case .unavailable(let message):
@@ -123,15 +145,18 @@ public struct EngineConfiguration: Codable, Equatable, Sendable {
     }
 
     func resolve() throws -> (URL, [String: String]) {
+        (try selectionURL(), try environment())
+    }
+
+    func selectionURL() throws -> URL {
         guard Self.isAbsolutePath(cliPath) else {
             if cliPath.isEmpty { throw EngineFailure.missingCLI }
             throw EngineFailure.input("Enter an absolute path to the Resut Engine CLI.")
         }
-        let url = URL(fileURLWithPath: cliPath)
-        let values = try? url.resolvingSymlinksInPath().resourceValues(forKeys: [.isRegularFileKey])
-        guard values?.isRegularFile == true, FileManager.default.isExecutableFile(atPath: cliPath) else {
-            throw EngineFailure.input("The configured Resut Engine CLI is missing or is not executable.")
-        }
+        return URL(fileURLWithPath: cliPath)
+    }
+
+    func environment() throws -> [String: String] {
         var environment = ProcessInfo.processInfo.environment
         for key in Override.allCases { environment.removeValue(forKey: key.rawValue) }
         for (name, value) in overrides {
@@ -148,7 +173,30 @@ public struct EngineConfiguration: Codable, Equatable, Sendable {
             }
             environment[name] = value
         }
-        return (url, environment)
+        return environment
+    }
+}
+
+struct ExecutableStamp: Equatable, Sendable {
+    let device: Int32
+    let inode: UInt64
+    let size: Int64
+    let times: [Int]
+
+    init(_ url: URL) throws {
+        var info = stat()
+        guard stat(url.path, &info) == 0 else {
+            if errno == ENOENT || errno == ENOTDIR { throw EngineFailure.missingExecutable }
+            throw EngineFailure.notExecutable
+        }
+        guard info.st_mode & S_IFMT == S_IFREG, FileManager.default.isExecutableFile(atPath: url.path) else {
+            throw EngineFailure.notExecutable
+        }
+        device = info.st_dev
+        inode = info.st_ino
+        size = info.st_size
+        times = [info.st_mtimespec.tv_sec, info.st_mtimespec.tv_nsec,
+                 info.st_ctimespec.tv_sec, info.st_ctimespec.tv_nsec]
     }
 }
 
@@ -160,6 +208,17 @@ struct CLIProcess: Sendable {
 
     let executable: URL
     let environment: [String: String]
+    private let stamp: ExecutableStamp
+
+    init(executable: URL, environment: [String: String]) throws {
+        self.executable = executable
+        self.environment = environment
+        stamp = try ExecutableStamp(executable)
+    }
+
+    func checkExecutable() throws {
+        guard try ExecutableStamp(executable) == stamp else { throw EngineFailure.buildChanged }
+    }
 
     func run(_ arguments: [String], jsonl: Bool = false, limit: Int,
              timeout: TimeInterval) -> AsyncThrowingStream<Output, Error> {
@@ -180,10 +239,11 @@ struct CLIProcess: Sendable {
     private struct Child {
         var process: Process?
         var cancelled = false
+        var timedOut = false
 
         mutating func terminate() {
             cancelled = true
-            if let process, process.isRunning { process.terminate() }
+            if let process, process.isRunning { kill(process.processIdentifier, SIGKILL) }
         }
     }
 
@@ -199,20 +259,24 @@ struct CLIProcess: Sendable {
         process.standardOutput = pipe
         process.standardError = FileHandle.nullDevice
 
-        do {
-            try child.withLock {
-                guard !$0.cancelled else { throw CancellationError() }
+        try child.withLock {
+            guard !$0.cancelled else { throw CancellationError() }
+            try checkExecutable()
+            do {
                 try process.run()
-                $0.process = process
+            } catch {
+                throw EngineFailure.unavailable("Could not launch the configured CLI.")
             }
-        } catch {
-            throw EngineFailure.unavailable("Could not launch the configured CLI.")
+            $0.process = process
         }
 
         let timer = DispatchSource.makeTimerSource()
         timer.schedule(deadline: .now() + timeout)
         timer.setEventHandler {
-            child.withLock { $0.terminate() }
+            child.withLock {
+                $0.timedOut = true
+                $0.terminate()
+            }
         }
         timer.resume()
         defer {
@@ -223,9 +287,14 @@ struct CLIProcess: Sendable {
         }
 
         var pending = Data()
+        var descriptor = pollfd(fd: pipe.fileHandleForReading.fileDescriptor, events: Int16(POLLIN), revents: 0)
         // availableData returns after a pipe write. A fixed-length read can hold
         // small JSONL events until the CLI exits and prevent live cancellation.
         while true {
+            if child.withLock({ $0.cancelled }) { break }
+            let ready = poll(&descriptor, 1, 100)
+            if ready == 0 || (ready < 0 && errno == EINTR) { continue }
+            guard ready > 0 else { throw EngineFailure.protocolError("Could not read the Engine output.") }
             let chunk = pipe.fileHandleForReading.availableData
             if chunk.isEmpty { break }
             pending.append(chunk)
@@ -244,9 +313,7 @@ struct CLIProcess: Sendable {
             }
         }
         process.waitUntilExit()
-        if process.terminationReason == .uncaughtSignal && process.terminationStatus == SIGTERM {
-            throw EngineFailure.timeout
-        }
+        if child.withLock({ $0.timedOut }) { throw EngineFailure.timeout }
         if jsonl {
             guard pending.isEmpty else { throw EngineFailure.protocolError("Truncated Engine JSONL line.") }
         } else {

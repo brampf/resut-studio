@@ -6,13 +6,14 @@ import UniformTypeIdentifiers
 
 @Observable @MainActor
 final class StudioModel {
-    private let preferences = Preferences()
+    private let preferences: Preferences
     private var session: Session?
     private var client: EngineClient?
     private(set) var configuration = EngineConfiguration()
     private(set) var identity: BuildIdentity?
     private(set) var capabilities: Capabilities?
     private(set) var daemon: DaemonStatus?
+    private(set) var selectionError: String?
     private(set) var connecting = false
     private(set) var generating = false
     private(set) var cancelling = false
@@ -57,18 +58,33 @@ final class StudioModel {
 
     var selectedModel: ModelCapability? { capabilities?.models.first { $0.id == modelID } }
     var busy: Bool { connecting || generating || cancelling }
+    var needsEngine: Bool { configuration.cliPath.isEmpty }
+    var hasUsableSelection: Bool { client != nil }
+    var daemonBuildNotice: String? { identity.flatMap { daemon?.buildNotice(comparedTo: $0) } }
     var canGenerate: Bool {
         !busy && daemon?.state == .ready && daemon?.maintenanceLocked == false &&
         selectedModel?.canGenerate == true && !prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
     init() {
+        #if DEBUG
+        let reviewProfile = ProcessInfo.processInfo.environment["RESUT_STUDIO_REVIEW_PROFILE"]
+        preferences = reviewProfile == nil ? Preferences() : Preferences(defaults: ReviewDefaults())
+        #else
+        let reviewProfile: String? = nil
+        preferences = Preferences()
+        #endif
         do {
             configuration = try preferences.load()
-            let support = try FileManager.default.url(
-                for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true
-            )
-            let directory = support.appending(path: "de.brampf.resut.studio/session", directoryHint: .isDirectory)
+            let directory: URL
+            if let reviewProfile {
+                directory = URL(fileURLWithPath: reviewProfile, isDirectory: true).appending(path: "session")
+            } else {
+                let support = try FileManager.default.url(
+                    for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true
+                )
+                directory = support.appending(path: "de.brampf.resut.studio/session", directoryHint: .isDirectory)
+            }
             session = try Session(directory: directory, clearPrevious: true)
         } catch {
             self.error = error.localizedDescription
@@ -87,6 +103,8 @@ final class StudioModel {
         connecting = true
         defer { connecting = false }
         clearError()
+        confirmStop = false
+        selectionError = nil
         connectionRevision += 1
         externalJob = nil
         externalJobID = nil
@@ -94,16 +112,47 @@ final class StudioModel {
         daemon = nil
         capabilities = nil
         identity = nil
-        guard !configuration.cliPath.isEmpty else { return }
         do {
-            let client = try EngineClient(configuration: configuration, session: session)
-            identity = try await client.version()
-            self.client = client
-            daemon = try await client.status()
-            if daemon?.state == .ready { updateCapabilities(try await client.capabilities()) }
+            switch try await EngineSelection.inspect(configuration, session: session) {
+            case .firstRun:
+                break
+            case .unavailable(let failure, let identity):
+                self.identity = identity
+                selectionError = failure.localizedDescription
+            case .selected(let client, let identity):
+                self.identity = identity
+                self.client = client
+                daemon = try await client.status()
+                if daemon?.state == .ready { updateCapabilities(try await client.capabilities()) }
+            }
         } catch {
-            report(error, retry: { [weak self] in await self?.connect() })
+            if !Task.isCancelled { selectionError = error.localizedDescription }
         }
+    }
+
+    func refreshSelectionIfNeeded() async {
+        guard !needsEngine, client?.buildChanged != false else { return }
+        await connect()
+    }
+
+    func chooseEngine() async {
+        guard !busy, let path = await Self.chooseExecutable() else { return }
+        var value = configuration
+        value.cliPath = path
+        do {
+            try await apply(value)
+        } catch {
+            report(error)
+        }
+    }
+
+    static func chooseExecutable() async -> String? {
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = false
+        panel.canChooseFiles = true
+        panel.allowsMultipleSelection = false
+        panel.prompt = "Choose resut"
+        return await panel.begin() == .OK ? panel.url?.path : nil
     }
 
     func monitorEngine() async {
@@ -120,6 +169,12 @@ final class StudioModel {
         let status: DaemonStatus
         do {
             status = try await client.status()
+        } catch EngineFailure.buildChanged {
+            return
+        } catch EngineFailure.missingExecutable {
+            return
+        } catch EngineFailure.notExecutable {
+            return
         } catch {
             if revision == connectionRevision, !connecting, !Task.isCancelled {
                 daemon = nil
@@ -137,9 +192,19 @@ final class StudioModel {
             let job = try? await client.jobStatus(tracked)
             if revision == connectionRevision, !connecting, !generating { externalJob = job ?? externalJob }
         }
-        if refreshCapabilities, let latest = try? await client.capabilities(),
-           revision == connectionRevision, !connecting {
-            updateCapabilities(latest)
+        if refreshCapabilities {
+            do {
+                let latest = try await client.capabilities()
+                if revision == connectionRevision, !connecting {
+                    updateCapabilities(latest)
+                    selectionError = nil
+                }
+            } catch {
+                if revision == connectionRevision, !connecting, !Task.isCancelled {
+                    capabilities = nil
+                    selectionError = error.localizedDescription
+                }
+            }
         }
     }
 
@@ -181,6 +246,8 @@ final class StudioModel {
     }
 
     func generate() async {
+        guard !busy else { return }
+        await refreshSelectionIfNeeded()
         guard canGenerate, let model = selectedModel else { return }
         do {
             let seed = lockSeed ? self.seed.lowercased() : GenerationRequest.randomSeed()
@@ -198,6 +265,8 @@ final class StudioModel {
     }
 
     private func run(_ request: GenerationRequest) async {
+        guard !busy else { return }
+        await refreshSelectionIfNeeded()
         guard !busy, let client else { return }
         generating = true
         defer {
@@ -229,6 +298,7 @@ final class StudioModel {
             jobState = nil
         }
         if let latest = try? await client.capabilities() { updateCapabilities(latest) }
+        else { capabilities = nil }
         daemon = try? await client.status()
     }
 
@@ -357,3 +427,15 @@ final class StudioModel {
         return number
     }
 }
+
+#if DEBUG
+private final class ReviewDefaults: UserDefaults {
+    private var preferences: Data?
+
+    override func data(forKey defaultName: String) -> Data? { preferences }
+
+    override func set(_ value: Any?, forKey defaultName: String) {
+        preferences = value as? Data
+    }
+}
+#endif

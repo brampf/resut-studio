@@ -142,7 +142,7 @@ final class RealEngineTests: XCTestCase {
 
     private func daemonPID(runtimeRoot: URL) async throws -> pid_t {
         // Identify only the daemon listening on this test's private endpoint.
-        let lsof = CLIProcess(executable: URL(fileURLWithPath: "/usr/sbin/lsof"), environment: [:])
+        let lsof = try CLIProcess(executable: URL(fileURLWithPath: "/usr/sbin/lsof"), environment: [:])
         let endpoint = runtimeRoot.appending(path: "s").path
         var matches: Set<pid_t> = []
         for try await output in lsof.run(["-nP", "-a", "-c", "resutd", "-U", "-Fpn"], limit: 1_048_576, timeout: 10) {
@@ -160,8 +160,8 @@ final class RealEngineTests: XCTestCase {
 }
 
 func runCopiedInvocation(_ invocation: String, temporaryDirectory: URL) async throws -> GenerationResult {
-    let shell = CLIProcess(executable: URL(fileURLWithPath: "/bin/sh"),
-                           environment: ["TMPDIR": temporaryDirectory.path])
+    let shell = try CLIProcess(executable: URL(fileURLWithPath: "/bin/sh"),
+                               environment: ["TMPDIR": temporaryDirectory.path])
     var bytes = Data()
     var exit: Int32?
     for try await output in shell.run(["-c", invocation], limit: 1_048_576, timeout: 180) {

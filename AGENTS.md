@@ -4,8 +4,8 @@
 
 - What this is: [README.md](README.md).
 - Requirements baseline (authoritative, stable IDs): [docs/requirements/Resut_Studio_Requirements.md](docs/requirements/Resut_Studio_Requirements.md).
-- Open milestones, owners and the exact next action: `PLAN.md` (created when the first milestone is agreed; none open yet).
-- Provenance and license records: `docs/provenance/` (created by the first milestone that needs them; follow the Engine's published clean-room process).
+- Open milestones, owners and the exact next action: [PLAN.md](PLAN.md).
+- Session records: [docs/provenance/](docs/provenance/). Follow the Engine's published clean-room process.
 
 Resut Studio builds on the Resut Engine only through the Engine's public CLI and
 machine-readable schemas (UI-001). It has no library or
@@ -38,9 +38,8 @@ clean-room).
 - No model weights, tokens or large fixtures in Git. Small deterministic fixtures go
   in `tests/fixtures/`; large/raw evidence in ignored `artifacts/` with a provenance
   note; model downloads use the user's normal Hugging Face cache, never implicit.
-- Generated output goes to ignored `build/` (Cargo target via `CARGO_TARGET_DIR=build/target`
-  once a workspace exists). Spike code lives in `drafts/<gate>/`; production code must
-  never depend on `drafts/`.
+- Generated output goes to ignored `build/`. Spike code lives in `drafts/<gate>/`.
+  Production code must be independent of `drafts/`.
 - Studio and the Engine are source-only (user, 2026-12-18): never publish app binaries,
   add an updater, or download, build, install or update the Engine from Studio.
 - Never change system settings, permissions or global config to make a test pass.
@@ -61,13 +60,11 @@ clean-room).
 
 ## Verify and deliver
 
-- No product code exists yet. The first implementation milestone creates the Xcode
-  project (or SwiftPM package) with a mock-CLI fixture and real tests; do not add
-  placeholder tests. Build products go to `build/` (`-derivedDataPath build/DerivedData`).
-- Expected commands once the project exists (keep README in sync): focused
-  `xcodebuild test -only-testing:<target/class>`; full suite `xcodebuild test` for all
-  test plans including the small UI suite. UI and lifecycle claims need observation
-  in the running app; a build or mock alone does not establish them.
+- The Xcode project is under `macOS/` with core tests and a mock CLI.
+  Build products go to `build/` (`-derivedDataPath build/DerivedData`).
+- Use the full `xcodebuild test` command in the README or append
+  `-only-testing:<target/class>` for focused checks. S6 adds automated UI tests.
+  Verify UI and lifecycle behavior in the running app.
 - Work happens on a branch per milestone (`m/<ID>-short-name`, spikes `spike/<gate>`).
   Commit each coherent, checked slice with tests and docs. Pushing the milestone branch
   to the private `origin` is allowed for backup.
