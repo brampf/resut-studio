@@ -38,7 +38,7 @@ The user decisions at the end only block the milestones named there.
 | S2 | Complete P0 generation client: progress, metrics, provenance, every error, accessibility | S1; E1 for size preflight (optional) | `done` |
 | S3 | Verify Engine release metadata against signed fixtures (installer core, no network) | S1; Engine follow-up E2 (done 2026-12-15) | `done` |
 | S4 | Managed Engine install, upgrade and rollback from official GitHub Releases | S3; a real signed Engine release | `blocked` (Engine G10 release) |
-| S5 | Studio release pipeline and Sparkle self-update (G10 for the app) | S2; decisions U1–U2 | `blocked` (U1, U2) |
+| S5 | Studio release pipeline and Sparkle self-update (G10 for the app) | S2; decisions U1–U2 | `deferred` (user, 2026-12-18: no Developer ID or Sparkle yet) |
 | S6 | G9 qualification: the single final UI-test and accessibility pass, clean install, hardware/OS matrix, notices, docs | S2, S4, S5 | `todo` |
 | S7 | P1 capability controls (editing, multi-reference, LoRA) | Engine advertises them; approved P0 | `blocked` (Engine) |
 
@@ -466,7 +466,8 @@ does not depend on Engine internals for any of them.
 
 ## S5 — Studio release pipeline and self-update
 
-- **Status:** blocked (U1 signing intent, U2 key authorization) · **Role:** Codex
+- **Status:** deferred (user decision 2026-12-18: stay unsigned without Sparkle while
+  local testing continues; revisit U1/U2 before any release) · **Role:** Codex
   implementation session · **Branch:** `m/s5-app-release`
 - **Outcome:** GitHub Actions builds, tests and packages Studio and signs the Sparkle feed
   and archive. Studio updates itself from its official Releases under the intended
@@ -475,7 +476,9 @@ does not depend on Engine internals for any of them.
 - **Do:** add Sparkle 2 (pinned) with EdDSA feed and archive signatures and a pinned
   public key. Add CI with pinned Actions and least privilege, plus a staging verification
   of the asset set, digests and signatures. Document key backup, rotation and recovery.
-  Updating the app never touches the Engine.
+  Updating the app never touches the Engine. **Debug builds never include or start the
+  updater** (user, 2026-12-18): no Sparkle framework, feed URL, scheduled check or update
+  notification in the Debug configuration; only Release builds carry Sparkle.
 - **Acceptance:** run on a physical Mac against a **private staging feed**: old→new app
   update preserves settings and the selected Engine, and the same Engine binary hash is
   seen before and after. An altered feed or archive is rejected. A failed build cannot
@@ -523,8 +526,8 @@ decided above.
 | ID | Decision | Recommendation | Blocks |
 |---|---|---|---|
 | U0 | Approve this plan and the 2048 answer ("clients handle refusal; the Engine adds a preflight") | **Approved 2026-12-14** ("Resume Studio"); the 2048 answer is refined by the Engine's `admissible_max_square` (see Plan status) | S1 start |
-| U1 | Signing intent: get an Apple Developer ID for signing and notarization, or stay unsigned (OD-13) | Get a Developer ID before S5. Unsigned apps cannot reliably self-update or run a downloaded Engine under Gatekeeper, and the requirements forbid bypasses. Until then, use manual installs only. | S5, possibly S4 |
-| U2 | Authorize generating the signing keys: a Studio Sparkle key and the Engine manifest key | Use separate keys per product (REL-011), kept in the Keychain with an offline backup. Decided 2026-12-14: E2 uses fixture-only test keys; the Engine production key is created at G10, the Studio key with S5. | S3 fixtures (Engine side), S5 |
+| U1 | Signing intent: get an Apple Developer ID for signing and notarization, or stay unsigned (OD-13) | **Decided 2026-12-18: stay unsigned for now**; more local testing comes before any release. Manual, local installs only; S5 is deferred and S4's managed install of downloaded Engines stays blocked. Revisit before the first release. | S5, possibly S4 |
+| U2 | Authorize generating the signing keys: a Studio Sparkle key and the Engine manifest key | Use separate keys per product (REL-011), kept in the Keychain with an offline backup. Decided 2026-12-14: E2 uses fixture-only test keys; the Engine production key is created at G10. **2026-12-18: no Studio Sparkle key for now** (Sparkle deferred with S5); when Sparkle comes, Debug builds never include or start it. | S3 fixtures (Engine side), S5 |
 | U3 | Final icon and legal name review (OD-01) | Use a simple placeholder geometric eye icon for internal builds. Decide the final icon and name review before the first public release. | S6 |
 | U4 | When to make repositories public and publish v0.1.0 | Keep everything private until S6 passes. Then decide release by release. | Publication |
 | U5 | Model setup inside Studio (import/convert UI), or CLI only | CLI only for P0. Studio shows the model state and a copyable `resut model import` command. Import moves 28–50 GiB and is a rare expert step. | None (scope) |
@@ -532,7 +535,6 @@ decided above.
 
 ## Next action
 
-S3 is done. The remaining Studio milestones wait on outside inputs: S4 needs a real
-signed Engine release (Engine G10, which provisions the production key), S5 needs
-decisions U1 (Developer ID) and U2 (Studio Sparkle key), and S6 follows S4 and S5.
-The user decides what comes next.
+S3 is done. By the user's decision of 2026-12-18 Studio stays unsigned and without
+Sparkle while local testing continues: S5 is deferred, S4 needs a real signed Engine
+release (Engine G10) and S6 follows them. The user decides what comes next.
