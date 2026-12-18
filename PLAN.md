@@ -303,7 +303,7 @@ does not depend on Engine internals for any of them.
 
 ## S2 — Complete P0 generation client
 
-- **Status:** done (merged 2026-12-14) · **Candidate:** `b8a4bb6` · **Role:** Codex implementation session · **Branch:** `m/s2-generation-client`
+- **Status:** done (merged 2026-12-14) · **Candidate:** `340bbea` · **Role:** Codex implementation session · **Branch:** `m/s2-generation-client`
 - **Outcome:** Studio meets UI-002..UI-007 and DAT-003 for P0 generation. It shows
   honest status and metrics, gives reproducible provenance and handles every documented
   outcome. It is built for keyboard and VoiceOver use; that is checked manually here and tested in S6.
@@ -359,8 +359,8 @@ does not depend on Engine internals for any of them.
   is deferred. Commands and screenshot states are in the
   [S2 validation record](docs/validation/S2-generation-client.md).
 
-- **Claude review (2026-12-14): approved and merged** at candidate `b8a4bb6`
-  (branch tip `b4d2d42`), no blocking findings. Code: the copied CLI invocation
+- **Claude review (2026-12-14): approved and merged** at candidate `340bbea`
+  (branch tip `e1f22b4`), no blocking findings. Code: the copied CLI invocation
   quotes every value with single-quote escaping and passes the request JSON through
   `printf '%s'` into a private temporary file; Retry is offered only when the
   Engine marks an error retryable, never after a lost acknowledgement or stream.
@@ -397,7 +397,7 @@ does not depend on Engine internals for any of them.
 
 - **Retired 2026-12-18:** the source-only Engine has no release metadata to verify. S4
   removes this code; the record below is history.
-- **Status** done (merged 2026-12-15) · **Candidate** `4e77756` · **Role** Codex implementation
+- **Status** done (merged 2026-12-15) · **Candidate** `ff61c72` · **Role** Codex implementation
   session · **Branch** `m/s3-release-verify` · **Engine revision** `9cebce0`
 - **Outcome:** a pure, tested verifier decides whether an offered Engine package may be
   installed. It checks the signature, the bound identity, compatibility, variant and
@@ -424,8 +424,8 @@ does not depend on Engine internals for any of them.
   a G10 pin. S4 owns downloads, extraction, activation and the in-app installer.
   See the [S3 checks](docs/validation/S3-release-verify.md) and
   [trust ADR](docs/adr/0005-engine-release-trust.md).
-- **Claude review (2026-12-15): approved and merged** at candidate `4e77756`
-  (branch tip `296318d`), no blocking findings. The Swift verifier checks the
+- **Claude review (2026-12-15): approved and merged** at candidate `ff61c72`
+  (branch tip `7286b65`), no blocking findings. The Swift verifier checks the
   CryptoKit Ed25519 signature against the compiled pins over the exact bytes before
   reading any field. It denies the two published fixture keys in release mode and
   ships no trusted pin (`noTrustedPin`, fail-closed until G10). It then checks
@@ -444,7 +444,7 @@ does not depend on Engine internals for any of them.
 
 ## S4 — Work with a source-built Engine
 
-- **Status:** done (2026-12-18) · **Candidate:** `db003a2` ·
+- **Status:** done (2026-12-18) · **Candidate:** `a643383` ·
   **Role:** Codex implementation session · **Branch:** `m/s4-source-engine`
 - **Outcome:** someone with a fresh Studio and no Engine learns where to get and how to
   build it, selects the built `resut` and generates an image (UI-002, REL-013, AT-21,
@@ -464,13 +464,13 @@ does not depend on Engine internals for any of them.
   On the reference Mac, after the user confirms GPU use: select a source-built Engine,
   generate, switch to a second build, generate again, with models and outputs intact.
   There are no automated UI tests.
-- **Independent review of `7783e7d` (tip `e854dcf`):** the normal Xcode
+- **Independent review of `eadeb12` (tip `19d4207`):** the normal Xcode
   runner had 29 passes and one opt-in skip. The reviewer observed the mock
   states in the running app and confirmed that the real Engine `af6d603` CLI
   and daemon agreed on the compared fields. Activation after replacing the
   selected executable required a fix. The follow-up also rechecks before Start
   and Stop and revises the first-run actions and connection status labels.
-- **Checks on `db003a2`:** contract tier, all 36 pinned files match Engine `af6d603` and
+- **Checks on `a643383`:** contract tier, all 36 pinned files match Engine `af6d603` and
   their SHA-256 records. Build tier, Debug and Release compiled with Xcode
   27.3. CPU tier, 31 tests passed and the opt-in GPU test skipped in direct
   XCTest after the full Xcode test action reached the sandboxed test manager.
@@ -492,7 +492,7 @@ does not depend on Engine internals for any of them.
 
 ## S6 — Qualification and source release (G9, G10)
 
-- **Status:** done (2026-12-18) · **Candidate:** `4bd88bb` · **Role:** Codex implementation
+- **Status:** done (2026-12-18) · **Candidate:** `35df1a4` · **Role:** Codex implementation
   session · **Branch:** `m/s6-qualification`
 - **Outcome:** Studio is release-ready on paper and on hardware. The deliverables are:
   - **the final UI-test and accessibility pass (the only one):** add the UI-test target
@@ -517,24 +517,24 @@ does not depend on Engine internals for any of them.
   accessibility checklist is recorded with any gaps. An independent reviewer follows the
   README for a clean source build. The checklist is complete, with every claim backed by a test
   (NFR-010).
-- **First review (`41ca6b9`):** the ordinary Xcode core suite ran 34 tests with one
+- **First review (`f2934ce`):** the ordinary Xcode core suite ran 34 tests with one
   opt-in skip and zero failures. All four UI journeys stopped at the Settings path
   lookup. The reviewer found that the form field name came from `AXTitleUIElement`,
   which the query did not match. CI configuration, test isolation, notices and
-  release documentation were accepted. `8c5bbd0` removed display profiles from
+  release documentation were accepted. `3f9f28c` removed display profiles from
   all 25 screenshots in the current tree.
-- **Checks on `6a29dca`:** contract tier, 36 pinned files match. CPU and mock tier,
+- **Checks on `5fb376f`:** contract tier, 36 pinned files match. CPU and mock tier,
   33 passed, one real-Engine opt-in skipped, zero failures via direct XCTest after
   sandbox macro and test manager failures. Build tier, two clean-clone Debug
   builds, Release, a Git source archive build and the isolated UI scheme's
   `build-for-testing` passed. The Debug bundle comparison reproduced the resource
-  matches and Debug path/signature differences recorded on `ec2bfbb`. The revised
+  matches and Debug path/signature differences recorded on `7091398`. The revised
   UI journeys were not executed in the sandbox.
-- **Follow-up review:** the reviewer confirmed the three form fixes on `6a29dca`
-  and corrected the mock packaging, tab lookup and keyboard journey in `04eb135`.
+- **Follow-up review:** the reviewer confirmed the three form fixes on `5fb376f`
+  and corrected the mock packaging, tab lookup and keyboard journey in `b2a6ded`.
   The corrected keyboard test passed on its own. The complete candidate run
   remains open. See [reviewer runs](docs/validation/S6-qualification.md#reviewer-runs).
-- **Checks on `b852fbc`:** contract tier, 36 pinned files match. CPU and mock tier,
+- **Checks on `bf34851`:** contract tier, 36 pinned files match. CPU and mock tier,
   34 tests with one opt-in skip and zero failures via direct XCTest. Build tier,
   Debug, Release and clean UI `build-for-testing` passed. Verified the test
   bundle and both mock executable signatures. UI execution and minimum-width
@@ -542,9 +542,9 @@ does not depend on Engine internals for any of them.
 - **Final review (2026-12-18):** approved. The complete UI suite, core suite, real-Engine
   checks, Studio replacement and the second-account build passed. See the
   [final review result](docs/validation/S6-qualification.md#final-review-result).
-- **Open before publication:** a passing hosted CI run, removing earlier screenshot
-  versions with a device identifier from the history (approved by the user), and U3 and
-  U4. VoiceOver listening and system accessibility settings were not checked.
+- **Open before publication:** a passing hosted CI run, removing GitHub's copies of the
+  commits replaced on 2026-12-18 (earlier screenshots held a device identifier), and U3
+  and U4. VoiceOver listening and system accessibility settings were not checked.
 - **Stop:** going public, the tag and the GitHub Release (notes only, no binaries) wait
   for U4.
 

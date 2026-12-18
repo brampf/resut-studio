@@ -24,24 +24,24 @@ use `build-for-testing` in place of `test` in the UI command below.
 
 ## Reviewer runs
 
-The ordinary Xcode core suite on `41ca6b9` ran 34 tests with one opt-in skip
+The ordinary Xcode core suite on `f2934ce` ran 34 tests with one opt-in skip
 and zero failures outside the sandbox. The reviewer ran the UI suite on
 2026-12-18 with the mock Engine.
 
 | Run | Result | Finding |
 | --- | --- | --- |
-| 1 · `41ca6b9` | 0 passed, 4 failed | Settings opened, but the path-field query did not match the label exposed through `AXTitleUIElement`. |
-| 2 · `6a29dca` | 1 passed, 3 failed | Studio correctly refused to execute the mock copied by the sandboxed runner. The build now assembles the mock Engine inside the test bundle. |
+| 1 · `f2934ce` | 0 passed, 4 failed | Settings opened, but the path-field query did not match the label exposed through `AXTitleUIElement`. |
+| 2 · `5fb376f` | 1 passed, 3 failed | Studio correctly refused to execute the mock copied by the sandboxed runner. The build now assembles the mock Engine inside the test bundle. |
 | 3 | 3 passed, 1 failed | macOS exposes Preview, Metrics and Provenance as tabs to XCUITest. |
 | 4 | 3 passed, 1 failed | The keyboard test assumed the prompt already had focus when Settings closed. It now reaches the prompt with Tab. |
 | 5 | 1 passed, keyboard test only | The corrected keyboard journey passed. |
-| 6 · `4bd88bb` | 4 passed | Complete run on the final app candidate. |
+| 6 · `35df1a4` | 4 passed | Complete run on the final app candidate. |
 
-On `6a29dca` the reviewer confirmed that every control had one correct accessible
+On `5fb376f` the reviewer confirmed that every control had one correct accessible
 name, focus outlines were confined to the editable fields, and Settings paths
 stayed in their rows. The follow-up aligns the single-line fields in both forms.
 The reviewer then checked the alignment in the running app and widened the Engine
-path field in `4bd88bb`.
+path field in `35df1a4`.
 
 On the alignment candidate, all 36 contract digests matched, and direct XCTest
 ran 34 core tests with one opt-in skip and zero failures. Debug, Release and a
@@ -50,7 +50,7 @@ signature verification. This session did not execute the UI suite.
 
 ## Final review result
 
-Approved on 2026-12-18. App candidate `4bd88bb`, with a README note in `7172ac1`.
+Approved on 2026-12-18. App candidate `35df1a4`, with a README note in `122dfb5`.
 All runs used macOS 27.3, Xcode 27.3 and the M5 Pro with 64 GB.
 
 | Check | Result |
@@ -76,7 +76,7 @@ review did not change.
 
 ## Build repeatability
 
-Built `ec2bfbb` twice, from two fresh clones in different directories with
+Built `7091398` twice, from two fresh clones in different directories with
 fresh DerivedData, using the README Debug build command and the sandbox
 macro flags above. An extracted `git archive` of the same revision also built
 without Git metadata or sibling checkouts.
@@ -191,7 +191,7 @@ object from `git rev-list --objects --all`. Cross-checked the set of unique
 blobs using `git cat-file --batch-check`, then read every blob and checked
 the current tree independently. The scope includes all local branches and
 remote-tracking refs, checked against the refs advertised by the private remote.
-It covers reachable history. No history was rewritten.
+It covers reachable history. The audit itself rewrote no history; see the screenshot finding below.
 
 Before scanning, synthetic positives verified recognition of a token, a
 private-key header, an absolute home path, an email, a hostname and a rights
@@ -211,8 +211,9 @@ checked with ImageIO metadata extraction and binary string searches.
   All 25 screenshots carried an embedded display ICC profile. The reviewer parsed
   its `mmod` tag and found the display's make, model and a non-zero serial field,
   which is a device identifier. The screenshots in the current tree were converted
-  to sRGB and stripped of profile and Exif metadata. The earlier versions remain in
-  the reachable history and must be resolved before publication (decision owner).
+  to sRGB and stripped of profile and Exif metadata. On 2026-12-18, with the
+  user's approval, their earlier versions were replaced in the branch history as
+  well. Commit IDs in this repository's documents refer to the rewritten history.
 - The release tree contains no weight files, standalone Engine binaries,
   external source submodules or package lockfiles. Checked the current asset
   and dependency list against the source tree, build project and linked
@@ -233,7 +234,7 @@ checked with ImageIO metadata extraction and binary string searches.
 | REL-006 | [README](../../README.md) followed on a second account. [Final review](#final-review-result). |
 | REL-007, REL-009, REL-010, REL-014 | Retired. |
 | REL-008 | [Hosted workflow](../../.github/workflows/build.yml). Passing run and immutable tag on reviewed `main` open with user. |
-| REL-011 | [Workflow permissions and SHA pin](../../.github/workflows/build.yml), [audit](#source-and-history-audit). Earlier screenshot versions in history and repository settings open with user. |
+| REL-011 | [Workflow permissions and SHA pin](../../.github/workflows/build.yml), [audit](#source-and-history-audit). Repository settings and GitHub's copies of the replaced commits open with user. |
 | REL-012 | Core checks cover incompatible versions and revisions and selection rechecking before generating. |
 | REL-013 | [Two-build S4 evidence](S4-source-engine.md#review-result). Stop confirmation passed in the UI suite. |
 | REL-015 | Replacement check passed. [Final review](#final-review-result). |
@@ -241,7 +242,7 @@ checked with ImageIO metadata extraction and binary string searches.
 | REL-017 | Build metadata and About show `Resut Studio`, `de.brampf.resut.studio`, version `0.1.0`. |
 | AT-15 | UI suite and accessibility names passed. [Final review](#final-review-result). VoiceOver listening open. |
 | AT-16 | Independent [clean build](#build-repeatability), S4 update and compatibility tests, [final review](#final-review-result). Published release open with user. |
-| AT-18 | [Provenance](../provenance/sessions.md), [notices](../../THIRD_PARTY_NOTICES.md) and [audit](#source-and-history-audit). Earlier screenshot versions in history open with user, independent sign-off with reviewer. |
+| AT-18 | [Provenance](../provenance/sessions.md), [notices](../../THIRD_PARTY_NOTICES.md) and [audit](#source-and-history-audit). Reviewer sign-off in the [final review](#final-review-result). |
 | AT-21 | First run in the UI suite, real Engine in the app and the second-account journey passed. [Final review](#final-review-result). |
 | AT-22 | S4 Engine switch and S6 Studio replacement passed. [Final review](#final-review-result). |
 | AT-25 | Workflow and history review recorded here, reference checks passed. Hosted run and publication review open with user. |

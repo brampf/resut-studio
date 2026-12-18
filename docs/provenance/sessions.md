@@ -37,7 +37,7 @@
 
 ## 2026-12-14 · S2 implementation
 
-- Role: IMPLEMENTATION. Studio baseline `0a26c10`, including `AGENTS.md`,
+- Role: IMPLEMENTATION. Studio baseline `8a2c0eb`, including `AGENTS.md`,
   the plan and S1 review, the Studio requirements, and the S1 validation record.
 - Engine inputs: public README, schemas revision 1, conformance fixtures and
   ADRs 0001–0020 at `66a060d9fea7a21790c86808e2080bae9d39f001`. The
@@ -48,7 +48,7 @@
 
 ## 2026-12-15 · S3 implementation
 
-- Role IMPLEMENTATION. Studio baseline `110b9a5`, including `AGENTS.md`,
+- Role IMPLEMENTATION. Studio baseline `d34bc05`, including `AGENTS.md`,
   the full plan, Studio requirements, and existing Studio core and tests.
 - Engine inputs at `9cebce089294775b3133e3011ceb6a1714078f43` were the public
   README release, install and lifecycle sections, ADRs 0001–0021, the release
@@ -61,7 +61,7 @@
 
 ## 2026-12-18 · S4 implementation
 
-- Role IMPLEMENTATION. Studio baseline `ee6c6c8`, including `AGENTS.md`,
+- Role IMPLEMENTATION. Studio baseline `b2fb6e9`, including `AGENTS.md`,
   the full plan, referenced requirements, README, ADRs, S1–S3 validation,
   source and tests.
 - Engine inputs at `af6d603` were the public README, schemas and fixtures,
@@ -74,7 +74,7 @@
 
 ## 2026-12-18 · S6 implementation
 
-- Role: IMPLEMENTATION. Studio baseline `42208f2`. Inputs were the Studio
+- Role: IMPLEMENTATION. Studio baseline `96a9c0b`. Inputs were the Studio
   requirements, plan, ADRs, validation records, tracked source, tests and
   reachable Git history. Reviewed screenshots are Studio validation outputs.
 - Engine inputs were public README and license materials at `af6d603`, plus
@@ -89,10 +89,10 @@
 
 ## 2026-12-18 · S6 review follow-up
 
-- Role: IMPLEMENTATION. Continued from `8c5bbd0` using the Studio source, tests
+- Role: IMPLEMENTATION. Continued from `3f9f28c` using the Studio source, tests
   and the reviewer's accessibility observations and test results. Engine inputs
   were the previously recorded public contract fixtures. No new research
   handoff or exposure to restricted source or stores occurred.
 
-- Continued from `04eb135` using the reviewer's UI results and test changes.
+- Continued from `b2a6ded` using the reviewer's UI results and test changes.
   The alignment follow-up used Studio source and the pinned public contracts.

@@ -7,16 +7,16 @@ Engine public contract `af6d603`. Xcode 27.3 (27C47), macOS 27.3, arm64.
 | Public contract | All 36 retained schema and fixture files match Engine `af6d603` byte for byte and match their recorded SHA-256 digests. The contract test checks every labelled fixture. |
 | CPU and mock CLI | 31 passed and the opt-in real-Engine test skipped. Coverage includes first run, bounded version checks, refusal to run further commands on an unrelated executable, a path switch that preserves preferences and the staged image, recheck decisions while idle or busy, Start after replacement, the checking state, and separate identities for a different compatible daemon. |
 | Xcode | Debug app and full test bundle compiled. The normal runner failed on the sandboxed macro loader. With the in-process loader, the sandbox still denied `com.apple.testmanagerd.control`. Direct XCTest ran the complete bundle. Release built successfully. |
-| Reviewer, outside the sandbox | `xcodebuild test` on `db003a2`: 32 tests, the opt-in GPU test skipped, 0 failures. |
+| Reviewer, outside the sandbox | `xcodebuild test` on `a643383`: 32 tests, the opt-in GPU test skipped, 0 failures. |
 | UI and GPU | Passed on 2026-12-18, see [Review result](#review-result). |
 
 ## Review result
 
-Candidate `db003a2`, approved on 2026-12-18 with no blocking findings left.
+Candidate `a643383`, approved on 2026-12-18 with no blocking findings left.
 
 **Screens (simulated Engine, review profile).** The first candidate missed a rebuild
 when Studio became active, and five smaller display issues were returned with it. On
-`db003a2` the reviewer saw the corrected first-run screen, the changed commit after
+`a643383` the reviewer saw the corrected first-run screen, the changed commit after
 activation with Settings as the key window, Start continuing directly after a
 rebuild, separate lines for the running and selected build, and the unsupported
 version message. The missing-file message was seen on both candidates and the wrong

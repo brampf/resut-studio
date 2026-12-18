@@ -184,7 +184,7 @@ unavailable telemetry remain understandable when read without the image.
 
 ## Reviewer result
 
-Claude approved S2 on 2026-12-14 at candidate `b8a4bb6`. Details and limits are
+Claude approved S2 on 2026-12-14 at candidate `340bbea`. Details and limits are
 in PLAN.md. Real Engine `66a060d`: the copied CLI invocation reproduced Studio's
 PNG SHA-256 `70e5c45ec5e9f6a4e82e56678db9d06d9f6c555dab21a156ea672c1d1210b200`.
 
