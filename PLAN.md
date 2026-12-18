@@ -46,7 +46,7 @@ build the app with Xcode. There is no app download, updater or signing key.
 | S3 | Verify Engine release metadata against signed fixtures (installer core, no network) | S1; Engine follow-up E2 (done 2026-12-15) | `retired` (done 2026-12-15; unused since the source-only decision, S4 removes it) |
 | S4 | Work with a source-built Engine: first-run guidance, remove the unused release verification | S2; Engine G10 part A (done 2026-12-18) | `done` (2026-12-18) |
 | S5 | Studio release pipeline and Sparkle self-update | | `retired` (user, 2026-12-18: source only) |
-| S6 | Qualification and source release: the single final UI-test and accessibility pass, clean source build, hardware/OS matrix, notices, docs, CI (G9, G10) | S2, S4 | `todo` |
+| S6 | Qualification and source release: the single final UI-test and accessibility pass, clean source build, hardware/OS matrix, notices, docs, CI (G9, G10) | S2, S4 | `in-progress` |
 | S7 | P1 capability controls (editing, multi-reference, LoRA) | Engine advertises them; approved P0 | `blocked` (Engine) |
 
 Each milestone is implemented by a Codex **implementation** session on its own branch
@@ -492,7 +492,7 @@ does not depend on Engine internals for any of them.
 
 ## S6 — Qualification and source release (G9, G10)
 
-- **Status:** todo (after S2 and S4) · **Role:** Codex implementation session · **Branch:**
+- **Status:** in-progress (2026-12-18) · **Role:** Codex implementation session · **Branch:**
   `m/s6-qualification`
 - **Outcome:** Studio is release-ready on paper and on hardware. The deliverables are:
   - **the final UI-test and accessibility pass (the only one):** add the UI-test target
@@ -545,5 +545,5 @@ decided above.
 
 ## Next action
 
-S4 is done. S6 is next: the final UI and accessibility pass, a clean source build, CI and
-the source release preparation. Publication stays with the user.
+Codex implements S6 on `m/s6-qualification`. Claude then reviews it, runs the UI tests once
+and checks the clean source build. Publication stays with the user.
