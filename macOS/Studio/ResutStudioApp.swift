@@ -405,17 +405,20 @@ private struct StudioView: View {
 // Keeping the label outside the control gives its editor a stable width and its own focus outline.
 private struct FormRow<Content: View>: View {
     let title: String
+    let labelWidth: CGFloat
     let content: Content
 
-    init(_ title: String, @ViewBuilder content: () -> Content) {
+    init(_ title: String, labelWidth: CGFloat = 136, @ViewBuilder content: () -> Content) {
         self.title = title
+        self.labelWidth = labelWidth
         self.content = content()
     }
 
     var body: some View {
         HStack {
             Text(title)
-                .fixedSize(horizontal: true, vertical: false)
+                .frame(width: labelWidth, alignment: .leading)
+                .fixedSize(horizontal: false, vertical: true)
                 .accessibilityHidden(true)
             content
         }
@@ -462,6 +465,8 @@ private struct VisibleTextFocus: ViewModifier {
 }
 
 private struct EngineSettings: View {
+    private static let labelWidth: CGFloat = 240
+
     @Bindable var studio: StudioModel
     @State private var draft = EngineConfiguration()
     @State private var error: String?
@@ -470,7 +475,7 @@ private struct EngineSettings: View {
     var body: some View {
         Form {
             Section("Resut Engine") {
-                FormRow("Path to resut") {
+                FormRow("Path to resut", labelWidth: Self.labelWidth) {
                     FormInput("Path to resut", text: $draft.cliPath)
                     Button("Choose resut…", action: chooseCLI)
                 }
@@ -481,7 +486,7 @@ private struct EngineSettings: View {
             }
             Section("Advanced environment") {
                 ForEach(EngineConfiguration.Override.allCases, id: \.rawValue) { key in
-                    FormRow(key.rawValue) {
+                    FormRow(key.rawValue, labelWidth: Self.labelWidth) {
                         FormInput(key.rawValue, text: Binding(
                             get: { draft.overrides[key.rawValue, default: ""] },
                             set: { draft.overrides[key.rawValue] = $0 }

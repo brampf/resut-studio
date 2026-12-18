@@ -93,3 +93,6 @@
   and the reviewer's accessibility observations and test results. Engine inputs
   were the previously recorded public contract fixtures. No new research
   handoff or exposure to restricted source or stores occurred.
+
+- Continued from `04eb135` using the reviewer's UI results and test changes.
+  The alignment follow-up used Studio source and the pinned public contracts.

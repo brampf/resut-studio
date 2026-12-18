@@ -10,7 +10,7 @@ Studio is a source-only release. The candidate and reviewer are named in
 | Contract | All 36 retained schemas and fixtures match the pinned Engine files and [recorded digests](../../tests/fixtures/engine/v1/SOURCE.md). The contract tests check the labelled fixture outcomes. |
 | Core and mock CLI | 33 passed, one real-Engine opt-in skipped, zero failures in direct XCTest. The preferences test reopens the stored configuration in a fresh instance. The symlinked staging test failed with `unsafe_path` when run with the previous export implementation and passed with the physical path passed to the CLI. |
 | Build | arm64 Debug and Release built with Xcode 27.3 (27C47) on macOS 27.3 (26C62). The clean clone and extracted source archive built with the fallback below. Release declares a macOS 27.0 minimum. The app and core link only to each other and Apple system libraries. |
-| UI build | The separate **Resut Studio UI Tests** scheme passed `build-for-testing`. **No UI tests ran in this session.** The app for this scheme uses the review bundle identifier. It terminates if the isolated profile is absent or initialization fails. The suite waits for the profile marker before interacting and uses the bundled mock CLI. |
+| UI build | The separate **Resut Studio UI Tests** scheme passed `build-for-testing`. The app uses the review bundle identifier and terminates if the isolated profile is absent or initialization fails. The suite waits for the profile marker before interacting and uses the mock Engine in the test bundle. |
 | Hosted | [The workflow](../../.github/workflows/build.yml) uses `xcode-27`, which GitHub documents as macOS 27 on arm64 with Xcode 27. It can build and run the core suite at the declared deployment target. Hosted runs do not start for this account, so there is no hosted result. [GitHub runner inventory](https://github.com/actions/runner-images/blob/main/images/macos/xcode-27-arm64-Readme.md) · [availability announcement](https://blog.github.com/changelog/2026-10-15-xcode-27-runner-image-generally-available/). |
 
 The [README test command](../../README.md#build-and-test) failed at the sandboxed
@@ -22,25 +22,30 @@ for the sandbox fallback. The build jobs used the same fallback macro flags
 with the documented Debug, Release or UI build command. For UI compilation,
 use `build-for-testing` in place of `test` in the UI command below.
 
-## First reviewer run
+## Reviewer runs
 
-On `41ca6b9`, the reviewer ran the ordinary Xcode core suite outside the sandbox.
-It executed 34 tests with one opt-in skip and zero failures. All four UI journeys
-failed on the Settings path-field lookup even though Settings opened. The native
-form label was exposed through `AXTitleUIElement`, which the lookup did not
-match. The reviewer also found that the prompt was announced twice and that
-static text could expose its text through `AXValue`.
+The ordinary Xcode core suite on `41ca6b9` ran 34 tests with one opt-in skip
+and zero failures outside the sandbox. The reviewer ran the UI suite on
+2026-12-18 with the mock Engine.
 
-Candidate `6a29dca` gives form controls explicit accessible names, keeps display labels
-out of the focus outline, and keeps paths in single-line fields. The UI suite
-scopes controls to their window or dialog and matches static text through
-either label or value. The native Save panel opens in the isolated review
-directory during UI tests. All 36 contract digests matched. Direct XCTest ran 34
-core tests with one opt-in skip and zero failures. Clean-clone Debug and Release,
-the source archive and UI `build-for-testing` passed with the documented sandbox
-fallback. The two clean Debug builds reproduced the comparison below. The
-reviewer will rerun the four UI journeys and check the form changes in the running
-app.
+| Run | Result | Finding |
+| --- | --- | --- |
+| 1 · `41ca6b9` | 0 passed, 4 failed | Settings opened, but the path-field query did not match the label exposed through `AXTitleUIElement`. |
+| 2 · `6a29dca` | 1 passed, 3 failed | Studio correctly refused to execute the mock copied by the sandboxed runner. The build now assembles the mock Engine inside the test bundle. |
+| 3 | 3 passed, 1 failed | macOS exposes Preview, Metrics and Provenance as tabs to XCUITest. |
+| 4 | 3 passed, 1 failed | The keyboard test assumed the prompt already had focus when Settings closed. It now reaches the prompt with Tab. |
+| 5 | 1 passed, keyboard test only | The corrected keyboard journey passed. |
+
+On `6a29dca` the reviewer confirmed that every control had one correct accessible
+name, focus outlines were confined to the editable fields, and Settings paths
+stayed in their rows. The follow-up aligns the single-line fields in both forms.
+A complete UI run and a visual check of the alignment on the final candidate
+remain with the reviewer.
+
+On the alignment candidate, all 36 contract digests matched, and direct XCTest
+ran 34 core tests with one opt-in skip and zero failures. Debug, Release and a
+clean UI `build-for-testing` passed. Both bundled mock executables passed
+signature verification. This session did not execute the UI suite.
 
 ## Build repeatability
 
@@ -92,7 +97,9 @@ Record the following with the actual appearance and settings used.
   explanation and controls. Verify focus returns after dismissing the dialog.
 - **Keyboard.** Tab and Shift-Tab through the main window and Settings. Check
   focus on each editable field, a stable left-aligned multiline prompt, and a
-  long Settings path that stays in its row with the end reachable. Check Command-Return,
+  long Settings path that stays in its row with the end reachable. At minimum
+  width, check the shared left edge of the single-line fields and full labels.
+  Check Command-Return,
   Command-period, Command-S, and Escape from chooser and Stop confirmation.
   In Settings, submit an invalid budget and correct it. The old error clears
   as soon as the field is edited.
