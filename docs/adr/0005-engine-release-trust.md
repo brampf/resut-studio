@@ -1,5 +1,8 @@
 # 0005 Engine release verification and trust
 
+> **Superseded 2026-12-18.** The Engine is released as source only, so Studio has no
+> Engine package to verify. S4 removes the code described here.
+
 S3 implements the verification portion of REL-003, REL-009, REL-012 and
 AT-23 against the Engine public README and ADRs 0002 and 0021 at `9cebce0`.
 The release inputs and byte hashes are in the [Engine source record](../../tests/fixtures/engine/v1/SOURCE.md).

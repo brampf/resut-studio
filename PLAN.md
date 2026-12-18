@@ -4,7 +4,7 @@ Requirements: [docs/requirements/Resut_Studio_Requirements.md](docs/requirements
 Roles and review flow: [AGENTS.md](AGENTS.md). Engine interface baseline:
 `brampf/resut-engine` main `66a060d` (E3 merged, 2026-12-14). The baseline covers its
 README, `schemas/v1` with fixtures, and ADRs 0001–0020. Studio uses only that public
-interface. S3 pins the release interface separately at Engine `9cebce0`.
+interface.
 (The plan was first written against G6, commit `c5b8643` before the history
 rewrite, `9330b49` after it.)
 
@@ -30,16 +30,20 @@ The user decisions at the end only block the milestones named there.
 - Optional build variants (Minimal, Standard, Observable, Research) and the read-only
   `resut-mcp` exist. Studio needs neither; essential job events exist in every build.
 
+**Engine is source-only (user, 2026-12-18), binding from now on:** the Engine ships no
+binaries. Users build it and select its `resut` executable in Studio's Settings. Studio
+does not download, install, verify or update the Engine (requirements REL-013, UI-009).
+
 ## Milestones at a glance
 
 | ID | Outcome | Depends on | Status |
 |---|---|---|---|
 | S1 | Usable app: generate an image with the real Engine CLI/daemon and see and save it | Plan approval (U0, given 2026-12-14) | `done` |
 | S2 | Complete P0 generation client: progress, metrics, provenance, every error, accessibility | S1; E1 for size preflight (optional) | `done` |
-| S3 | Verify Engine release metadata against signed fixtures (installer core, no network) | S1; Engine follow-up E2 (done 2026-12-15) | `done` |
-| S4 | Managed Engine install, upgrade and rollback from official GitHub Releases | S3; a real signed Engine release | `blocked` (Engine G10 release) |
-| S5 | Studio release pipeline and Sparkle self-update (G10 for the app) | S2; decisions U1–U2 | `deferred` (user, 2026-12-18: no Developer ID or Sparkle yet) |
-| S6 | G9 qualification: the single final UI-test and accessibility pass, clean install, hardware/OS matrix, notices, docs | S2, S4, S5 | `todo` |
+| S3 | Verify Engine release metadata against signed fixtures (installer core, no network) | S1; Engine follow-up E2 (done 2026-12-15) | `retired` (done 2026-12-15; unused since the source-only decision, S4 removes it) |
+| S4 | Work with a source-built Engine: first-run guidance, remove the unused release verification | S2; Engine G10 part A for the final build instructions | `todo` |
+| S5 | Studio release pipeline and Sparkle self-update (G10 for the app) | S2; decisions U1, U2 and U7 | `deferred` (user, 2026-12-18: no Developer ID or Sparkle yet) |
+| S6 | G9 qualification: the single final UI-test and accessibility pass, clean install, hardware/OS matrix, notices, docs | S2, S4; S5 depending on U7 | `todo` |
 | S7 | P1 capability controls (editing, multi-reference, LoRA) | Engine advertises them; approved P0 | `blocked` (Engine) |
 
 Each milestone is implemented by a Codex **implementation** session on its own branch
@@ -51,17 +55,15 @@ still records its role and the inputs it read in `docs/provenance/sessions.md`
 (GOV-001). Any check that runs real models holds the shared GPU lock
 (`lockf -k "$RESUT_GPU_LOCK" <command>`) on the reference Mac.
 
-## How Studio finds, starts and installs the Engine
+## How Studio finds and starts the Engine
 
-Studio builds only on the Engine's public CLI, its schemas and its release metadata
-(UI-001, REL-003). It never links Engine code, never opens the socket directly and never
+Studio builds only on the Engine's public CLI and its schemas (UI-001, REL-003). It never links Engine code, never opens the socket directly and never
 reads the Engine's private store.
 
-1. **Find.** Studio resolves one `resut` executable, in this order. First, a CLI path the
-   user configured in Settings, which is an unmanaged external install (REL-013). Second,
-   once S4 exists, `current/bin/resut` in the managed Engine root (ADR 0002 layout).
-   If neither exists, Studio shows first-run instructions. It does not search `PATH`:
-   GUI apps do not inherit the shell's `PATH`, and a guessed binary is a trust problem.
+1. **Find.** Studio uses the CLI path the user configured in Settings (REL-013). Without
+   one, it shows first-run instructions that point to the Engine's source build. It does
+   not search `PATH`: GUI apps do not inherit the shell's `PATH`, and a guessed binary is
+   a trust problem.
 2. **Check.** Before submitting any work, Studio runs `resut --version --json` (build
    identity) and `resut capabilities --json`, and checks them against its declared range.
    The range is Engine SemVer `>=0.1.0, <0.2.0`, CLI revision 1 and discovery revision 1
@@ -88,13 +90,8 @@ reads the Engine's private store.
    `~/Library/Application Support/de.brampf.resut.studio/session/` and shows that copy
    after checking its SHA-256 and size against the result. "Save PNG" copies the staged
    file to a location the user picks, and never touches the Engine artifact (UI-005).
-7. **Install and update (S3–S4).** Studio consumes the Engine's signed release manifest
-   and its verification fixtures (Engine REL-009/012), using the pinned Engine public key.
-   It installs into the documented user-scoped versioned directory, never into the app
-   bundle and never as root (REL-013). It drains, takes the maintenance lock and runs a
-   health check through the public lifecycle commands (`maintenance drain|lock|health`,
-   REL-014). E2 defines these contracts at `9cebce0`. Production installation
-   depends on a signed Engine release and a reviewed pin from G10.
+7. **Update.** The user updates the Engine by building a newer version and, if its
+   location changes, selecting the new path. Studio checks the version again (step 2).
 
 ## Decision: 2048 capability versus budget
 
@@ -151,7 +148,8 @@ does not depend on Engine internals for any of them.
   Without it, a client cannot show the budget. Before 1.0, a new command or member
   follows ADR 0004 (minor bump, schema plus fixtures). Close the item in the Engine's
   "After G6" list as "clients handle refusal; preflight added".
-- **E2. First installable release contract (needed for S3/S4).** Studio needs:
+- **E2. First installable release contract** (done 2026-12-15, retired 2026-12-18 by the
+  source-only decision). Studio needed:
   - a packaged native arm64 archive per variant (REL-007);
   - a signed release manifest schema with verification fixtures (REL-009): valid
     packages plus tampered package, substituted manifest, wrong key, wrong repository,
@@ -209,9 +207,7 @@ does not depend on Engine internals for any of them.
   and never deletes user exports (DAT-003). The staging is bounded to the last few
   outputs.
 - **Dependencies:** none for S1–S4 beyond Apple frameworks. Sparkle 2 arrives in S5
-  through a pinned package resolution and its license notice. A maintained
-  signature-verification library is chosen in S3 against the Engine's manifest
-  signature scheme. Prefer CryptoKit if the scheme is Ed25519.
+  through a pinned package resolution and its license notice.
 
 ## S1 — First image through the real Engine
 
@@ -393,6 +389,8 @@ does not depend on Engine internals for any of them.
 
 ## S3 — Engine release metadata verification
 
+- **Retired 2026-12-18:** the source-only Engine has no release metadata to verify. S4
+  removes this code; the record below is history.
 - **Status** done (merged 2026-12-15) · **Candidate** `4e77756` · **Role** Codex implementation
   session · **Branch** `m/s3-release-verify` · **Engine revision** `9cebce0`
 - **Outcome:** a pure, tested verifier decides whether an offered Engine package may be
@@ -438,31 +436,29 @@ does not depend on Engine internals for any of them.
   them (G10). S4 must allow GitHub's asset-download redirects (ADR 0021) while
   keeping the exact signed basename and the hash check.
 
-## S4 — Managed Engine install, upgrade and rollback
+## S4 — Work with a source-built Engine
 
-- **Status:** blocked (S3, and a real signed Engine release) · **Role:** Codex implementation
-  session · **Branch:** `m/s4-engine-installer`
-- **Outcome:** from a clean Studio, the user installs a verified Engine package, generates
-  an image, later upgrades the Engine explicitly, and recovers from failures
-  (UI-009, UI-010, REL-013, REL-014, AT-21, AT-22, AT-24).
+- **Status:** todo (replaces the managed installer, user decision 2026-12-18) ·
+  **Role:** Codex implementation session · **Branch:** `m/s4-source-engine`
+- **Outcome:** someone with a fresh Studio and no Engine learns where to get and how to
+  build it, selects the built `resut` and generates an image (UI-002, REL-013, AT-21,
+  AT-22). Studio carries no Engine installer or package-verification code.
 - **Do:**
-  - A staged download with bounded size, then verification (S3) and safe extraction
-    with path, link and size checks.
-  - Install into the versioned user directory beside any external CLI, without
-    touching it.
-  - Drain and maintenance lock, with activation deferred while jobs are queued or running.
-  - Atomic activation, `start` plus health check, and rollback to the prior verified
-    version.
-  - UI for installed and offered versions, variant, compatibility, release notes and
-    progress, with decline and postpone. Generation keeps working offline.
-- **Acceptance:** fault injection in download, extraction, stop, activation and startup
-  leaves the prior or the new verified Engine usable, with no mixed CLI/daemon. An active
-  job defers activation. Model store, outputs and settings survive. On the reference Mac,
-  run end to end: clean install → generate → upgrade → generate. The installer UI
-  states (offered, verifying, deferred, failed and rolled back) are shown by screenshots.
+  - Remove the Engine release verifier, discovery client, their tests and the vendored
+    release fixtures from S3. Mark ADR 0005 superseded and update the README.
+  - First-run view: say that the Engine is built from source, link to its official
+    repository and build instructions, and offer the file chooser. Say what to do when
+    the selected file is missing, is not a `resut` CLI or is incompatible.
+  - Show the selected Engine's version, variant and commit. Recheck them when the file
+    changes after a rebuild. When a running daemon comes from another build than the
+    selected CLI, say so and offer the existing explicit stop and start.
+- **Acceptance:** core tests against the mock CLI cover a missing, wrong, incompatible
+  and rebuilt CLI and a daemon from another build. The existing tests pass after the
+  removal. Screenshots show the first-run, selected, incompatible and rebuilt states.
+  On the reference Mac, after the user confirms GPU use: select a source-built Engine,
+  generate, switch to a second build, generate again, with models and outputs intact.
   There are no automated UI tests.
-- **Stop:** never strip quarantine, bypass Gatekeeper or fall back to hashes alone. If
-  macOS policy blocks running the installed unsigned Engine, stop and raise U1.
+- **Stop:** Studio never clones, builds, downloads or changes an Engine.
 
 ## S5 — Studio release pipeline and self-update
 
@@ -489,12 +485,12 @@ does not depend on Engine internals for any of them.
 
 ## S6 — Distribution and hardware qualification (G9)
 
-- **Status:** todo (after S2, S4 and S5) · **Role:** Codex implementation session · **Branch:**
+- **Status:** todo (after S2 and S4, and S5 if U7 keeps app downloads) · **Role:** Codex implementation session · **Branch:**
   `m/s6-qualification`
 - **Outcome:** Studio is release-ready on paper and on hardware. The deliverables are:
   - **the final UI-test and accessibility pass (the only one):** add the UI-test target
     with a few journeys: first run without an Engine, the generate/cancel/save
-    workflow, an error and the installer offer. Also a keyboard-only workflow and a
+    workflow, and an error. Also a keyboard-only workflow and a
     VoiceOver label check. Run it once on the candidate, with reruns only for a fix,
     and no repeated full runs. Accessibility that automation cannot check reliably,
     such as VoiceOver reading order, is checked manually and recorded (UI-007, AT-15);
@@ -526,15 +522,17 @@ decided above.
 | ID | Decision | Recommendation | Blocks |
 |---|---|---|---|
 | U0 | Approve this plan and the 2048 answer ("clients handle refusal; the Engine adds a preflight") | **Approved 2026-12-14** ("Resume Studio"); the 2048 answer is refined by the Engine's `admissible_max_square` (see Plan status) | S1 start |
-| U1 | Signing intent: get an Apple Developer ID for signing and notarization, or stay unsigned (OD-13) | **Decided 2026-12-18: stay unsigned for now**; more local testing comes before any release. Manual, local installs only; S5 is deferred and S4's managed install of downloaded Engines stays blocked. Revisit before the first release. | S5, possibly S4 |
-| U2 | Authorize generating the signing keys: a Studio Sparkle key and the Engine manifest key | Use separate keys per product (REL-011), kept in the Keychain with an offline backup. Decided 2026-12-14: E2 uses fixture-only test keys; the Engine production key is created at G10. **2026-12-18: no Studio Sparkle key for now** (Sparkle deferred with S5); when Sparkle comes, Debug builds never include or start it. | S3 fixtures (Engine side), S5 |
+| U1 | Signing intent: get an Apple Developer ID for signing and notarization, or stay unsigned (OD-13) | **Decided 2026-12-18: stay unsigned for now**; more local testing comes before any release. Manual, local installs only; S5 is deferred. Revisit only if Studio ships as a download (U7). The Engine needs no signing. | S5 |
+| U2 | Authorize generating a Studio Sparkle signing key | **2026-12-18: no key for now** (Sparkle deferred with S5); when Sparkle comes, Debug builds never include or start it. The Engine needs no key: it is source-only. | S5 |
 | U3 | Final icon and legal name review (OD-01) | Use a simple placeholder geometric eye icon for internal builds. Decide the final icon and name review before the first public release. | S6 |
 | U4 | When to make repositories public and publish v0.1.0 | Keep everything private until S6 passes. Then decide release by release. | Publication |
 | U5 | Model setup inside Studio (import/convert UI), or CLI only | CLI only for P0. Studio shows the model state and a copyable `resut model import` command. Import moves 28–50 GiB and is a rare expert step. | None (scope) |
-| U6 | Approve the proposed Engine follow-ups and their order | E3 approved and done 2026-12-14. E2 approved and planned 2026-12-14 (plain Ed25519, fixture-only test keys; production key at G10). E1 remains deferred. | S2 preflight, S3 |
+| U6 | Approve the proposed Engine follow-ups and their order | E3 approved and done 2026-12-14. E2 approved and planned 2026-12-14 (plain Ed25519, fixture-only test keys; production key at G10); retired 2026-12-18. E1 remains deferred. | S2 preflight, S3 |
+| U7 | Release Studio as source only, like the Engine, or as an app download | **Open.** Recommended: source only. Everyone who uses Studio has built the Engine already and has Xcode. It would retire S5, Sparkle, U1 and U2. An app download needs S5 and a signing decision. | S5, S6 |
 
 ## Next action
 
-S3 is done. By the user's decision of 2026-12-18 Studio stays unsigned and without
-Sparkle while local testing continues: S5 is deferred, S4 needs a real signed Engine
-release (Engine G10) and S6 follows them. The user decides what comes next.
+S1 and S2 are done. The Engine is source-only (user, 2026-12-18), so S4 is now a small
+milestone for source-built Engines and no longer waits for a signed release. S5 stays
+deferred, and U7 decides whether it is needed at all. S6 follows. The user decides what
+comes next.

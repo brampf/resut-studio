@@ -7,8 +7,8 @@
 - Open milestones, owners and the exact next action: `PLAN.md` (created when the first milestone is agreed; none open yet).
 - Provenance and license records: `docs/provenance/` (created by the first milestone that needs them; follow the Engine's published clean-room process).
 
-Resut Studio builds on the Resut Engine only through the Engine's public CLI,
-machine-readable schemas and signed release metadata (UI-001). It has no library or
+Resut Studio builds on the Resut Engine only through the Engine's public CLI and
+machine-readable schemas (UI-001). It has no library or
 IPC access to Engine internals, no Benchmark dependency (UI-006), and does not copy or
 edit Engine requirements; it references them by revision.
 
@@ -41,8 +41,8 @@ clean-room).
 - Generated output goes to ignored `build/` (Cargo target via `CARGO_TARGET_DIR=build/target`
   once a workspace exists). Spike code lives in `drafts/<gate>/`; production code must
   never depend on `drafts/`.
-- Updater work (Sparkle, Engine installer) follows the Engine's published release
-  manifest; never weaken Gatekeeper, strip quarantine or add hash-only fallbacks.
+- The Engine is source-only (user, 2026-12-18): Studio never downloads, builds, installs
+  or updates it. For any Studio updater, never weaken Gatekeeper, strip quarantine or add hash-only fallbacks.
 - Never change system settings, permissions or global config to make a test pass.
 - Do not publish, make repositories public, create tags/releases or generate signing
   keys without explicit user authorization.

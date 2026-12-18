@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Decided that Studio works with Engines the user builds from source. The planned
+  Engine installer is dropped.
 - Added the initial native Studio app and its CLI-first core for Engine discovery,
   explicit daemon lifecycle, and capability-driven generation.
 - Pinned the Engine revision 1 public schemas and conformance fixtures at
