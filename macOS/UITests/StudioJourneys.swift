@@ -9,7 +9,8 @@ final class StudioJourneys: XCTestCase {
     private var app: XCUIApplication!
     private var mockData: URL { root.appending(path: "data") }
     private var profile: URL { root.appending(path: "profile") }
-    private var executable: URL { root.appending(path: "resut") }
+    // The sandboxed runner quarantines files it writes, so Studio runs the mock from the test bundle.
+    private var executable: URL { Bundle(for: Self.self).resourceURL!.appending(path: "mock-engine/resut") }
     private var mainWindow: XCUIElement { app.windows["Resut Studio"] }
     private var settingsWindow: XCUIElement {
         app.windows.containing(.button, identifier: "Apply").firstMatch
@@ -94,10 +95,14 @@ final class StudioJourneys: XCTestCase {
         XCTAssertTrue(mainWindow.popUpButtons["Model"].exists)
         XCTAssertTrue(mainWindow.switches["Lock seed"].exists || mainWindow.checkBoxes["Lock seed"].exists)
         for label in ["Preview", "Metrics", "Provenance"] {
-            XCTAssertTrue(mainWindow.radioButtons[label].exists)
+            // macOS reports these radio buttons as tabs to XCUITest.
+            XCTAssertTrue(mainWindow.tabs[label].exists || mainWindow.radioButtons[label].exists, "Missing tab label: \(label)")
         }
 
         XCTAssertTrue(prompt.exists)
+        // After Settings closes, Tab reaches the prompt without the pointer.
+        for _ in 0..<8 where !hasFocus(prompt) { app.typeKey(.tab, modifierFlags: []) }
+        XCTAssertTrue(hasFocus(prompt), "Tab does not reach the prompt")
         app.typeText("A pear by a window")
         try wait("Typing without clicking edits the prompt") {
             self.prompt.value as? String == "A pear by a window"
@@ -147,6 +152,10 @@ final class StudioJourneys: XCTestCase {
         ).firstMatch
     }
 
+    private func hasFocus(_ element: XCUIElement) -> Bool {
+        element.value(forKey: "hasKeyboardFocus") as? Bool == true
+    }
+
     private func staticText(in container: XCUIElement, containing text: String) -> XCUIElement {
         container.staticTexts.matching(NSPredicate(format: "label CONTAINS %@ OR value CONTAINS %@", text, text)).firstMatch
     }
@@ -171,9 +180,6 @@ final class StudioJourneys: XCTestCase {
         try files.createDirectory(at: mockData, withIntermediateDirectories: false)
         let resources = try XCTUnwrap(Bundle(for: Self.self).resourceURL)
         try files.copyItem(at: resources.appending(path: "fixtures"), to: mockData.appending(path: "fixtures"))
-        try files.copyItem(at: resources.appending(path: "ResutStudioMockCLI"), to: executable)
-        try files.linkItem(at: executable, to: root.appending(path: "resutd"))
-        try Data().write(to: root.appending(path: "mlx.metallib"))
         try scenario(value)
 
         let application = XCUIApplication()
