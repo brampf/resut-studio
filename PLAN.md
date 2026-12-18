@@ -444,7 +444,7 @@ does not depend on Engine internals for any of them.
 
 ## S4 — Work with a source-built Engine
 
-- **Status:** review (2026-12-18) · **Candidate:** `7783e7d` ·
+- **Status:** review (2026-12-18) · **Candidate:** `db003a2` ·
   **Role:** Codex implementation session · **Branch:** `m/s4-source-engine`
 - **Outcome:** someone with a fresh Studio and no Engine learns where to get and how to
   build it, selects the built `resut` and generates an image (UI-002, REL-013, AT-21,
@@ -464,12 +464,19 @@ does not depend on Engine internals for any of them.
   On the reference Mac, after the user confirms GPU use: select a source-built Engine,
   generate, switch to a second build, generate again, with models and outputs intact.
   There are no automated UI tests.
-- **Checks:** contract tier, all 36 pinned files match Engine `af6d603` and
+- **Independent review of `7783e7d` (tip `e854dcf`):** the normal Xcode
+  runner had 29 passes and one opt-in skip. The reviewer observed the mock
+  states in the running app and confirmed that the real Engine `af6d603` CLI
+  and daemon agreed on the compared fields. Activation after replacing the
+  selected executable required a fix. The follow-up also rechecks before Start
+  and Stop and revises the first-run actions and connection status labels.
+- **Checks on `db003a2`:** contract tier, all 36 pinned files match Engine `af6d603` and
   their SHA-256 records. Build tier, Debug and Release compiled with Xcode
-  27.3. CPU tier, 29 tests passed and the opt-in GPU test skipped in direct
+  27.3. CPU tier, 31 tests passed and the opt-in GPU test skipped in direct
   XCTest after the full Xcode test action reached the sandboxed test manager.
 - **Review limits:** the Debug GUI launch exited in the sandbox and screen
-  capture access was unavailable. Claude owns the native screenshots,
+  capture access was unavailable. Verify app activation with the main window
+  or Settings as the key window. Claude owns the native screenshots,
   keyboard and VoiceOver checks, normal Xcode test runner, and the authorized
   two-build real-Engine journey. The
   [S4 validation record](docs/validation/S4-source-engine.md) provides the procedures.
@@ -537,6 +544,6 @@ decided above.
 
 ## Next action
 
-Claude reviews S4 candidate `7783e7d` using the
+Claude reviews S4 candidate `db003a2` using the
 [S4 validation record](docs/validation/S4-source-engine.md). S6 follows S4
 and prepares the source release.
