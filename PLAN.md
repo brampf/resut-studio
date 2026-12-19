@@ -603,7 +603,7 @@ does not depend on Engine internals for any of them.
 ## S9 — Model manager
 
 - **Status:** review (2026-12-19) · **Role:** Codex implementation session ·
-  **Branch:** `m/s9-models` · **Candidate:** `f002eeb`
+  **Branch:** `m/s9-models` · **Candidate:** `1bbf5b9`
 - **Outcome:** requested by the user on 2026-12-19. One window lists the models in the
   Engine's store and in the local Hugging Face cache with type, precision and disk use.
   Models Resut can run are highlighted; others appear from their metadata, disabled, with
@@ -638,16 +638,19 @@ does not depend on Engine internals for any of them.
     documented in-process flags, the test build completed and the sandbox denied
     `com.apple.testmanagerd.control`. Ran the resulting bundle with the
     [direct XCTest fallback](docs/validation/S6-qualification.md#checks-run).
-  - **Build tier:** Debug, Release and UI `build-for-testing` passed using the
-    documented in-process macro flags.
+  - **Build tier:** Debug and UI `build-for-testing` passed using the
+    documented in-process macro flags. Release passed on `f002eeb`.
 - **UI check:** The reviewer ran the suite for `d9e857d` outside the sandbox.
   Five of six journeys passed, including Models. The preset and history journey
   failed at the first width assertion, with 257 instead of 1152. The focused
   rerun on `98680a7` waited ten seconds for both dimensions and failed. The
   recording showed the nested submenu closing while its parent stayed open and
-  the preset action did not run. The new journey selects the ratio and then
-  the size in separate pop-up pickers. It compiled and awaits a live rerun,
-  including the focused-field behavior and minimum-width layout.
+  the preset action did not run. The reviewer confirmed that both separate
+  pop-up pickers on `f002eeb` worked in the running app. On `896c2b4`, four of
+  six UI journeys passed. The main-window labels and preset/history journeys
+  could not find a pop-up button named Aspect ratio, while Model and Precision
+  were discoverable. The candidate uses the same labeling pattern for all four
+  pickers and awaits a live UI rerun.
 - **Release gate:** finish independent S9 review before the first public release.
 - **Known facts:** the Engine runs two pinned models, so most links are unsupported.
   Nothing is downloaded before an explicit click (NFR-005, MOD-007). The Hugging Face
