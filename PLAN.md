@@ -698,13 +698,14 @@ does not depend on Engine internals for any of them.
   pin and recorded hashes. The arm64 Release build and the UI build-for-testing
   passed. The mock CLI reported the expected capabilities for all five scenes
   and separately refused excessive area and memory before queueing.
-- **Limits:** no real-Engine Studio run, GPU use, UI tests or accessibility
-  tests. QHD presets need a running Engine, because Studio has no live limits
+- **Limits:** no UI or accessibility tests. QHD creation through the app window
+  is unchecked. QHD presets need a running Engine, because Studio has no live limits
   while it is stopped. See [S11 validation](docs/validation/S11-qhd.md).
 - **Review:** no blocking findings at `b16dbd8` (Claude, 2026-12-19). The core suite
   passed with the normal test runner and all five mock scenes matched the
-  design. The branch is not merged. The final interface run and a real-Engine
-  run with user approval are open.
+  design. A second review found no blocking findings and the approved real-Engine
+  run passed, including one QHD image per model. The branch is not merged. The
+  final interface run is open.
 
 ## Decisions for the user
 
@@ -724,6 +725,6 @@ decided above.
 
 ## Next action
 
-Run the S11 real-Engine check after user approval and the final interface run,
+Run the final interface run, including one QHD image created in the app,
 then integrate `m/s11-qhd`. Repeat the release checks on the merged commit. Publication (U4) follows. The hosted CI
 run follows publication and precedes the tag.

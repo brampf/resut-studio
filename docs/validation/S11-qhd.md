@@ -16,8 +16,8 @@ allowed compilation. The normal runner then hit the
 XCTest command ran the full core suite. Both the Release and UI builds
 used the same flags and kept their outputs under `build/`.
 
-No real-Engine Studio run was done. No GPU, UI or accessibility tests
-were run.
+These checks used no real Engine or GPU. The real-Engine run below followed.
+No UI or accessibility tests were run.
 
 ## Review on 2026-12-19
 
@@ -29,6 +29,31 @@ and with the memory advisory, and was disabled only above the pixel cap.
 
 While the Engine is stopped, Studio knows no live limits and offers presets
 up to 1024 pixels per side. QHD appears once the Engine runs.
+
+## Real Engine on 2026-12-19
+
+With user approval, the reviewer ran the opt-in `RealEngineTests` journey
+under the shared GPU lock against a standard release build of Engine
+`a89106a` on the reference Mac (M5 Pro, 64 GB, macOS 27.3). Engine
+`bf39ec3` differs from that commit only in documentation. The test passed
+in 39 s:
+
+- Klein refused 2560 × 2560 with `invalid_input` on `/height`, and Z-Image
+  refused 2016 × 2016 with `resource_refused`, both before queueing.
+- Both models generated 256 × 256. Copied invocations reproduced the same PNGs.
+- The crash and restart journey left the running job `interrupted`.
+
+A temporary copy of the same test, not committed, also selected the QHD
+presets from live capabilities, generated and exported verified PNGs:
+
+| Model | Size | Time in client | PNG bytes |
+| --- | --- | ---: | ---: |
+| FLUX.2 klein 4B | 2560 × 1440 | 57.7 s | 6,699,810 |
+| Z-Image Turbo | 1440 × 2560 | 158.3 s | 7,354,119 |
+
+Memory pressure stayed at level 1 and swap did not grow. This covers
+Studio's Engine client. QHD creation through the app window, including its
+preview and history, remains for the interface run.
 
 ## Mock review scenes
 
