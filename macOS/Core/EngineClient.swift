@@ -216,55 +216,18 @@ public struct EngineClient: Sendable {
                               onProgress: @Sendable (ModelOperationEvent.Event) async -> Void) async throws {
         let source = "https://huggingface.co/\(plan.model)/tree/\(plan.revision)"
         let model = CatalogModel(model: plan.model, revision: plan.revision)
-        if plan.transferBytes == 0 {
-            try await installOffline(plan, model: model, source: source, cancellation: cancellation, onProgress: onProgress)
-            return
+        var arguments = try downloadArguments(source: source, precisions: plan.precisions)
+        if plan.transferBytes == 0 { arguments.append("--offline") }
+        let output: ModelOperationEvent.Result.Output
+        do {
+            output = try await modelOperation(arguments, cancellation: cancellation, onProgress: onProgress)
+        } catch let error as StructuredError where error.context.resource == "download_required" {
+            throw EngineFailure.modelFilesChanged
         }
-        let arguments = try downloadArguments(source: source, precisions: plan.precisions)
-        let output = try await modelOperation(arguments, cancellation: cancellation, onProgress: onProgress)
         guard case .download(let finished, let response) = output,
               finished.model == plan.model, finished.revision == plan.revision, finished.matches(plan.precisions),
               response.reply.kind == .model, response.reply.model?.catalog == model else {
             throw EngineFailure.protocolError("The Engine did not confirm the requested model installation.")
-        }
-    }
-
-    private func installOffline(_ plan: ModelDownloadPlan, model: CatalogModel, source: String,
-                                cancellation: ModelTransferCancellation,
-                                onProgress: @Sendable (ModelOperationEvent.Event) async -> Void) async throws {
-        let current = try await modelDownloadPlan(source: source, precisions: plan.precisions,
-                                                  cancellation: cancellation, onProgress: onProgress)
-        guard current.model == plan.model, current.revision == plan.revision, current.transferBytes == 0 else {
-            throw EngineFailure.modelFilesChanged
-        }
-        guard !current.alreadyInstalled else { return }
-        let target = [model.model, "--revision", model.revision]
-        if current.originalBytesNeeded > 0 {
-            // The release CLI has no offline download switch. Import the pinned
-            // cache snapshot through its local-only CLI, then convert in the store.
-            guard current.canInstallFromCache, let cache = cli.environment[EngineConfiguration.Override.huggingFaceCache.rawValue] else {
-                throw EngineFailure.input("This installation needs a complete local snapshot. Check the link after restoring the cache files.")
-            }
-            let folder = "models--" + model.model.replacingOccurrences(of: "/", with: "--")
-            let snapshot = URL(fileURLWithPath: cache).appending(path: "\(folder)/snapshots/\(model.revision)")
-            do {
-                try await changeModel(["model", "import"] + target + ["--directory", snapshot.path], model: model,
-                                      cancellation: cancellation, onProgress: onProgress)
-            } catch let failure as EngineFailure {
-                if case .command(let error) = failure,
-                   [.invalidInput, .unsafePath, .notFound, .integrityFailed].contains(error.code) {
-                    throw EngineFailure.modelFilesChanged
-                }
-                throw failure
-            }
-        }
-        for precision in current.precisions {
-          do {
-              try await changeModel(["model", "convert"] + target + ["--precision", precision], model: model,
-                                    cancellation: cancellation, onProgress: onProgress)
-          } catch EngineFailure.command(let error) where error.context.resource == "originals_required" {
-              throw EngineFailure.modelFilesChanged
-          }
         }
     }
 

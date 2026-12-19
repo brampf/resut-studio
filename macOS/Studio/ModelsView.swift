@@ -46,6 +46,12 @@ struct ModelsView: View {
                             else { ProgressView("Checking installed models…").controlSize(.small) }
                             Button("Cancel Model Check") { manager.cancelStoreCheck() }
                         }
+                    } else if manager.installed == nil {
+                        Button("Refresh") {
+                            if let client = studio.client { manager.checkStore(client) }
+                        }
+                        .accessibilityLabel("Refresh Installed Models")
+                        .disabled(studio.client == nil || manager.locksConfiguration)
                     }
                     ForEach(sortedCatalog) { model in storeRow(model) }
                 }
@@ -231,7 +237,8 @@ struct ModelsView: View {
         let ready = stored?.ready == true
         let partial = (stored?.partialBytes ?? 0) > 0
         let fromCache = manager.cacheReady.contains(model.id)
-        let state = ready ? (partial ? "Ready · Partial download" : "Ready") :
+        let state = manager.installed == nil ? (manager.checkingStore ? "Checking…" : "Unknown") :
+            ready ? (partial ? "Ready · Partial download" : "Ready") :
             partial ? "Partly downloaded" : fromCache ? "Available in cache" :
             stored?.state == "error" ? "Unavailable" : "Not installed"
         return VStack(alignment: .leading, spacing: 5) {
@@ -253,50 +260,52 @@ struct ModelsView: View {
                      (precision.usable ? "" : " · Unavailable"))
                     .font(.caption)
             }
-            HStack {
-                let available = (stored?.installedPrecisions ?? []).filter(\.usable).map(\.precision)
-                if !ready || !Set(InstalledPrecision.choices).isSubset(of: available) {
-                    Button(ready ? "Add Precision…" : "Install…") { choose(model, preselectMissing: ready) }
-                        .disabled(studio.client == nil || manager.locksConfiguration)
-                }
-                if fromCache { Text("Nothing needs to be downloaded.").font(.caption).foregroundStyle(.secondary) }
-                Spacer()
-                if stored?.totalBytes ?? 0 > 0 || cached != nil {
-                    Menu("Manage") {
-                        if let stored, stored.totalBytes > 0 {
-                            ForEach(stored.installedPrecisions ?? []) { precision in
-                                let label = InstalledPrecision.label(precision.precision)
-                                Button("Remove \(label)…") {
-                                    removal = .store(stored, .precision(precision.precision), label, precision.storeBytes,
-                                                     "Studio will no longer be able to generate with this precision.")
-                                }
-                            }
-                            if let bytes = stored.originalBytes, bytes > 0 {
-                                Button("Remove Originals…") {
-                                    removal = .store(stored, .originals, "originals", bytes,
-                                                     "A new precision needs these files. The Engine will download them again if they are no longer cached.")
-                                }
-                            }
-                            if let bytes = stored.partialBytes, bytes > 0 {
-                                Button("Remove Partial Downloads…") {
-                                    removal = .store(stored, .partial, "partial downloads", bytes,
-                                                     "A later download will have to fetch the staged files again if they are no longer cached.")
-                                }
-                            }
-                            Button("Remove Entire Model…") {
-                                removal = .store(stored, .everything, "all files", stored.totalBytes,
-                                                 "All installed precisions, originals and partial downloads for this model will be removed from the Engine store.")
-                            }
-                        }
-                        if let cached {
-                            Button("Remove from Hugging Face Cache…") { removal = .cache(cached) }
-                        }
+            if manager.installed != nil {
+                HStack {
+                    let available = (stored?.installedPrecisions ?? []).filter(\.usable).map(\.precision)
+                    if !ready || !Set(InstalledPrecision.choices).isSubset(of: available) {
+                        Button(ready ? "Add Precision…" : "Install…") { choose(model, preselectMissing: ready) }
+                            .disabled(studio.client == nil || manager.locksConfiguration)
                     }
-                    .accessibilityLabel("Manage \(model.name)")
-                    .disabled(manager.locksConfiguration)
+                    if fromCache { Text("Nothing needs to be downloaded.").font(.caption).foregroundStyle(.secondary) }
+                    Spacer()
+                    if stored?.totalBytes ?? 0 > 0 || cached != nil {
+                        Menu("Manage") {
+                            if let stored, stored.totalBytes > 0 {
+                                ForEach(stored.installedPrecisions ?? []) { precision in
+                                    let label = InstalledPrecision.label(precision.precision)
+                                    Button("Remove \(label)…") {
+                                        removal = .store(stored, .precision(precision.precision), label, precision.storeBytes,
+                                                         "Studio will no longer be able to generate with this precision.")
+                                    }
+                                }
+                                if let bytes = stored.originalBytes, bytes > 0 {
+                                    Button("Remove Originals…") {
+                                        removal = .store(stored, .originals, "originals", bytes,
+                                                         "A new precision needs these files. The Engine will download them again if they are no longer cached.")
+                                    }
+                                }
+                                if let bytes = stored.partialBytes, bytes > 0 {
+                                    Button("Remove Partial Downloads…") {
+                                        removal = .store(stored, .partial, "partial downloads", bytes,
+                                                         "A later download will have to fetch the staged files again if they are no longer cached.")
+                                    }
+                                }
+                                Button("Remove Entire Model…") {
+                                    removal = .store(stored, .everything, "all files", stored.totalBytes,
+                                                     "All installed precisions, originals and partial downloads for this model will be removed from the Engine store.")
+                                }
+                            }
+                            if let cached {
+                                Button("Remove from Hugging Face Cache…") { removal = .cache(cached) }
+                            }
+                        }
+                        .accessibilityLabel("Manage \(model.name)")
+                        .disabled(manager.locksConfiguration)
+                    }
                 }
+                .buttonStyle(.borderless)
             }
-            .buttonStyle(.borderless)
         }
         .padding(.vertical, 4)
     }
@@ -342,8 +351,7 @@ struct ModelsView: View {
                     Text("Cache \(Self.bytes(cache.bytes))")
                 }
                 if let disk = manager.cacheSpace {
-                    let label = disk.volume == manager.storeSpace?.volume ? "free on shared volume" : "free"
-                    Text("· \(Self.bytes(disk.freeBytes)) \(label)")
+                    Text("· \(Self.bytes(disk.freeBytes)) free")
                 }
                 Button("Refresh") { Task { await manager.refresh(using: studio) } }
                     .disabled(manager.busy || manager.refreshing)

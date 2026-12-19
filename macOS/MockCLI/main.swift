@@ -114,38 +114,34 @@ private struct MockCLI {
             let installed = try installedPrecisions()
             let hasOriginals = files.fileExists(atPath: store.appending(path: "originals").path)
             let fromCache = try files.fileExists(atPath: cachedModelFile().path)
-            if selected.allSatisfy(installed.contains) || hasOriginals || fromCache {
+            let stagedComplete = files.fileExists(atPath: store.appending(path: "staged-complete").path)
+            let alreadyInstalled = selected.allSatisfy(installed.contains)
+            let local = alreadyInstalled || hasOriginals || fromCache || stagedComplete
+            if local {
                 plan["transfer_bytes"] = 0
-                plan["staged_bytes"] = 0
-                plan["original_bytes_needed"] = hasOriginals || selected.allSatisfy(installed.contains) ? 0 : 32
-                plan["conversion_bytes_needed"] = selected.allSatisfy(installed.contains) ? 0 : 128
-                plan["cache_bytes"] = fromCache && !hasOriginals ? 32 : 0
-                plan["files"] = []
+                plan["staged_bytes"] = stagedComplete && !alreadyInstalled && !hasOriginals ? 32 : 0
+                plan["original_bytes_needed"] = hasOriginals || alreadyInstalled ? 0 : 32
+                plan["conversion_bytes_needed"] = alreadyInstalled ? 0 : 128
+                plan["cache_bytes"] = fromCache && !hasOriginals && !alreadyInstalled && !stagedComplete ? 32 : 0
+                var file = try require((plan["files"] as? [Object])?.first)
+                for key in ["transfer_bytes", "staged_bytes", "cache_bytes"] { file[key] = plan[key] }
+                plan["files"] = [file]
             }
+            let offline = arguments.contains("--offline")
             if arguments.contains("--plan") {
+                guard !offline else { return try failure("invalid_input") }
                 if events { try modelProgress("rehash") }
                 try modelResult(plan, events: events)
                 return 0
             }
             guard events else { return try failure("invalid_input") }
-            return try transfer(plan: plan, selected: selected)
-        }
-        if ["import", "convert"].contains(arguments[1]), arguments[2] == managedModel {
-            if exists("running") { return try modelFailure("daemon-running-during-publication", events: events) }
-            let store = try modelStore()
-            try files.createDirectory(at: store, withIntermediateDirectories: true)
-            if arguments[1] == "import" {
-                guard try files.fileExists(atPath: cachedModelFile().path) else { return try modelFailure("not_found", events: events) }
-                try Data().write(to: store.appending(path: "originals"))
-            } else {
-                guard let index = arguments.firstIndex(of: "--precision"), index + 1 < arguments.count else {
-                    return try failure("invalid_input")
-                }
-                let selected = Set(try installedPrecisions() + [arguments[index + 1]]).sorted()
-                try selected.joined(separator: ",").write(to: store.appending(path: "installed"), atomically: true, encoding: .utf8)
+            if offline {
+                guard local else { return try modelFailure("offline-install-download-required", events: false) }
+                try modelProgress("rehash")
+                if exists("running") { return try modelFailure("daemon-running-during-publication", events: true) }
+                return try publishModel(plan: plan, selected: selected, store: store)
             }
-            try modelResult(reply(kind: "model", values: ["model": storeModel(), "manifest": NSNull()]), events: events)
-            return 0
+            return try transfer(plan: plan, selected: selected)
         }
         if arguments.count >= 6, arguments[1] == "remove", arguments[2] == managedModel,
            arguments[3...4] == ["--revision", managedRevision] {
@@ -157,7 +153,8 @@ private struct MockCLI {
                 try installed.joined(separator: ",").write(to: store.appending(path: "installed"), atomically: true, encoding: .utf8)
             } else {
                 let targets = arguments.contains("--originals") ? ["originals"] :
-                    arguments.contains("--partial") ? ["partial"] : ["installed", "originals", "partial"]
+                    arguments.contains("--partial") ? ["partial", "staged-complete"] :
+                    ["installed", "originals", "partial", "staged-complete"]
                 for target in targets {
                     let url = store.appending(path: target)
                     if files.fileExists(atPath: url.path) { try files.removeItem(at: url) }
@@ -211,12 +208,21 @@ private struct MockCLI {
         if scenario == "models-failure" {
             return try modelFailure("unavailable", resource: "download_failed", events: true)
         }
-        if exists("running") { return try modelFailure("daemon-running-during-publication", events: true) }
         if cancelled.withLock({ $0 }) { return try modelFailure("cancelled", events: true) }
+        try Data().write(to: store.appending(path: "staged-complete"))
+        if exists("running") { return try modelFailure("daemon-running-during-publication", events: true) }
+        return try publishModel(plan: plan, selected: selected, store: store)
+    }
+
+    private func publishModel(plan: Object, selected: [String], store: URL) throws -> Int32 {
+        try files.createDirectory(at: store, withIntermediateDirectories: true)
         let installed = Set(try installedPrecisions() + selected).sorted()
         try installed.joined(separator: ",").write(to: store.appending(path: "installed"), atomically: true, encoding: .utf8)
         try Data().write(to: store.appending(path: "originals"))
-        try files.removeItem(at: partial)
+        for name in ["partial", "staged-complete"] {
+            let item = store.appending(path: name)
+            if files.fileExists(atPath: item.path) { try files.removeItem(at: item) }
+        }
         let response = reply(kind: "model", values: ["model": try storeModel(), "manifest": NSNull()])
         try emit(["event_revision": 1, "event": ["type": "result", "result": [
             "status": "succeeded", "output": ["download": plan, "response": response]
@@ -264,7 +270,8 @@ private struct MockCLI {
              "state": "available", "store_bytes": 64] as Object
         }
         let original = files.fileExists(atPath: store.appending(path: "originals").path) ? 128 : 0
-        let partial = files.fileExists(atPath: store.appending(path: "partial").path) ? 16 : 0
+        let partial = files.fileExists(atPath: store.appending(path: "staged-complete").path) ? 32 :
+            files.fileExists(atPath: store.appending(path: "partial").path) ? 16 : 0
         return ["model": managedModel, "revision": managedRevision, "state": installed.isEmpty ? "absent" : "available",
                 "store_bytes": installed.count * 64 + original, "referenced": false,
                 "installed_precisions": installed, "original_bytes": original, "partial_bytes": partial]

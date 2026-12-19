@@ -106,6 +106,9 @@ public enum EngineFailure: LocalizedError, Sendable {
 
 extension StructuredError {
     var guidance: String {
+        if context.resource == "download_required" {
+            return EngineFailure.modelFilesChanged.localizedDescription
+        }
         if context.resource == "daemon_running" {
             return "The Engine is still serving its model store. Stop the Engine when it is idle before changing the store."
         }

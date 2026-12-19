@@ -1,7 +1,7 @@
 # Engine contract fixtures
 
 Byte-for-byte public schemas and conformance fixtures from Resut Engine
-`fe3db74772836e0f73776faf0e5cca99323867b1` (release/0.1.0). The `schemas/` and
+`5915b77eea50cb54a708d982c66e03c2c9103353` (release/0.1.0). The `schemas/` and
 `fixtures/` directories come from Engine `schemas/v1/` and `schemas/fixtures/`,
 respectively.
 
@@ -47,5 +47,5 @@ c46ab9f65c48a7d027a79ee583a14fae02d96001bafe5fe09102df3304f4b3f4  fixtures/model
 165dfac1cb27ed36b6cdca3b5bf398350cbbc305521e26c38ad93a288c8e4242  fixtures/model-operation-event.json
 a239c573e7a6614139fea2003de75994c0c0252143dfbe5cb314b8ebe5427a53  fixtures/model-transition.json
 ea108c18da5fcb4d87b604cbc8e384a2d497430678c818fbdb300e142184b00d  fixtures/server-hello.json
-a7bb5fb4686d6a94c6462e7a9a5029680ae67d75c3ebed9b8a93be9dab28fc47  fixtures/structured-error.json
+b0c52b15c2b416a9243c3f4f812e0834fe7b4156c6a19c920653fd9b93e8016e  fixtures/structured-error.json
 ```

@@ -247,5 +247,20 @@
       }
     },
     "exit_code": 4
+  },
+  {
+    "label": "offline-install-download-required",
+    "valid": true,
+    "instance": {
+      "error_revision": 1,
+      "code": "unavailable",
+      "message": "no verified local copy of tokenizer/tokenizer.json",
+      "retryable": true,
+      "context": {
+        "resource": "download_required",
+        "field": "tokenizer/tokenizer.json"
+      }
+    },
+    "exit_code": 4
   }
 ]

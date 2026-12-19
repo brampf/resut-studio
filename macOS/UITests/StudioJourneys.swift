@@ -163,7 +163,7 @@ final class StudioJourneys: XCTestCase {
     }
 
     func testModelPlanCancelResumeAndRemove() throws {
-        try launch(scenario: "models")
+        try launch(scenario: "models-list-wait")
         try connect()
         let open = mainWindow.buttons["Open Models"]
         try wait("Studio offers Models before the first installation") { open.exists && open.isHittable }
@@ -171,6 +171,17 @@ final class StudioJourneys: XCTestCase {
         let models = app.windows["Models"]
         let source = models.textFields["Hugging Face link or owner/name"]
         try wait("Models opens") { source.exists && source.isHittable }
+        let cancelCheck = models.buttons["Cancel Model Check"]
+        try wait("The initial inventory is still checking") { cancelCheck.exists && cancelCheck.isHittable }
+        XCTAssertTrue(staticText(in: models, containing: "Checking…").exists)
+        XCTAssertFalse(models.buttons["Install…"].exists)
+        cancelCheck.click()
+        try wait("Cancelled inventory does not imply a missing installation") {
+            self.staticText(in: models, containing: "Unknown").exists && !models.buttons["Install…"].exists
+        }
+        try scenario("models")
+        models.buttons["Refresh Installed Models"].click()
+        try wait("The first completed inventory offers installation") { models.buttons["Install…"].firstMatch.exists }
         replace(source, with: "black-forest-labs/FLUX.2-klein-4B")
         models.buttons["Check Link"].click()
         let download = models.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Download and Install (")).firstMatch
@@ -192,6 +203,14 @@ final class StudioJourneys: XCTestCase {
         let consent = models.buttons["Stop, Change, and Restart"]
         try wait("Publishing requires permission to stop the idle Engine") { consent.exists && consent.isEnabled }
         XCTAssertTrue(files.fileExists(atPath: mockData.appending(path: "running").path))
+        models.buttons["Keep Engine Running"].click()
+        models.buttons["Check Link"].click()
+        let install = models.buttons["Install"]
+        try wait("Fully staged files can be installed without a download") {
+            install.exists && install.isEnabled && !download.exists
+        }
+        install.click()
+        try wait("Staged-only installation still requires stop consent") { consent.exists && consent.isEnabled }
         consent.click()
         try wait("The conversion installs and the Engine restarts") {
             self.staticText(in: models, containing: "Model installation completed").exists &&

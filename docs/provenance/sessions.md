@@ -131,3 +131,13 @@
   The pinned schemas and fixtures are unchanged.
 - Verification used the mock CLI and synthetic cache and store folders.
   The reviewer’s prior live checks are recorded in the milestone plan.
+
+## 2026-12-19 · S9 offline installation follow-up
+
+- Role: IMPLEMENTATION. Continued from `589aa57` using the Studio source,
+  tests, and the reviewer’s findings.
+- Engine inputs were the public model-management section of `schemas/README.md`
+  and revision 1 schemas and fixtures at release revision
+  `5915b77eea50cb54a708d982c66e03c2c9103353`. All 42 vendored files match the
+  release tree and the [pinned source record](../../tests/fixtures/engine/v1/SOURCE.md).
+- Verification used the mock CLI and synthetic cache and store folders.

@@ -4,7 +4,7 @@ import XCTest
 @testable import ResutStudioCore
 
 final class MockCLITests: XCTestCase {
-    func testModelPlanCancelResumeFailureAndTargetedRemoval() async throws {
+    func testModelPlanCancelResumeFailureStagedOfflineInstallAndTargetedRemoval() async throws {
         let harness = try Harness("models")
         defer { harness.remove() }
         let client = harness.client
@@ -53,7 +53,13 @@ final class MockCLITests: XCTestCase {
         }
         let deferred = try await client.models().first
         XCTAssertEqual(deferred?.ready, false)
-        XCTAssertEqual(deferred?.partialBytes, 16)
+        XCTAssertEqual(deferred?.partialBytes, 32)
+        XCTAssertEqual(deferred?.originalBytes, 0)
+        let staged = try await client.modelDownloadPlan(source: model.model, precisions: plan.precisions)
+        XCTAssertEqual(staged.transferBytes, 0)
+        XCTAssertEqual(staged.cacheBytes, 0)
+        XCTAssertEqual(staged.stagedBytes, 32)
+        XCTAssertFalse(staged.alreadyInstalled)
         let queued = harness.data.appending(path: "queued")
         try Data().write(to: queued)
         do {
@@ -66,7 +72,14 @@ final class MockCLITests: XCTestCase {
         try FileManager.default.removeItem(at: queued)
         let stopped = try await client.stopForModelChange(expectedBuild: identity)
         XCTAssertEqual(stopped?.state, .stopped)
-        try await client.downloadModel(plan, cancellation: ModelTransferCancellation()) { _ in }
+        try Data().write(to: harness.data.appending(path: "record-commands"))
+        try await client.downloadModel(staged, cancellation: ModelTransferCancellation()) { event in
+            XCTAssertNotEqual(event.phase, .download)
+        }
+        let offlineCommands = try String(contentsOf: harness.data.appending(path: "commands"), encoding: .utf8)
+            .split(separator: "\n").filter { $0.hasPrefix("model ") }
+        XCTAssertEqual(offlineCommands.count, 1)
+        XCTAssertTrue(offlineCommands.first?.contains("--offline") == true)
         let installed = try await client.models().first
         XCTAssertEqual(installed?.installedPrecisions?.map(\.precision), ["bf16", "u8"])
         XCTAssertEqual(installed?.partialBytes, 0)
@@ -109,9 +122,9 @@ final class MockCLITests: XCTestCase {
         let mixed = try await client.modelDownloadPlan(source: model.model, precisions: ["bf16", "u8"])
         XCTAssertEqual(mixed.precisionsToAdd(inventory: installed), ["u8"])
         let log = try String(contentsOf: harness.data.appending(path: "commands"), encoding: .utf8)
-        XCTAssertTrue(log.contains("model import"))
-        XCTAssertTrue(log.contains("model convert"))
-        XCTAssertTrue(log.split(separator: "\n").filter { $0.hasPrefix("model download") }.allSatisfy { $0.contains("--plan") })
+        let installCommands = log.split(separator: "\n").filter { $0.hasPrefix("model download") && !$0.contains("--plan") }
+        XCTAssertEqual(installCommands.count, 2)
+        XCTAssertTrue(installCommands.allSatisfy { $0.contains("--offline") })
     }
 
     func testModelInventoryReportsRehashAndCanBeCancelled() async throws {

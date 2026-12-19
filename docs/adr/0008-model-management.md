@@ -5,12 +5,10 @@ Requirements UI-014 to UI-016, NFR-005 and REL-013.
 Studio uses the Engine’s public CLI for store inventory, offline plans,
 installation and removal. The check presents the pinned revision and estimated
 space requirements. A user action starts the transfer for the planned revision.
-For an installation that needs no transfer, Studio checks again and uses the
-Engine’s local-only snapshot import and conversion commands. If local files
-change, Studio asks for a new check. The release CLI exposes resumed staging
-through its download command. An already authorized download can resume
-through that command, and a local-only installation needs a cache snapshot
-or installed originals.
+For an installation that needs no transfer, Studio passes `--offline` to the
+same command. The Engine verifies local inputs from staging, the cache and
+the store. If it reports that a download is required, Studio asks for a new
+check before offering a transfer.
 Studio sends SIGINT to the model CLI and keeps reading its events until the CLI
 exits. It refreshes installed state from the store. A later attempt can use the
 Engine’s staged data. The operation belongs to the app and stays available

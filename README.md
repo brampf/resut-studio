@@ -71,10 +71,11 @@ the pinned FLUX.2 Klein 4B and Z-Image-Turbo bundles. Paste a Hugging Face link 
 enter an `owner/name`, choose one or more precisions, and click **Check Link**.
 The check shows the license, local cache reuse, transfer and free space. On an
 installed model, **Add Precision…** preselects the missing precisions.
-Choose **Install** to use local files or **Download and Install** to transfer
-the displayed amount. If local files disappear before installation, check the
-link again. Cancel a transfer to keep staged files for **Resume Download and
-Install**. Closing Models leaves the operation running.
+Choose **Install** to use local files, including verified files left staged
+by an earlier download, or **Download and Install** to transfer the displayed
+amount. If local files disappear before installation, check the link again.
+Cancel a transfer to keep staged files for **Resume Download and Install**.
+Closing Models leaves the operation running.
 
 The Engine can download while it runs. If publication or removal needs a
 stopped daemon, Studio asks before stopping the idle Engine and restarts it
