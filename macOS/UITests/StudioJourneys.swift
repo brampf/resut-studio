@@ -256,6 +256,8 @@ final class StudioJourneys: XCTestCase {
         }
         capture(models, named: "Models with installation confirmation")
         let store = profile.appending(path: "store")
+        let installed = store.appending(path: "installed")
+        let starts = mockData.appending(path: "starts")
         XCTAssertFalse(files.fileExists(atPath: store.path))
         download.click()
         let cancel = models.buttons["Cancel Installation"]
@@ -266,31 +268,39 @@ final class StudioJourneys: XCTestCase {
         cancel.click()
         let resume = models.buttons["Resume FLUX.2 klein Full quality"]
         try wait("The download can be resumed") { !cancel.exists && resume.exists && resume.isEnabled && resume.isHittable }
-        XCTAssertFalse(files.fileExists(atPath: store.appending(path: "installed").path))
+        XCTAssertFalse(files.fileExists(atPath: installed.path))
         XCTAssertTrue(files.fileExists(atPath: mockData.appending(path: "running").path))
+        XCTAssertEqual(try String(contentsOf: starts, encoding: .utf8), "1")
         resume.click()
         try wait("Resume checks the remaining transfer") {
-            let action = self.panel(containingButton: "Download and Install").buttons["Download and Install"]
-            return action.exists && action.isEnabled && action.isHittable
+            let sheet = self.panel(containingButton: "Download and Install")
+            let action = sheet.buttons["Download and Install"]
+            return action.exists && action.isEnabled && action.isHittable &&
+                self.staticText(in: sheet, containing: "Install FLUX.2 klein").exists &&
+                self.staticText(in: sheet, containing: "restart it after installing").exists
         }
         let resumeDownload = panel(containingButton: "Download and Install").buttons["Download and Install"]
         resumeDownload.click()
         let removeItem = models.buttons["Remove FLUX.2 klein Full quality"]
         try wait("The installation completes and the Engine restarts using the consent from the sheet") {
             !resumeDownload.exists && removeItem.exists && removeItem.isEnabled && removeItem.isHittable &&
-                self.files.fileExists(atPath: store.appending(path: "installed").path) &&
+                (try? String(contentsOf: installed, encoding: .utf8)) == "bf16" &&
+                (try? String(contentsOf: starts, encoding: .utf8)) == "2" &&
                 self.files.fileExists(atPath: self.mockData.appending(path: "running").path)
         }
         removeItem.click()
         try wait("Model removal requires confirmation") {
-            let action = self.panel(containingButton: "Remove").buttons["Remove"]
-            return action.exists && action.isEnabled && action.isHittable
+            let confirmation = self.panel(containingButton: "Remove")
+            let action = confirmation.buttons["Remove"]
+            return action.exists && action.isEnabled && action.isHittable &&
+                self.staticText(in: confirmation, containing: "restart it afterward").exists
         }
         let remove = panel(containingButton: "Remove").buttons["Remove"]
         remove.click()
         try wait("The confirmed removal completes") {
             !remove.exists && !removeItem.exists && self.staticText(in: models, containing: "Model files removed").exists &&
-                installRow.exists &&
+                installRow.exists && (try? String(contentsOf: installed, encoding: .utf8)) == "" &&
+                (try? String(contentsOf: starts, encoding: .utf8)) == "3" &&
                 self.files.fileExists(atPath: self.mockData.appending(path: "running").path)
         }
     }

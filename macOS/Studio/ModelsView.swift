@@ -3,26 +3,48 @@ import SwiftUI
 
 struct ModelsView: View {
     @Bindable var studio: StudioModel
-    @State private var installSheet = false
-    @State private var fromLink = false
+    @State private var installSheet: Installation?
     @State private var otherModels = false
     @State private var removal: Removal?
-    @State private var removalRestart = false
+
+    private enum Installation: Identifiable {
+        case link
+        case catalog(CatalogModel)
+
+        var id: String {
+            switch self {
+            case .link: "link"
+            case .catalog(let model): model.id
+            }
+        }
+
+        var title: String {
+            switch self {
+            case .link: "Add from Link"
+            case .catalog(let model): "Install \(model.name)"
+            }
+        }
+
+        var isLink: Bool {
+            if case .link = self { return true }
+            return false
+        }
+    }
 
     private enum Removal {
-        case store(StoreModel, ModelRemoval, String, UInt64, String)
+        case store(StoreModel, ModelRemoval, String, UInt64, String, restart: Bool)
         case cache(HuggingFaceCache.Repository)
 
         var title: String {
             switch self {
-            case .store(let model, _, let part, _, _): "Remove \(part) from \(model.catalog.name)?"
+            case .store(let model, _, let part, _, _, _): "Remove \(part) from \(model.catalog.name)?"
             case .cache(let repository): "Move \(repository.model) to the Trash?"
             }
         }
 
-        func detail(restart: Bool) -> String {
+        var detail: String {
             switch self {
-            case .store(_, _, _, let size, let consequence):
+            case .store(_, _, _, let size, let consequence, let restart):
                 "Up to \(ModelStorageText.bytes(size)). \(consequence)" +
                     (restart ? " Studio will stop the idle Engine and restart it afterward." : "")
             case .cache(let repository):
@@ -33,6 +55,11 @@ struct ModelsView: View {
 
         var isStore: Bool {
             if case .store = self { return true }
+            return false
+        }
+
+        var needsRestart: Bool {
+            if case .store(_, _, _, _, _, let restart) = self { return restart }
             return false
         }
     }
@@ -58,10 +85,10 @@ struct ModelsView: View {
                 if case .remove = manager.operation, let activity = manager.activity {
                     ProgressView(value: manager.progress) { Text(activity) }
                 }
-                if let error = manager.error, !installSheet, manager.awaitingStop == nil {
+                if let error = manager.error, installSheet == nil, manager.awaitingStop == nil {
                     Text(error).foregroundStyle(.secondary).help(manager.errorDetail ?? error)
                 }
-                if let message = manager.message, !installSheet { Text(message).foregroundStyle(.secondary) }
+                if let message = manager.message, installSheet == nil { Text(message).foregroundStyle(.secondary) }
                 if let error = manager.inventoryError { Text(error).font(.caption).foregroundStyle(.secondary) }
             }
             ForEach(manager.catalog) { model in modelSection(model) }
@@ -90,8 +117,7 @@ struct ModelsView: View {
         .toolbar {
             Button("Add from Link", systemImage: "plus") {
                 manager.choose(nil)
-                fromLink = true
-                installSheet = true
+                installSheet = .link
             }
             .help("Add from Link")
             .accessibilityLabel("Add from Link")
@@ -103,7 +129,7 @@ struct ModelsView: View {
             otherModels = studio.reviewScene == "models-other"
             #endif
         }
-        .sheet(isPresented: $installSheet) { installation }
+        .sheet(item: $installSheet) { installation($0) }
         .alert(removal?.title ?? "Remove model files?", isPresented: Binding(
             get: { removal != nil },
             set: { if !$0 { removal = nil } }
@@ -111,16 +137,16 @@ struct ModelsView: View {
             Button("Cancel", role: .cancel) {}
             Button(item.isStore ? "Remove" : "Move to Trash", role: .destructive) {
                 switch item {
-                case .store(let model, let target, _, _, _):
-                    manager.begin(.remove(model, target), using: studio, consent: removalRestart)
+                case .store(let model, let target, _, _, _, let restart):
+                    manager.begin(.remove(model, target), using: studio, consent: restart)
                 case .cache(let repository):
                     Task { await manager.trash(repository, using: studio) }
                 }
             }
-            .disabled(item.isStore && removalRestart && blocksRestart)
+            .disabled(item.needsRestart && blocksRestart)
         } message: { item in
-            Text(item.detail(restart: removalRestart) +
-                 (item.isStore && removalRestart && blocksRestart ? " Wait for the running and waiting images to finish." : ""))
+            Text(item.detail +
+                 (item.needsRestart && blocksRestart ? " Wait for the running and waiting images to finish." : ""))
         }
     }
 
@@ -206,8 +232,8 @@ struct ModelsView: View {
             } else if let installed, installed.usable, let stored {
                 Label("Installed", systemImage: "checkmark").foregroundStyle(.secondary)
                 Button("Remove…") {
-                    confirmRemoval(.store(stored, .precision(precision), InstalledPrecision.label(precision), installed.storeBytes,
-                                     "Images can no longer be created with this precision."))
+                    removal = .store(stored, .precision(precision), InstalledPrecision.label(precision), installed.storeBytes,
+                                     "Images can no longer be created with this precision.", restart: needsRestart)
                 }
                 .accessibilityLabel("Remove \(model.name) \(InstalledPrecision.label(precision))")
                 .disabled(manager.locksConfiguration)
@@ -222,11 +248,6 @@ struct ModelsView: View {
         }
     }
 
-    private func confirmRemoval(_ item: Removal) {
-        removalRestart = needsRestart
-        removal = item
-    }
-
     private func matches(_ change: ModelManager.Change?, model: CatalogModel, precision: String) -> Bool {
         guard case .download(let plan) = change else { return false }
         return plan.model == model.model && plan.precisions.contains(precision)
@@ -236,20 +257,20 @@ struct ModelsView: View {
         Menu {
             if let stored, let size = stored.originalBytes, size > 0 {
                 Button("Remove Originals…") {
-                    confirmRemoval(.store(stored, .originals, "originals", size,
-                                     "A different precision needs these files. If they’re gone from the cache, they’ll be downloaded again."))
+                    removal = .store(stored, .originals, "originals", size,
+                                     "A different precision needs these files. If they’re gone from the cache, they’ll be downloaded again.", restart: needsRestart)
                 }
             }
             if let stored, let size = stored.partialBytes, size > 0 {
                 Button("Remove Partial Downloads…") {
-                    confirmRemoval(.store(stored, .partial, "partial downloads", size,
-                                     "You’ll need to download missing files again."))
+                    removal = .store(stored, .partial, "partial downloads", size,
+                                     "You’ll need to download missing files again.", restart: needsRestart)
                 }
             }
             if let stored, stored.totalBytes > 0 {
                 Button("Remove Entire Model…") {
-                    confirmRemoval(.store(stored, .everything, "all files", stored.totalBytes,
-                                     "All installed precisions, originals and partial downloads will be removed."))
+                    removal = .store(stored, .everything, "all files", stored.totalBytes,
+                                     "All installed precisions, originals and partial downloads will be removed.", restart: needsRestart)
                 }
             }
             if let cached { Button("Move Cached Files to Trash…") { removal = .cache(cached) } }
@@ -286,18 +307,17 @@ struct ModelsView: View {
 
     private func showPlan(_ model: CatalogModel, precision: String) {
         manager.choose(model, precision: precision)
-        fromLink = false
-        installSheet = true
+        installSheet = .catalog(model)
         Task { await manager.prepare(using: studio) }
     }
 
-    private var installation: some View {
+    private func installation(_ item: Installation) -> some View {
         @Bindable var manager = manager
         let restart = needsRestart
         return VStack(alignment: .leading, spacing: 14) {
-            Text(fromLink ? "Add from Link" : "Install \(CatalogModel.displayName(of: manager.source))")
+            Text(item.title)
                 .font(.headline)
-            if fromLink {
+            if item.isLink {
                 HStack {
                     TextField("Hugging Face link or owner/name", text: $manager.source)
                         .accessibilityLabel("Hugging Face link or owner/name")
@@ -332,18 +352,19 @@ struct ModelsView: View {
                     Button("Cancel Check") { manager.cancelPlanCheck() }
                 }
             }
-            if let plan = manager.plan { planSummary(plan) }
+            if let plan = manager.plan { planSummary(plan, showModel: item.isLink, restart: restart) }
             HStack {
                 Spacer()
-                Button("Close") { manager.cancelPlanCheck(); installSheet = false }
+                Button("Close") { manager.cancelPlanCheck(); installSheet = nil }
                     .keyboardShortcut(.cancelAction)
                 if let plan = manager.plan, !plan.alreadyInstalled {
                     Button(plan.transferBytes > 0 ? "Download and Install" : "Install") {
-                        installSheet = false
+                        installSheet = nil
                         manager.begin(.download(plan), using: studio, consent: restart)
                     }
                     .keyboardShortcut(.defaultAction)
-                    .disabled(plan.requiredFreeBytes > plan.freeBytes || (restart && blocksRestart && plan.transferBytes == 0))
+                    .disabled(manager.locksConfiguration || plan.requiredFreeBytes > plan.freeBytes ||
+                              (restart && blocksRestart && plan.transferBytes == 0))
                 }
             }
         }
@@ -351,9 +372,9 @@ struct ModelsView: View {
         .frame(width: 455)
     }
 
-    private func planSummary(_ plan: ModelDownloadPlan) -> some View {
+    private func planSummary(_ plan: ModelDownloadPlan, showModel: Bool, restart: Bool) -> some View {
         VStack(alignment: .leading, spacing: 5) {
-            if fromLink { LabeledContent("Model", value: CatalogModel.displayName(of: plan.model)) }
+            if showModel { LabeledContent("Model", value: CatalogModel.displayName(of: plan.model)) }
             LabeledContent("License", value: plan.license)
             if plan.alreadyInstalled {
                 Text("Already installed")
@@ -371,7 +392,7 @@ struct ModelsView: View {
                 } else {
                     Text("Nothing needs to be downloaded.").foregroundStyle(.secondary)
                 }
-                if needsRestart {
+                if restart {
                     Text(blocksRestart && plan.transferBytes == 0 ? "Wait for the Engine to finish before installing." :
                          "Studio will stop the Engine when it’s idle and restart it after installing.")
                         .foregroundStyle(.secondary)

@@ -163,3 +163,29 @@ The follow-up passed 48 core and mock tests through direct XCTest after the
 sandbox blocked Xcode’s test service. The real-Engine opt-in test was skipped.
 UI build-for-testing passed with no new warnings. The follow-up UI suite
 was compiled only.
+
+## Interface run on `ac1a71b`
+
+Five of six journeys passed on the reference Mac. The Models journey
+stopped at “Add from Link opens a sheet.” The recording showed an Install
+sheet without the link field. The plan, transfer, resume and removal steps
+after that point have no passing result from this run.
+
+The fix presents each sheet from its selected item. The removal alert
+carries the restart choice with the item it confirms. The follow-up also
+makes the Technical Details row clickable and uses native menu checkmarks
+for the current model and precision.
+
+Reading the unexecuted Models steps caught a second timing issue. The
+confirmation could offer Install while the plan check still refreshed
+free space, so clicking could close the sheet without starting the
+operation. The action now waits for the check to finish. The journey
+still requires the link field, dismissal before progress, and cancellation
+before resume. It now also checks restart consent on the resume sheet and
+removal alert and verifies both restarts and the installed precision with
+the mock.
+
+The follow-up passed 48 core and mock tests via direct XCTest after the
+sandbox blocked Xcode’s test service. The real-Engine opt-in test was
+skipped. UI build-for-testing passed with no new warnings. The UI suite
+was compiled only.

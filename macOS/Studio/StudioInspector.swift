@@ -3,6 +3,7 @@ import SwiftUI
 
 struct StudioInspector: View {
     let studio: StudioModel
+    @State private var showTechnicalDetails = false
 
     var body: some View {
         Form {
@@ -44,7 +45,8 @@ struct StudioInspector: View {
                 }
                 if let result = studio.result {
                     Section {
-                        DisclosureGroup("Technical Details") { technicalDetails(result) }
+                        DisclosureRow(isExpanded: $showTechnicalDetails, label: Text("Technical Details"))
+                        if showTechnicalDetails { technicalDetails(result) }
                     }
                 }
             } else {

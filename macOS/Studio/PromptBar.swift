@@ -306,16 +306,14 @@ struct ModelChoices: View {
         ForEach(studio.availableModels.filter(\.canGenerate)) { model in
             Section(model.name) {
                 ForEach(model.selectablePrecisions) { conversion in
-                    Button {
-                        studio.modelID = model.id
-                        studio.selectedPrecision = conversion.precision
-                    } label: {
-                        if model.id == studio.selectedModel?.id && conversion.precision == studio.selectedPrecision {
-                            Label(InstalledPrecision.label(conversion.precision), systemImage: "checkmark")
-                        } else {
-                            Text(InstalledPrecision.label(conversion.precision))
+                    Toggle(InstalledPrecision.label(conversion.precision), isOn: Binding(
+                        get: { model.id == studio.selectedModel?.id && conversion.precision == studio.selectedPrecision },
+                        set: { selected in
+                            guard selected else { return }
+                            studio.modelID = model.id
+                            studio.selectedPrecision = conversion.precision
                         }
-                    }
+                    ))
                 }
             }
         }

@@ -4,10 +4,15 @@ import SwiftUI
 
 struct StudioSettings: View {
     private enum Pane: Hashable { case engine, storage }
+
+    private struct OverrideEditor: Identifiable {
+        let setting: EngineConfiguration.Override
+        var id: String { setting.rawValue }
+    }
     @Bindable var studio: StudioModel
     @State private var pane = Pane.engine
     @State private var advanced = false
-    @State private var editing: EngineConfiguration.Override?
+    @State private var editing: OverrideEditor?
     @State private var draft = ""
     @State private var error: String?
     @State private var applying = false
@@ -38,9 +43,7 @@ struct StudioSettings: View {
         } message: {
             Text("The Engine will finish running and waiting images before it stops.")
         }
-        .sheet(isPresented: Binding(get: { editing != nil }, set: { if !$0 { editing = nil } })) {
-            if let editing { editOverride(editing) }
-        }
+        .sheet(item: $editing) { editOverride($0.setting) }
     }
 
     // The expanded section adds three 52-point rows and a 30-point footer.
@@ -154,7 +157,7 @@ struct StudioSettings: View {
             Button("Change…") {
                 draft = value
                 error = nil
-                editing = setting
+                editing = OverrideEditor(setting: setting)
             }
             .accessibilityLabel("Change \(title(setting))")
             .help(setting.rawValue)
@@ -255,7 +258,7 @@ struct DisclosureRowStyle: DisclosureGroupStyle {
     }
 }
 
-private struct DisclosureRow<Label: View>: View {
+struct DisclosureRow<Label: View>: View {
     @Binding var isExpanded: Bool
     let label: Label
 
