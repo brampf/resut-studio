@@ -1,13 +1,12 @@
 # Engine contract fixtures
 
 Byte-for-byte public schemas and conformance fixtures from Resut Engine
-`5915b77eea50cb54a708d982c66e03c2c9103353` (release/0.1.0). The `schemas/` and
-`fixtures/` directories come from Engine `schemas/v1/` and `schemas/fixtures/`,
-respectively.
+`bf39ec373f31bbb347d3b5013a7eee3e92004f2d`. The `schemas/` and `fixtures/`
+directories come from Engine `schemas/v1/` and `schemas/fixtures/`, respectively.
 
 ```text
 5fed468a7aa76060963eee6cc5336df7dea5a330edbeaddcedcb3cb6f05c800a  schemas/build-identity.schema.json
-78747bdfdb6a34414e14df72dd414030deb6719afad85f5d1e4026978afc1582  schemas/capabilities.schema.json
+7a809521716cd3b2414b1a0ab0f21afed139055d96d9e761572e4661af0ed5e4  schemas/capabilities.schema.json
 d4ac0d51a18c8a5a849e5066a8263e291c0da2d397346bcc7e9e4f62cbcac467  schemas/client-hello.schema.json
 075b607a53297929fbf241dc1aae05bf36be5da8c094e73aaaa1b3b045445c08  schemas/daemon-status.schema.json
 eb6dbbe46f76c0e709004c44c7bcee7266d4b699a5c5d4729903b81028adb42e  schemas/daemon-transition.schema.json
@@ -25,10 +24,10 @@ b0875aa7f9a1aff167e623c4ca0b9e94bfc346e57eb5ff392960116c26daed03  schemas/job-tr
 aeb9095f9d68ca2d0e227da10e793e9ead11d8a73ea71e50f10fd93d3a29472f  schemas/model-manifest.schema.json
 79fd759c1bd747f8baa23bbbbf13dd11883eb45799baea2cb5f7eb5af0404502  schemas/model-operation-event.schema.json
 46721f2538fa8b887011235752617faba81a9b87a4931f2f7f2ca67d00f4df2d  schemas/model-transition.schema.json
-9a279d77136df845e1c5d4d6238985ca0ab7f483c825e8e61cba6086ef45c50e  schemas/server-hello.schema.json
+a7cbc2b309424a695c3b2dcc5463076efd994efbc9864294ee0eecfde6f14af3  schemas/server-hello.schema.json
 d0b8fc46ed2645ff8c3376eb33c070dafcb7d9842ea83f2dabf7a42d49b3bb21  schemas/structured-error.schema.json
 077f7187f2de433f0e50b6e05499eed48c3455435aa18e1c4aec8ff3a4a420a9  fixtures/build-identity.json
-b174a90e0278a68f4cab5bbdbe0439e66f62e50111050985a739c114cfe7fe7a  fixtures/capabilities.json
+cae21aee4f54bd9debe23a118205cfdfda93790d47e9fdf38f81bca147cf6b88  fixtures/capabilities.json
 0e1c45bb7155539dc6ec50f70b41509cc711a8873f6b561b2ab5f36207989331  fixtures/client-hello.json
 cd72fb482a6a24521519c65fe597a8c4205d267a7a0815f0d0c33d2c841fcf1d  fixtures/daemon-status.json
 47c808c322ef5e30e339897e2ee3677a73e37d2fc9cc2cb1364275fadd06bb58  fixtures/daemon-transition.json

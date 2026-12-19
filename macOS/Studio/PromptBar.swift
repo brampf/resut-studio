@@ -103,9 +103,9 @@ struct PromptBar: View {
     private var presets: [SizePreset] { studio.selectedModel.map(SizePreset.choices) ?? [] }
     private var preset: SizePreset? { presets.first { $0.width == Int(studio.width) && $0.height == Int(studio.height) } }
     private var tooLarge: Bool {
-        guard let width = Int(studio.width), let height = Int(studio.height) else { return false }
-        return studio.selectedModel?.exceedsAdmissibleSquare(width: width, height: height,
-                                                            precision: studio.selectedPrecision) == true
+        guard let model = studio.selectedModel, let width = Int(studio.width), let height = Int(studio.height),
+              model.allowsSize(width: width, height: height) else { return false }
+        return model.exceedsAdmissibleSquare(width: width, height: height, precision: studio.selectedPrecision)
     }
 
     private func smallerSize(_ requestedWidth: String, _ requestedHeight: String) -> SizePreset? {
@@ -164,7 +164,7 @@ struct PromptBar: View {
         .modifier(PromptControlHover())
         .accessibilityLabel("Aspect ratio and size")
         .accessibilityValue(title)
-        .disabled(presets.isEmpty)
+        .disabled(studio.selectedModel == nil)
         .popover(isPresented: shown(.size), arrowEdge: .top) { sizePanel }
     }
 
@@ -240,9 +240,16 @@ struct PromptBar: View {
                 Text(verbatim: "Width \(model.width.min)–\(model.width.max), height \(model.height.min)–\(model.height.max). Use increments of \(model.width.multipleOf) × \(model.height.multipleOf).")
                     .font(.caption).foregroundStyle(.secondary)
             }
-            if tooLarge {
+            if let message = studio.imageAreaValidationMessage {
+                Label(message, systemImage: "exclamationmark.triangle")
+                    .font(.caption).foregroundStyle(.secondary)
+            } else if tooLarge {
                 Label("May be too large for the memory available now.", systemImage: "exclamationmark.triangle")
                     .font(.caption).foregroundStyle(.orange)
+            }
+            if let model = studio.selectedModel, let width = Int(studio.width), let height = Int(studio.height),
+               let note = SizePreset.qualityNote(for: model, width: width, height: height) {
+                Text(note).font(.caption).foregroundStyle(.secondary)
             }
         }
         .textFieldStyle(.roundedBorder)

@@ -348,7 +348,16 @@ private struct MockCLI {
               model["revision"] as? String == request["revision"] as? String,
               request["task"] as? String == "text_to_image", request["request_revision"] as? Int == 1,
               request["output_directory"] == nil else { return try failure("unsupported_capability") }
-        if (request["width"] as? Int == 2048 && request["height"] as? Int == 2048) ||
+        if let cap = model["max_image_area"] as? Int,
+           let width = request["width"] as? Int, let height = request["height"] as? Int,
+           width > 0, height > 0 {
+            if width > cap / height {
+                return try failure("invalid_input", field: "/height", message: "Image area exceeds \(cap) pixels.")
+            }
+            if let side = model["admissible_max_square"] as? Int, width * height > side * side {
+                return try failure("resource_refused")
+            }
+        } else if (request["width"] as? Int == 2048 && request["height"] as? Int == 2048) ||
             (scenario == "review-resource" && request["width"] as? Int == 1536 && request["height"] as? Int == 1024) {
             return try failure("resource_refused")
         }
@@ -494,6 +503,21 @@ private struct MockCLI {
             value["interfaces"] = interfaces
         default: break
         }
+        switch scenario {
+        case "size-qhd", "size-qhd-portrait", "size-qhd-klein", "size-over-cap", "size-memory":
+            let bounded = try fixture("capabilities", "bounded-area")
+            var klein = try require((bounded["models"] as? [Object])?.first)
+            klein["model"] = managedModel
+            klein["revision"] = managedRevision
+            klein["admissible_max_square"] = 2048
+            var zImage = klein
+            zImage["model"] = "Tongyi-MAI/Z-Image-Turbo"
+            zImage["revision"] = "f332072aa78be7aecdf3ee76d5c247082da564a6"
+            zImage["admissible_max_square"] = 2000
+            value["models"] = [klein, zImage]
+            return value
+        default: break
+        }
         let native = try require((value["models"] as? [Object])?.first)
         if scenario.hasPrefix("models") {
             let stored = try storeModel()
@@ -578,9 +602,16 @@ private struct MockCLI {
         return ["ipc_revision": 1, "reply": reply]
     }
 
-    private func failure(_ label: String) throws -> Int32 {
+    private func failure(_ label: String, field: String? = nil, message: String? = nil) throws -> Int32 {
         let fixture = try row("structured-error", label)
-        try emit(object(fixture["instance"]))
+        var error = try object(fixture["instance"])
+        if let field {
+            var context = try object(error["context"])
+            context["field"] = field
+            error["context"] = context
+        }
+        if let message { error["message"] = message }
+        try emit(error)
         return Int32(try require(fixture["exit_code"] as? Int))
     }
 

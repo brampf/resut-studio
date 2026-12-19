@@ -117,6 +117,7 @@ final class ContractTests: XCTestCase {
     func testAdvertisedGeometryAndParameterRules() throws {
         let data = try fixtureData("capabilities", "minimal")
         let model = try XCTUnwrap(Wire.decode(Capabilities.self, from: data).models.first)
+        XCTAssertNil(model.maxImageArea)
         XCTAssertTrue(model.width.contains(256))
         XCTAssertTrue(model.width.contains(2048))
         XCTAssertFalse(model.width.contains(257))
@@ -140,6 +141,50 @@ final class ContractTests: XCTestCase {
         XCTAssertThrowsError(try GenerationRequest(model: model, prompt: "Pear", width: 256, height: 256, seed: seed, steps: 51))
     }
 
+    func testPixelCapDecodingAndGeometry() throws {
+        let data = try fixtureData("capabilities", "bounded-area")
+        let model = try XCTUnwrap(Wire.decode(Capabilities.self, from: data).models.first)
+        XCTAssertEqual(model.maxImageArea, 4_194_304)
+        XCTAssertEqual(try decodeModel(from: Wire.encode(model)).maxImageArea, 4_194_304)
+        XCTAssertTrue(model.allowsSize(width: 2048, height: 2048))
+        XCTAssertTrue(model.allowsSize(width: 2560, height: 1440))
+        XCTAssertTrue(model.allowsSize(width: 1440, height: 2560))
+        XCTAssertFalse(model.allowsSize(width: 2561, height: 256))
+        XCTAssertFalse(model.exceedsImageArea(width: 2561, height: 256))
+        XCTAssertTrue(model.width.contains(2560))
+        XCTAssertTrue(model.height.contains(2560))
+        XCTAssertFalse(model.allowsSize(width: 2560, height: 2560))
+        XCTAssertTrue(model.exceedsImageArea(width: Int.max, height: Int.max))
+
+        var wire = try XCTUnwrap(JSONSerialization.jsonObject(with: Wire.encode(model)) as? [String: Any])
+        wire["max_image_area"] = NSNull()
+        let uncapped = try decodeModel(from: JSONSerialization.data(withJSONObject: wire))
+        XCTAssertNil(uncapped.maxImageArea)
+        XCTAssertTrue(uncapped.allowsSize(width: 2560, height: 2560))
+        for invalid in [0, -1] {
+            wire["max_image_area"] = invalid
+            XCTAssertThrowsError(try decodeModel(from: JSONSerialization.data(withJSONObject: wire)))
+        }
+    }
+
+    func testGenerationRequestEnforcesCapButKeepsMemoryAdvisory() throws {
+        let data = try fixtureData("capabilities", "bounded-area")
+        let original = try XCTUnwrap(Wire.decode(Capabilities.self, from: data).models.first)
+        var wire = try XCTUnwrap(JSONSerialization.jsonObject(with: Wire.encode(original)) as? [String: Any])
+        wire["admissible_max_square"] = 2000
+        let model = try decodeModel(from: JSONSerialization.data(withJSONObject: wire))
+        let seed = "ffffffffffffffff"
+        XCTAssertFalse(model.exceedsAdmissibleSquare(width: 2560, height: 1440, precision: "bf16"))
+        XCTAssertFalse(model.exceedsAdmissibleSquare(width: 2000, height: 2000, precision: "bf16"))
+        XCTAssertTrue(model.exceedsAdmissibleSquare(width: 2016, height: 2016, precision: "bf16"))
+        XCTAssertTrue(model.allowsSize(width: 2016, height: 2016))
+        XCTAssertNoThrow(try GenerationRequest(model: model, prompt: "Pear", width: 2048, height: 2048, seed: seed))
+        XCTAssertThrowsError(try GenerationRequest(model: model, prompt: "Pear", width: 2560, height: 2560, seed: seed)) {
+            guard case EngineFailure.input(let message) = $0 else { return XCTFail("Expected an input error") }
+            XCTAssertEqual(message, model.imageAreaLimitMessage)
+        }
+    }
+
     func testSizePresetsFollowAdvertisedLimits() throws {
         let data = try fixtureData("capabilities", "minimal")
         let model = try XCTUnwrap(Wire.decode(Capabilities.self, from: data).models.first)
@@ -148,17 +193,53 @@ final class ContractTests: XCTestCase {
         XCTAssertTrue(choices.contains { $0.ratio == "3:2" && $0.id == "1152x768" })
         XCTAssertTrue(choices.contains { $0.ratio == "16:9" && $0.id == "1920x1088" })
         XCTAssertTrue(choices.contains { $0.ratio == "9:16" && $0.id == "1088x1920" })
+        XCTAssertFalse(choices.contains { $0.name == "QHD" })
+        XCTAssertFalse(choices.contains { ["2048x1440", "1440x2048"].contains($0.id) })
 
         var limits = try XCTUnwrap(JSONSerialization.jsonObject(with: Wire.encode(model)) as? [String: Any])
         limits["width"] = ["min": 521, "max": 1030, "multiple_of": 64]
         limits["height"] = ["min": 259, "max": 710, "multiple_of": 32]
-        let decoder = JSONDecoder()
-        decoder.keyDecodingStrategy = .convertFromSnakeCase
-        let restricted = try decoder.decode(ModelCapability.self, from: JSONSerialization.data(withJSONObject: limits))
+        let restricted = try decodeModel(from: JSONSerialization.data(withJSONObject: limits))
         let adjusted = SizePreset.choices(for: restricted)
-        XCTAssertFalse(adjusted.isEmpty)
+        XCTAssertEqual(adjusted.map(\.id), ["640x480", "768x512", "640x352"])
         XCTAssertEqual(Set(adjusted.map(\.id)).count, adjusted.count)
         XCTAssertTrue(adjusted.allSatisfy { restricted.width.contains($0.width) && restricted.height.contains($0.height) })
+    }
+
+    func testQHDPresetsAndQualityNote() throws {
+        let data = try fixtureData("capabilities", "bounded-area")
+        let original = try XCTUnwrap(Wire.decode(Capabilities.self, from: data).models.first)
+        var wire = try XCTUnwrap(JSONSerialization.jsonObject(with: Wire.encode(original)) as? [String: Any])
+        wire["model"] = "Tongyi-MAI/Z-Image-Turbo"
+        let zImage = try decodeModel(from: JSONSerialization.data(withJSONObject: wire))
+        let choices = SizePreset.choices(for: zImage)
+        let qhd = choices.filter { $0.name == "QHD" }
+        XCTAssertEqual(qhd.map(\.id), ["2560x1440", "1440x2560"])
+        XCTAssertEqual(qhd.map(\.ratio), ["16:9", "9:16"])
+        XCTAssertEqual(choices.filter { $0.ratio == "16:9" }.count, 5)
+        XCTAssertEqual(SizePreset.selectingRatio("9:16", from: choices, width: 2560, height: 1440)?.id, "1440x2560")
+        XCTAssertEqual(SizePreset.selectingRatio("4:3", from: choices, width: 1440, height: 2560)?.id, "1600x1200")
+        XCTAssertEqual(SizePreset.qualityNote(for: zImage, width: 2560, height: 1440),
+                       "Detail can break down towards the right edge at this size.")
+        XCTAssertEqual(SizePreset.qualityNote(for: zImage, width: 1440, height: 2560),
+                       "Detail can break down towards the bottom edge at this size.")
+        XCTAssertNil(SizePreset.qualityNote(for: zImage, width: 1920, height: 1088))
+        wire["model"] = "black-forest-labs/FLUX.2-klein-4B"
+        wire["max_image_area"] = 3_686_399
+        let tight = try decodeModel(from: JSONSerialization.data(withJSONObject: wire))
+        XCTAssertEqual(SizePreset.choices(for: tight).filter { $0.ratio == "16:9" }.count, 4)
+        XCTAssertFalse(SizePreset.choices(for: tight).contains { $0.name == "QHD" })
+        XCTAssertNil(SizePreset.qualityNote(for: tight, width: 2560, height: 1440))
+        XCTAssertNil(SizePreset.qualityNote(for: tight, width: 1440, height: 2560))
+        wire.removeValue(forKey: "max_image_area")
+        let uncapped = try decodeModel(from: JSONSerialization.data(withJSONObject: wire))
+        XCTAssertEqual(SizePreset.choices(for: uncapped).filter { $0.name == "QHD" }.map(\.id), qhd.map(\.id))
+    }
+
+    private func decodeModel(from data: Data) throws -> ModelCapability {
+        let decoder = JSONDecoder()
+        decoder.keyDecodingStrategy = .convertFromSnakeCase
+        return try decoder.decode(ModelCapability.self, from: data)
     }
 
     func testChangingAspectRatioKeepsTheStepOrFindsTheNearestArea() throws {
