@@ -190,9 +190,8 @@ struct PromptBar: View {
                         }
                         .frame(maxWidth: .infinity)
                     }
-                    .buttonStyle(.bordered)
+                    .modifier(PresetSelection(selected: preset?.ratio == ratio))
                     .accessibilityLabel(ratio)
-                    .accessibilityAddTraits(preset?.ratio == ratio ? .isSelected : [])
                 }
             }
             Text("Size").font(.headline)
@@ -201,9 +200,9 @@ struct PromptBar: View {
                     Button(["Small": "S", "Medium": "M", "Large": "L", "Extra large": "XL"][choice.name] ?? choice.name) {
                         apply(choice)
                     }
+                    .modifier(PresetSelection(selected: choice.id == preset?.id))
                     .accessibilityLabel(choice.label)
                     .help(choice.label)
-                    .accessibilityAddTraits(choice.id == preset?.id ? .isSelected : [])
                 }
             }
             HStack {
@@ -238,7 +237,7 @@ struct PromptBar: View {
         let x = sides.first ?? 1, y = sides.last ?? 1
         let scale = 17 / max(x, y)
         return RoundedRectangle(cornerRadius: 2)
-            .strokeBorder(style: StrokeStyle(lineWidth: preset?.ratio == ratio ? 2 : 1))
+            .strokeBorder(lineWidth: 1)
             .frame(width: x * scale, height: y * scale)
             .accessibilityHidden(true)
     }
@@ -272,6 +271,20 @@ struct PromptBar: View {
     private func endEditing() {
         // Commit a typed dimension before replacing both field values.
         NSApp.keyWindow?.makeFirstResponder(nil)
+    }
+}
+
+private struct PresetSelection: ViewModifier {
+    let selected: Bool
+
+    func body(content: Content) -> some View {
+        Group {
+            if selected {
+                content.buttonStyle(.borderedProminent).accessibilityAddTraits(.isSelected)
+            } else {
+                content.buttonStyle(.bordered)
+            }
+        }
     }
 }
 

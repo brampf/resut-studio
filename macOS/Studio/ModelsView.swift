@@ -76,6 +76,7 @@ struct ModelsView: View {
                     LabeledContent("Hugging Face cache", value: ModelStorageText.bytes(otherBytes))
                         .help(cacheStorageHelp)
                 }
+                .disclosureGroupStyle(DisclosureRowStyle())
                 if manager.cache?.truncated == true {
                     Text("The cache scan reached its limit. Cache sizes are incomplete.").font(.caption)
                 }

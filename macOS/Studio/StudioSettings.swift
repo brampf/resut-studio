@@ -44,7 +44,7 @@ struct StudioSettings: View {
     }
 
     // A grouped Form has a scroll viewport, so size it to the rows in each pane.
-    private var engineHeight: CGFloat { advanced ? 535 : 350 }
+    private var engineHeight: CGFloat { advanced ? 580 : 350 }
 
     private var engine: some View {
         Form {
@@ -90,6 +90,7 @@ struct StudioSettings: View {
                     Text("Restart the Engine after changing these options.")
                         .font(.caption).foregroundStyle(.secondary)
                 }
+                .disclosureGroupStyle(DisclosureRowStyle())
             }
         }
         .formStyle(.grouped)
@@ -237,5 +238,40 @@ struct StudioSettings: View {
         case .runtimeRoot: "Engine runtime folder"
         case .memoryBudget: "Memory limit in bytes"
         }
+    }
+}
+
+struct DisclosureRowStyle: DisclosureGroupStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Button {
+                configuration.isExpanded.toggle()
+            } label: {
+                HStack(spacing: 8) {
+                    Image(systemName: configuration.isExpanded ? "chevron.down" : "chevron.right")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                        .frame(width: 12)
+                        .accessibilityHidden(true)
+                    configuration.label
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityRepresentation {
+                // Keep the native disclosure role and expanded state for the single row.
+                DisclosureGroup(isExpanded: configuration.$isExpanded) {
+                    EmptyView()
+                } label: {
+                    configuration.label
+                }
+                .disclosureGroupStyle(.automatic)
+            }
+            if configuration.isExpanded {
+                configuration.content
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
