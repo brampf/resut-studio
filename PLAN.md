@@ -49,7 +49,7 @@ build the app with Xcode. There is no app download, updater or signing key.
 | S7 | P1 capability controls (editing, multi-reference, LoRA) | Engine advertises them; approved P0 | `blocked` (Engine) |
 | S8 | Everyday use: prompt history, size presets, dragging the image out | S6 | `done` (2026-12-19) |
 | S9 | Model manager: disk use, supported models, download by link, precision, removal | S8; Engine E4 | `done` (2026-12-19) |
-| S10 | Interface redesign | S9 | `in progress` (2026-12-19) |
+| S10 | Interface redesign | S9 | `review` (2026-12-19) |
 
 Each milestone is implemented by a Codex **implementation** session on its own branch
 and closed by a Claude review before merge (AGENTS.md). The implementer makes the
@@ -669,23 +669,31 @@ does not depend on Engine internals for any of them.
 
 ## S10 — Interface redesign
 
-- **Status:** in progress (design selected 2026-12-19) · **Branch:** `m/s10-redesign`
-- **Outcome:** requested by the user on 2026-12-19 before the first public release: a lean,
-  native macOS 27 app with a light touch of the icon's style.
-- **Design:** [DESIGN.md](DESIGN.md) with a runnable reference, selected by the user.
-- **Part 1 candidate:** `46f34c2` implements the native main window, Create
-  lifecycle, image history and inspector. The
-  [mock launch commands and native choices](docs/validation/S10-main-window.md)
-  cover the eight design scenes.
-- **Part 1 checks:** 48 core and mock tests passed with one real-Engine opt-in
-  skip through the documented direct XCTest fallback. Debug, Release and UI
-  `build-for-testing` passed. No UI suite, real Engine or GPU run was performed.
-  The isolated S10 launch and an isolated S9 baseline both aborted at launch
-  in this execution environment. Running-app layout, keyboard focus, sharing
-  and VoiceOver still need reviewer confirmation.
-- **Part 2 remaining:** redesign Models and Settings, update README and
-  CHANGELOG, and run independent review of the complete milestone.
-- **Release gate:** publication waits for this milestone.
+- **Status:** review (2026-12-19) · **Branch:** `m/s10-redesign`
+- **Outcome:** requested by the user on 2026-12-19 before the first public release:
+  a native macOS 27 main window, Models and Settings.
+- **Design:** [DESIGN.md](DESIGN.md) and its selected runnable reference.
+- **Candidate:** `174a915`, including the corrections in `9ce2a43`.
+  [Mock launch and eye rendering commands](docs/validation/S10-main-window.md)
+  cover the main window and auxiliary windows.
+- **Part 1 review (reference Mac):** the reviewer accepted the window structure
+  and Create, cancellation and history behavior on `19f341a`. They reported
+  48 passing tests and passing Release and UI builds. The candidate addresses
+  the resulting visual, text and interaction findings.
+- **Candidate checks (CPU and build tiers):** 48 core and mock tests passed,
+  with one opt-in real-Engine test skipped. Test service access was denied by
+  the sandbox, so the documented direct XCTest fallback ran the core bundle.
+  Debug, Release and UI `build-for-testing` passed with no new warnings.
+- **Visual check (offscreen):** the eye was rendered at 0, 0.5 and 1 in light
+  and dark appearance and compared with the reference SVG geometry and colors.
+  The reference filter parameters were checked separately from the geometry.
+- **Known limits:** updated UI journeys are compiled and await the reviewer’s
+  run. Verify minimum-width layout with the inspector, popover placement,
+  VoiceOver, input-method composition, and the Models and Settings scenes
+  in the running app. The public CLI reports the waiting count without a
+  position for an individual image. No real Engine, model download or GPU run
+  was performed.
+- **Release gate:** publication waits for independent S10 review.
 
 ## Decisions for the user
 
@@ -705,5 +713,5 @@ decided above.
 
 ## Next action
 
-Codex implements S10. Publication (U4) follows S10. The hosted CI run
+Review S10 on the reference Mac and run the updated UI suite. Publication (U4) follows S10. The hosted CI run
 follows publication and precedes the tag.
