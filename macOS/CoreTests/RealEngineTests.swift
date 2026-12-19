@@ -62,13 +62,68 @@ final class RealEngineTests: XCTestCase {
                                   seed: "000000000000002a", steps: steps)
         }
 
+        var areaProbe: (ModelCapability, Int, Int)?
+        var memoryProbe: (ModelCapability, Int)?
         for model in models {
-            XCTAssertTrue(model.width.contains(256))
-            XCTAssertTrue(model.height.contains(2048))
             let admitted = try XCTUnwrap(model.admissibleMaxSquare)
-            XCTAssertTrue((256..<2048).contains(admitted))
+            XCTAssertTrue(model.allowsSize(width: 256, height: 256))
+            guard model.allowsSize(width: admitted, height: admitted) else {
+                XCTFail("The advertised square must fit the model’s dimensions and pixel cap.")
+                return
+            }
             XCTAssertFalse(model.exceedsAdmissibleSquare(width: 256, height: 256))
-            XCTAssertTrue(model.exceedsAdmissibleSquare(width: 2048, height: 2048))
+            XCTAssertFalse(model.exceedsAdmissibleSquare(width: admitted, height: admitted))
+
+            let widest = model.width.max - model.width.max % model.width.multipleOf
+            let tallest = model.height.max - model.height.max % model.height.multipleOf
+            if areaProbe == nil, model.exceedsImageArea(width: widest, height: tallest) {
+                areaProbe = (model, widest, tallest)
+            }
+            if memoryProbe == nil {
+                let upper = min(widest, tallest)
+                // Look for an aligned square above the estimate so grid rounding does not
+                // turn a rectangle just above the estimate into an admissible probe.
+                let candidates = stride(from: admitted, through: upper, by: model.width.multipleOf)
+                if let side = candidates.dropFirst().first(where: {
+                    model.allowsSize(width: $0, height: $0) &&
+                    model.exceedsAdmissibleSquare(width: $0, height: $0)
+                }) {
+                    memoryProbe = (model, side)
+                }
+            }
+        }
+
+        // Check refusals on the fresh isolated daemon before a generation can change residency.
+        if let (model, width, height) = areaProbe {
+            let probe = try request(model, side: 256).withWireSize(width: width, height: height)
+            do {
+                _ = try await client.generate(probe) { _ in
+                    XCTFail("A pixel-cap refusal should occur before queueing.")
+                }
+                XCTFail("Expected a pixel-cap refusal")
+            } catch EngineFailure.command(let error) {
+                XCTAssertEqual(error.code, .invalidInput)
+                XCTAssertEqual(error.context.field, "/height")
+                print("S11 \(model.model) \(width)x\(height): invalid_input on /height")
+            }
+        } else {
+            print("S11 pixel-cap refusal not covered: no model advertises a cap below its largest rectangle.")
+        }
+        if let (model, side) = memoryProbe {
+            do {
+                _ = try await client.generate(request(model, side: side)) { _ in
+                    XCTFail("A budget refusal should occur before queueing.")
+                }
+                XCTFail("Expected a resource refusal")
+            } catch EngineFailure.resourceRefused(let error) {
+                XCTAssertEqual(error.code, .resourceRefused)
+                print("S11 \(model.model) \(side)x\(side): resource_refused")
+            }
+        } else {
+            print("S11 memory refusal not covered: no aligned square fits the geometry above the advertised estimate.")
+        }
+
+        for model in models {
             let events = EventRecorder()
             let request = try request(model, side: 256)
             let result = try await client.generate(request) { await events.record($0) }
@@ -93,20 +148,10 @@ final class RealEngineTests: XCTestCase {
             try image.save(to: saved)
             XCTAssertEqual(try Data(contentsOf: saved), try image.verifiedBytes())
             try FileManager.default.removeItem(at: saved)
-            print("S2 verified \(model.model) 256x256, \(recorded.count) events, \(result.outcome.measurements?.count ?? 0) measurements, copied invocation matched, admissible square \(admitted), \(image.artifact.sizeBytes) bytes, SHA-256 \(image.artifact.sha256)")
+            print("S2 verified \(model.model) 256x256, \(recorded.count) events, \(result.outcome.measurements?.count ?? 0) measurements, copied invocation matched, \(image.artifact.sizeBytes) bytes, SHA-256 \(image.artifact.sha256)")
         }
 
         let model = models[0]
-        do {
-            _ = try await client.generate(request(model, side: 2048)) { _ in
-                XCTFail("A budget refusal should occur before queueing.")
-            }
-            XCTFail("Expected a resource refusal")
-        } catch EngineFailure.resourceRefused(let error) {
-            XCTAssertEqual(error.code, .resourceRefused)
-            print("S2 2048x2048: resource_refused")
-        }
-
         let pid = try await daemonPID(runtimeRoot: root.appending(path: "r"))
         let events = EventRecorder()
         let interrupted = try await client.generate(request(model, side: 1024, steps: model.steps?.max)) { event in
@@ -157,6 +202,16 @@ final class RealEngineTests: XCTestCase {
         return try XCTUnwrap(matches.first)
     }
 
+}
+
+extension GenerationRequest {
+    // Exercise Engine validation independently of the client's checked initializer.
+    func withWireSize(width: Int, height: Int) throws -> GenerationRequest {
+        var wire = try XCTUnwrap(JSONSerialization.jsonObject(with: Wire.encode(self)) as? [String: Any])
+        wire["width"] = width
+        wire["height"] = height
+        return try Wire.decode(GenerationRequest.self, from: JSONSerialization.data(withJSONObject: wire))
+    }
 }
 
 func runCopiedInvocation(_ invocation: String, temporaryDirectory: URL) async throws -> GenerationResult {

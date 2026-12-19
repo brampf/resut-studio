@@ -420,6 +420,16 @@
             "$ref": "#/$defs/InstalledPrecision"
           }
         },
+        "max_image_area": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Positive"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "model": {
           "$ref": "#/$defs/ModelId"
         },

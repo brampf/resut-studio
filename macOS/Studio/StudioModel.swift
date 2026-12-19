@@ -91,8 +91,15 @@ final class StudioModel {
             prompt = "A red fox sitting in fresh snow at sunrise, soft light"
             return
         }
-        guard let scene = reviewScene, ["result", "generating", "error", "models-installing"].contains(scene),
-              !needsEngine else { return }
+        let sizeScenes = [
+            "size-qhd": ("2560", "1440"),
+            "size-qhd-portrait": ("1440", "2560"),
+            "size-qhd-klein": ("2560", "1440"),
+            "size-over-cap": ("2560", "2560"),
+            "size-memory": ("2016", "2016")
+        ]
+        guard let scene = reviewScene, !needsEngine,
+              sizeScenes[scene] != nil || ["result", "generating", "error", "models-installing"].contains(scene) else { return }
         let deadline = ContinuousClock.now.advanced(by: .seconds(5))
         while client == nil || connecting {
             guard !Task.isCancelled, ContinuousClock.now < deadline else { return }
@@ -107,6 +114,13 @@ final class StudioModel {
         await start()
         guard selectedModel != nil else { return }
         prompt = "A red fox sitting in fresh snow at sunrise, soft light"
+        if let size = sizeScenes[scene] {
+            let model = scene == "size-qhd-klein" ? CatalogModel.supported.first : CatalogModel.supported.last
+            modelID = model?.id
+            (width, height) = size
+            promptControls = .size
+            return
+        }
         width = scene == "error" ? "1536" : "768"
         height = scene == "error" ? "1024" : "512"
         await generate()
@@ -483,12 +497,19 @@ final class StudioModel {
         }
     }
 
+    var imageAreaValidationMessage: String? {
+        guard let model = selectedModel, let width = Int(width), let height = Int(height),
+              model.exceedsImageArea(width: width, height: height) else { return nil }
+        return model.imageAreaLimitMessage
+    }
+
     var validationMessage: String? {
         guard let model = selectedModel else { return nil }
         guard let width = Int(width), width > 0, let height = Int(height), height > 0 else {
             return "Enter a positive width and height."
         }
-        if capabilities != nil, !model.width.contains(width) || !model.height.contains(height) {
+        if let imageAreaValidationMessage { return imageAreaValidationMessage }
+        if capabilities != nil, !model.allowsSize(width: width, height: height) {
             return "Choose a size within the limits shown in Image Size."
         }
         if let range = model.steps, !steps.isEmpty, Int(steps).map({ $0 >= range.min && $0 <= range.max }) != true {
@@ -845,9 +866,10 @@ final class StudioModel {
                 skipped.append("precision")
             }
         }
-        if !hasLiveLimits || model?.width.contains(entry.width) == true { width = String(entry.width) }
+        let exceedsArea = model?.exceedsImageArea(width: entry.width, height: entry.height) == true
+        if !hasLiveLimits || (!exceedsArea && model?.width.contains(entry.width) == true) { width = String(entry.width) }
         else { skipped.append("width") }
-        if !hasLiveLimits || model?.height.contains(entry.height) == true { height = String(entry.height) }
+        if !hasLiveLimits || (!exceedsArea && model?.height.contains(entry.height) == true) { height = String(entry.height) }
         else { skipped.append("height") }
 
         if let savedSteps = entry.steps {

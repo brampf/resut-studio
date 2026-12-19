@@ -138,6 +138,7 @@ public struct ModelCapability: Codable, Identifiable, Sendable {
     public let optimizations: [String]
     public let width: Dimension
     public let height: Dimension
+    public let maxImageArea: Int?
     public let steps: Steps?
     public let guidance: Guidance?
     public let admissibleMaxSquare: Int?
@@ -151,7 +152,7 @@ public struct ModelCapability: Codable, Identifiable, Sendable {
         let dimension = Dimension(min: 256, max: 1024, multipleOf: 16)
         return Self(model: model.model, revision: model.revision, state: model.state, tasks: ["text_to_image"],
                     profiles: rows.map(\.profile), precision: rows.map(\.precision), schedulers: [], optimizations: [],
-                    width: dimension, height: dimension, steps: nil, guidance: nil,
+                    width: dimension, height: dimension, maxImageArea: nil, steps: nil, guidance: nil,
                     admissibleMaxSquare: nil, installedPrecisions: rows)
     }
 
@@ -173,10 +174,48 @@ public struct ModelCapability: Codable, Identifiable, Sendable {
         return choices.first { $0.precision == precision.first } ?? choices.first
     }
 
+    public func allowsSize(width: Int, height: Int) -> Bool {
+        self.width.contains(width) && self.height.contains(height) && !exceedsImageArea(width: width, height: height)
+    }
+
+    public func exceedsImageArea(width: Int, height: Int) -> Bool {
+        guard let maxImageArea, width > 0, height > 0 else { return false }
+        return width > maxImageArea / height
+    }
+
+    public var imageAreaLimitMessage: String? {
+        maxImageArea.map { "This model can create at most \($0.formatted()) pixels per image. Choose a smaller size." }
+    }
+
     public func exceedsAdmissibleSquare(width: Int, height: Int, precision: String? = nil) -> Bool {
         let limit = precision == nil ? admissibleMaxSquare : conversion(precision: precision)?.admissibleMaxSquare
         guard let side = limit, width > 0, height > 0 else { return false }
         return Double(width) * Double(height) > Double(side) * Double(side)
+    }
+}
+
+extension ModelCapability {
+    public init(from decoder: Decoder) throws {
+        let fields = try decoder.container(keyedBy: CodingKeys.self)
+        model = try fields.decode(String.self, forKey: .model)
+        revision = try fields.decode(String.self, forKey: .revision)
+        state = try fields.decode(String.self, forKey: .state)
+        tasks = try fields.decode([String].self, forKey: .tasks)
+        profiles = try fields.decode([String].self, forKey: .profiles)
+        precision = try fields.decode([String].self, forKey: .precision)
+        schedulers = try fields.decode([String].self, forKey: .schedulers)
+        optimizations = try fields.decode([String].self, forKey: .optimizations)
+        width = try fields.decode(Dimension.self, forKey: .width)
+        height = try fields.decode(Dimension.self, forKey: .height)
+        maxImageArea = try fields.decodeIfPresent(Int.self, forKey: .maxImageArea)
+        if let maxImageArea, maxImageArea <= 0 {
+            throw DecodingError.dataCorruptedError(forKey: .maxImageArea, in: fields,
+                                                  debugDescription: "The image area limit must be positive.")
+        }
+        steps = try fields.decodeIfPresent(Steps.self, forKey: .steps)
+        guidance = try fields.decodeIfPresent(Guidance.self, forKey: .guidance)
+        admissibleMaxSquare = try fields.decodeIfPresent(Int.self, forKey: .admissibleMaxSquare)
+        installedPrecisions = try fields.decodeIfPresent([InstalledPrecision].self, forKey: .installedPrecisions)
     }
 }
 
@@ -246,7 +285,10 @@ public struct GenerationRequest: Codable, Sendable {
               prompt.unicodeScalars.count <= 16_384 else {
             throw EngineFailure.input("Enter a prompt of up to 16,384 characters.")
         }
-        guard model.width.contains(width), model.height.contains(height) else {
+        guard model.allowsSize(width: width, height: height) else {
+            if model.exceedsImageArea(width: width, height: height), let message = model.imageAreaLimitMessage {
+                throw EngineFailure.input(message)
+            }
             throw EngineFailure.input("Choose dimensions within the selected model’s advertised limits.")
         }
         guard Self.isValidSeed(seed) else {

@@ -33,6 +33,12 @@ tabs. This design gives the window to the image and shows each control where it 
 7. **The eye.** A closed papercut eyelid, after the app icon, appears in empty states. It
    opens with the job's progress. A standard progress bar and text carry the information.
 
+The size popover offers **QHD** as a fifth preset for 16:9 and 9:16 when
+the model allows it. A size above the model’s pixel cap blocks Create and
+shows the same limit in the notice and the popover. Other sizes may show
+the advisory memory warning. At QHD, Z-Image Turbo shows a secondary
+caption about detail towards the right or bottom edge.
+
 ## Look
 
 System font, semantic colors and system materials. Liquid Glass only on the toolbar,
@@ -65,6 +71,9 @@ the sidebar starts hidden and the prompt field stays complete.
 
 Native control sizes, symbols, materials and shadows may differ. Hierarchy, the placement
 of actions, wording and the closed inspector should match.
+
+The [S11 review scenes](docs/validation/S11-qhd.md) open the size popover
+with the QHD presets, pixel limit or memory warning visible.
 
 ## Open points
 

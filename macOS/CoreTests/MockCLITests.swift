@@ -14,6 +14,9 @@ final class MockCLITests: XCTestCase {
         XCTAssertTrue(offline.width.contains(1024))
         XCTAssertFalse(offline.width.contains(2048))
         XCTAssertNil(offline.steps)
+        XCTAssertNil(offline.maxImageArea)
+        XCTAssertTrue(SizePreset.choices(for: offline).allSatisfy { $0.width <= 1024 && $0.height <= 1024 })
+        XCTAssertFalse(SizePreset.choices(for: offline).contains { $0.id == "1024x720" })
         let launch = GenerationLaunch()
         let live = try await client.prepareGeneration(launch)
         let model = try XCTUnwrap(live.models.first { $0.id == offline.id })
@@ -25,6 +28,50 @@ final class MockCLITests: XCTestCase {
             XCTFail("The same Create action must not submit twice.")
         } catch is CancellationError {}
         XCTAssertEqual(try harness.attempts(), 1)
+    }
+
+    func testSizeScenesAndSeparateRefusalsBeforeQueueing() async throws {
+        let harness = try Harness("size-over-cap")
+        defer { harness.remove() }
+        let client = harness.client
+        _ = try await client.start()
+        for scene in ["size-qhd", "size-qhd-portrait", "size-qhd-klein", "size-over-cap", "size-memory"] {
+            try harness.scenario(scene)
+            let models = try await client.discover().models
+            XCTAssertEqual(models.map(\.id), CatalogModel.supported.map(\.id))
+            XCTAssertEqual(models.compactMap(\.admissibleMaxSquare), [2048, 2000])
+            for model in models {
+                XCTAssertEqual(model.maxImageArea, 4_194_304)
+                for axis in [model.width, model.height] {
+                    XCTAssertEqual(axis.min, 256)
+                    XCTAssertEqual(axis.max, 2560)
+                    XCTAssertEqual(axis.multipleOf, 16)
+                }
+            }
+        }
+        let model = try await client.discover().models.last
+        let zImage = try XCTUnwrap(model)
+        try harness.scenario("size-over-cap")
+        let overCap = try harness.request(zImage).withWireSize(width: 2560, height: 2560)
+        do {
+            _ = try await client.generate(overCap) { _ in XCTFail("Unexpected generation event") }
+            XCTFail("Expected a pixel-cap refusal")
+        } catch EngineFailure.command(let error) {
+            XCTAssertEqual(error.code, .invalidInput)
+            XCTAssertEqual(error.context.field, "/height")
+            XCTAssertTrue(error.message.contains("4194304"))
+        }
+        try harness.scenario("size-memory")
+        let overMemory = try harness.request(zImage, side: 2016)
+        do {
+            _ = try await client.generate(overMemory) { _ in XCTFail("Unexpected generation event") }
+            XCTFail("Expected a memory refusal")
+        } catch EngineFailure.resourceRefused(let error) {
+            XCTAssertEqual(error.code, .resourceRefused)
+        }
+        XCTAssertFalse(FileManager.default.fileExists(atPath: harness.data.appending(path: "request").path))
+        let status = try await client.status()
+        XCTAssertFalse(status.hasWork)
     }
 
     func testCancelWhileStartingAndStartFailureSubmitNothing() async throws {
