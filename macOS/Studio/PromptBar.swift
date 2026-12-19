@@ -20,7 +20,9 @@ struct PromptBar: View {
                     .defaultFocus($focused, true)
                     .accessibilityLabel("Prompt")
                     .background {
-                        PromptReturnKey(active: focused) { Task { await studio.generate() } }
+                        PromptReturnKey(active: focused) {
+                            if studio.canCreate { Task { await studio.generate() } }
+                        }
                     }
                 HStack(spacing: 8) {
                     modelMenu
@@ -34,11 +36,22 @@ struct PromptBar: View {
                         Button("Create") { Task { await studio.generate() } }
                             .buttonStyle(.glassProminent)
                             .controlSize(.regular)
-                            .disabled(!studio.canGenerate || studio.validationMessage != nil)
+                            .disabled(!studio.canCreate)
                             .help("Create Image (Return or Command-Return)")
                     }
                 }
                 .controlSize(.small)
+                if let reason = studio.createBlocker {
+                    Text(reason).font(.caption).foregroundStyle(.secondary)
+                }
+                if studio.initialModelCheck == .failed && (studio.image != nil || studio.selectedHistory != nil) {
+                    HStack {
+                        Text("Studio couldn’t check your models.").font(.caption).foregroundStyle(.secondary)
+                        Button("Try Again") { studio.retryModelCheck() }
+                        Button("Manage Models…") { openWindow(id: "models") }
+                    }
+                    .controlSize(.small)
+                }
             }
             .padding(.horizontal, 15)
             .padding(.vertical, 12)
@@ -52,25 +65,26 @@ struct PromptBar: View {
 
     @ViewBuilder
     private var notice: some View {
-        let issue = studio.error ?? studio.validationMessage ?? studio.historyRestoreNotice ?? studio.historyError
+        let validation = studio.validationMessage
+        let issue = validation ?? studio.error ?? studio.historyRestoreNotice ?? studio.historyError
         if let issue {
             HStack(spacing: 9) {
                 Image(systemName: "exclamationmark.triangle").foregroundStyle(.secondary)
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 3) {
                     Text(issue).font(.callout.weight(.medium))
-                    if case .smallerImage(let width, let height) = studio.issueAction {
+                    if validation == nil, case .smallerImage(let width, let height) = studio.issueAction {
                         Text(verbatim: "\(width) × \(height) needs more free memory.")
                             .font(.caption).foregroundStyle(.secondary)
                     }
                 }
-                .help(studio.issueDetail ?? issue)
+                .help(validation ?? studio.issueDetail ?? issue)
                 Spacer(minLength: 0)
-                if let retry = studio.retryAction {
+                if validation == nil, let retry = studio.retryAction {
                     Button("Try Again") { Task { await retry() } }.disabled(studio.busy)
-                } else if case .engineSettings = studio.issueAction {
+                } else if validation == nil, case .engineSettings = studio.issueAction {
                     Button("Engine Settings…") { openSettings() }
-                } else if case .smallerImage(let width, let height) = studio.issueAction,
+                } else if validation == nil, case .smallerImage(let width, let height) = studio.issueAction,
                           studio.imageSelection.historyID == nil, let smaller = smallerSize(width, height) {
                     Button {
                         apply(smaller)
@@ -126,12 +140,16 @@ struct PromptBar: View {
     }
 
     private var modelLabel: String {
+        if studio.initialModelCheck == .checking { return "Checking models…" }
         guard let model = studio.selectedModel else { return "Models" }
         return [model.name, studio.selectedPrecision.map(InstalledPrecision.label)].compactMap { $0 }.joined(separator: " · ")
     }
 
     private var sizeButton: some View {
-        let title = preset.map { "\($0.ratio) · \($0.name)" } ?? "\(studio.width) × \(studio.height)"
+        let namedSize = studio.selectedModel == nil ? SizePreset.choices().first {
+            $0.width == Int(studio.width) && $0.height == Int(studio.height)
+        } : preset
+        let title = namedSize.map { "\($0.ratio) · \($0.name)" } ?? "\(studio.width) × \(studio.height)"
         return Button {
             studio.promptControls = studio.promptControls == .size ? nil : .size
         } label: {

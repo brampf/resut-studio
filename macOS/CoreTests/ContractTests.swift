@@ -3,6 +3,37 @@ import XCTest
 @testable import ResutStudioCore
 
 final class ContractTests: XCTestCase {
+    func testInitialInventoryCheckStaysHiddenForQuickSuccess() {
+        var check = ModelInventoryCheck.idle
+        check.begin()
+        XCTAssertEqual(check.initialStatus(hasInventory: false), .pending)
+        check.finish(succeeded: true)
+        check.reveal()
+        XCTAssertEqual(check.initialStatus(hasInventory: false), .idle)
+    }
+
+    func testInitialInventoryCheckReportsLongChecksAndAllowsRetryAfterFailure() {
+        var check = ModelInventoryCheck.idle
+        check.begin()
+        check.reveal()
+        XCTAssertTrue(check.isRunning)
+        XCTAssertEqual(check.initialStatus(hasInventory: false), .checking)
+        XCTAssertEqual(check.initialStatus(hasInventory: true), .idle)
+
+        check.finish(succeeded: false)
+        XCTAssertFalse(check.isRunning)
+        XCTAssertEqual(check.initialStatus(hasInventory: false), .failed)
+        XCTAssertEqual(check.initialStatus(hasInventory: true), .idle)
+        check.begin()
+        XCTAssertEqual(check.initialStatus(hasInventory: false), .pending)
+    }
+
+    func testStandardPresetNamesAreAvailableBeforeTheModelIsKnown() {
+        let preset = SizePreset.choices().first { $0.width == 512 && $0.height == 512 }
+        XCTAssertEqual(preset?.ratio, "1:1")
+        XCTAssertEqual(preset?.name, "Small")
+    }
+
     struct Fixture: Decodable {
         let label: String
         let valid: Bool

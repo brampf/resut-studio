@@ -56,6 +56,7 @@ case "$studio_scene" in
     printf '%s\n' '{"model_type":"qwen3_5"}' > "$studio_snapshot/config.json"
     ;;
   models-installing) studio_scenario=models-installing ;;
+  models-checking) studio_scenario=models-list-wait ;;
   nomodel|models-installable) studio_scenario=models ;;
   ready|firstrun|settings|settings-storage) studio_scenario=default ;;
   *) printf 'Unknown scene: %s\n' "$studio_scene"; exit 2 ;;
@@ -70,7 +71,8 @@ RESUT_STUDIO_REVIEW_FRAME="$studio_frame" \
 ```
 
 The main scenes are `result`, `ready`, `generating`, `error`, `firstrun`
-and `nomodel`. `models` is an alias for `models-installed`. Use
+and `nomodel`. Use `models-checking` for the first inventory check in the
+main window. `models` is an alias for `models-installed`. Use
 `models-installable`, `models-installing`, `models-interrupted` or
 `models-other` to see the other Models states. Use `settings` for Engine
 settings and `settings-storage` for Storage. The appearance is `light` or
@@ -198,3 +200,17 @@ ratio and size. Before the run the reviewer followed the Models flow by hand
 on `ab78bb0`: link, check, install, cancel, resume and removal. That pass led
 to the aligned install summary and the clearer accessibility labels.
 48 core and mock tests passed; the real-Engine test was skipped.
+
+
+## Real-Engine follow-up on `5436ac2`
+
+The reviewer ran merged Studio with Engine `5915b77` on the reference Mac.
+Create started the stopped Engine. FLUX.2 klein completed a 512 × 512
+image in BF16. Z-Image Turbo completed a 768 × 512 image in BF16 in 31 s,
+including model loading. With a fresh Engine data folder, the initial
+inventory check took about 30 s for 77 GB.
+
+The follow-up shows ongoing first checks after half a second and lets
+users write a prompt while Studio verifies the models. Performance uses
+the same decimal memory units as Models. Technical Details retains the
+reported metric identifiers and byte counts.

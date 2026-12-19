@@ -171,3 +171,9 @@
   and existing mock tests. The Engine contract and fixture pins are unchanged.
 - The retained UI attachments use the existing design pear image and mock
   Engine state. This session compiled the UI journeys.
+
+## 2026-12-19 · S10 first model check follow-up
+
+- Role: IMPLEMENTATION. Continued from merged Studio `5436ac2` with the
+  reviewer’s real-Engine observations, Studio source and the pinned public
+  contract fixtures. Checks here used only the mock CLI and synthetic state.

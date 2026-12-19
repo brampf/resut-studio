@@ -45,7 +45,8 @@ final class ModelManager {
     private(set) var cacheReady = Set<String>()
     private(set) var storeSpace: ModelVolumeSpace?
     private(set) var cacheSpace: ModelVolumeSpace?
-    private(set) var checkingStore = false
+    private(set) var inventoryCheck = ModelInventoryCheck.idle
+    var checkingStore: Bool { inventoryCheck.isRunning }
     private(set) var inventoryProgress: Double?
     private(set) var planProgress: Double?
     private(set) var inventoryError: String?
@@ -86,6 +87,7 @@ final class ModelManager {
         cancelStoreCheck()
         revision += 1
         installed = nil
+        inventoryCheck = .idle
         cache = nil
         cacheReady = []
         storeSpace = nil
@@ -99,21 +101,28 @@ final class ModelManager {
     func checkStore(_ client: EngineClient) {
         guard inventoryTask == nil else { return }
         let current = inventoryRevision
-        checkingStore = true
+        inventoryCheck.begin()
         inventoryProgress = nil
         inventoryError = nil
+        let reveal = Task { [weak self] in
+            do { try await Task.sleep(for: ModelInventoryCheck.revealDelay) }
+            catch { return }
+            guard let self, current == inventoryRevision else { return }
+            inventoryCheck.reveal()
+        }
         inventoryTask = Task { [weak self] in
+            defer { reveal.cancel() }
             do {
                 let rows = try await client.models { [weak self] event in
                     await self?.receiveInventory(event, revision: current)
                 }
                 guard let self, current == inventoryRevision, !Task.isCancelled else { return }
                 installed = rows
-                finishStoreCheck()
+                finishStoreCheck(succeeded: true)
             } catch {
                 guard let self, current == inventoryRevision, !Task.isCancelled else { return }
                 inventoryError = Self.description(error)
-                finishStoreCheck()
+                finishStoreCheck(succeeded: false)
             }
         }
     }
@@ -121,12 +130,12 @@ final class ModelManager {
     func cancelStoreCheck() {
         inventoryRevision += 1
         inventoryTask?.cancel()
-        finishStoreCheck()
+        finishStoreCheck(succeeded: false)
     }
 
-    private func finishStoreCheck() {
+    private func finishStoreCheck(succeeded: Bool) {
         inventoryTask = nil
-        checkingStore = false
+        inventoryCheck.finish(succeeded: succeeded)
         inventoryProgress = nil
     }
 

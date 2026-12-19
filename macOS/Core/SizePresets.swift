@@ -23,10 +23,13 @@ public struct SizePreset: Identifiable {
         }
     }
 
-    public static func choices(for model: ModelCapability) -> [Self] {
+    public static func choices(for model: ModelCapability? = nil) -> [Self] {
         // Start from familiar resolutions, transpose them for portrait, and round each axis
         // to the nearest dimension the model accepts. Halfway values round up (1080 to 1088
         // on a 16-pixel grid). When limits collapse sizes, show each resolution once.
+        let standardGrid = ModelCapability.Dimension(min: 16, max: 4096, multipleOf: 16)
+        let widthLimit = model?.width ?? standardGrid
+        let heightLimit = model?.height ?? standardGrid
         let names = ["Small", "Medium", "Large", "Extra large"]
         let square = [(512, 512), (768, 768), (1024, 1024), (1536, 1536)]
         let fourThree = [(640, 480), (1024, 768), (1280, 960), (1600, 1200)]
@@ -40,8 +43,8 @@ public struct SizePreset: Identifiable {
         var seen = Set<String>()
         return ratios.flatMap { ratio, dimensions in
             zip(names, dimensions).compactMap { name, size in
-                guard let width = model.width.nearest(to: size.0),
-                      let height = model.height.nearest(to: size.1) else { return nil }
+                guard let width = widthLimit.nearest(to: size.0),
+                      let height = heightLimit.nearest(to: size.1) else { return nil }
                 let preset = SizePreset(ratio: ratio, name: name, width: width, height: height)
                 return seen.insert(preset.id).inserted ? preset : nil
             }
