@@ -140,3 +140,26 @@ Press Command-R to refresh the inventory when Models is active. The UI
 journeys retain window screenshots in the test result bundle, including
 the open controls, installation confirmation and both Settings panes.
 The dark appearance journey uses the design’s pear image as mock output.
+
+## Interface run on `2846e43`
+
+The reviewer ran all six UI journeys. The Engine refusal and busy-stop
+journey and the size preset and history journey passed. The other four
+failed before completing, so their later steps have no passing result
+on this build. The Settings layout was accepted.
+
+The follow-up makes the Advanced and Hugging Face cache disclosure rows
+clickable and uses the native accent for selected size presets. The test
+audit addressed these issues:
+
+| Journey | Audit findings |
+| --- | --- |
+| First run and Settings | Advanced is a disclosure control. The editor must appear before querying its fields, and the sheet must close before selecting Storage. The Storage pane has a different window query because the Engine controls disappear. |
+| Create, save and cancel | Cancel is removed when generation ends. The wait now requires its disappearance and the cancellation status. The save-panel fallback uses the Save control without depending on a window title. |
+| Keyboard generation and main-window labels | More options must finish closing before the Model click. The pop-up query excludes the menu bar, and the journey waits for the menu to close before opening Details. The Storage tab uses its control role and the screenshot uses the Storage pane’s window query. |
+| Model plan, cancel, resume and remove | The window subtitle makes its title variable. The Add from Link control identifies the window. Link and resume have separate sheets, Cancel disappears, and the removal confirmation is resolved independently of the precision's Remove button. |
+
+The follow-up passed 48 core and mock tests through direct XCTest after the
+sandbox blocked Xcode’s test service. The real-Engine opt-in test was skipped.
+UI build-for-testing passed with no new warnings. The follow-up UI suite
+was compiled only.

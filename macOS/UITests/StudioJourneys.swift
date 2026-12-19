@@ -36,13 +36,22 @@ final class StudioJourneys: XCTestCase {
         try openSettings()
         let settings = settingsWindow
         XCTAssertTrue(settings.buttons["Change Engine Location"].exists)
-        let advanced = settings.descendants(matching: .any)["Advanced"].firstMatch
+        let advanced = settings.disclosureTriangles["Advanced"]
+        try wait("Advanced is a disclosure control") { advanced.exists && advanced.isHittable }
         advanced.click()
-        settings.buttons["Change Memory limit in bytes"].click()
+        let memory = settings.buttons["Change Memory limit in bytes"]
+        let note = staticText(in: settings, containing: "Restart the Engine after changing these options.")
+        try wait("Advanced opens with its controls and note visible") {
+            memory.exists && memory.isHittable && note.exists && settings.frame.contains(note.frame)
+        }
+        memory.click()
+        try wait("The memory editor opens") {
+            let field = self.panel(containingButton: "Apply").textFields["Memory limit in bytes"]
+            return field.exists && field.isHittable
+        }
         let editor = panel(containingButton: "Apply")
         let apply = editor.buttons["Apply"]
         let budget = editor.textFields["Memory limit in bytes"]
-        try wait("The memory editor opens") { budget.exists && budget.isHittable }
         replace(budget, with: "invalid")
         apply.click()
         let error = staticText(in: editor, containing: "Enter a positive memory budget in bytes")
@@ -50,11 +59,8 @@ final class StudioJourneys: XCTestCase {
         replace(budget, with: "4096")
         try wait("Editing the budget clears the previous error") { !error.exists }
         editor.buttons["Cancel"].click()
-        let storage = settings.descendants(matching: .any)["Storage"].firstMatch
-        storage.click()
-        try wait("Storage lists the model and cache locations") {
-            self.app.buttons["Change Model store"].exists && self.app.buttons["Change Hugging Face cache"].exists
-        }
+        try wait("The memory editor is closed") { !editor.exists }
+        try openStorageSettings()
     }
 
     func testCreateStartsStoppedEngineOnceThenSavesAndCancels() throws {
@@ -77,7 +83,7 @@ final class StudioJourneys: XCTestCase {
         let saved = profile.appending(path: "A-pear-03387165.png")
         try wait("Studio writes the PNG and returns to the main window") {
             self.files.fileExists(atPath: saved.path) && !self.panel(containingButton: "Save").exists
-                && generate.isEnabled && generate.isHittable
+                && generate.exists && generate.isEnabled && generate.isHittable
         }
         let digest = SHA256.hash(data: try Data(contentsOf: saved)).map { String(format: "%02x", $0) }.joined()
         XCTAssertEqual(digest, "03387165ffd909039b63abd8deecb012b8881296a019fd4dfdcf26e47814ff4b")
@@ -90,7 +96,7 @@ final class StudioJourneys: XCTestCase {
         }
         cancel.click()
         try wait("The job ends as Cancelled") {
-            self.staticText(in: self.mainWindow, containing: "Creation cancelled").exists && !cancel.isEnabled
+            !cancel.exists && self.staticText(in: self.mainWindow, containing: "Creation cancelled").exists
         }
         XCTAssertTrue(preview.exists)
     }
@@ -123,14 +129,14 @@ final class StudioJourneys: XCTestCase {
         try wait("More options is open") { seedToggle.exists && seedToggle.isHittable }
         capture(mainWindow, named: "More options popover")
         app.typeKey(.escape, modifierFlags: [])
+        try wait("More options is closed") { !seedToggle.exists }
 
         mainWindow.descendants(matching: .any)["Model"].firstMatch.click()
-        let manageModels = app.menuItems["Manage Models…"].firstMatch
-        try wait("The model menu is open") { manageModels.exists && manageModels.isHittable }
+        try wait("The model pop-up is open") { self.modelPopup() != nil }
         capture(mainWindow, named: "Main window with model menu")
-        let menu = app.menus.containing(.menuItem, identifier: "Manage Models…").firstMatch
-        if menu.exists { capture(menu, named: "Model menu items") }
+        capture(try XCTUnwrap(modelPopup()), named: "Model menu items")
         app.typeKey(.escape, modifierFlags: [])
+        try wait("The model pop-up is closed") { self.modelPopup() == nil }
 
         mainWindow.buttons["Details"].click()
         let useSettings = mainWindow.buttons["Use These Settings"]
@@ -139,8 +145,7 @@ final class StudioJourneys: XCTestCase {
 
         try openSettings()
         capture(settingsWindow, named: "Engine settings")
-        settingsWindow.descendants(matching: .any)["Storage"].firstMatch.click()
-        try wait("Storage settings is open") { self.storageSettingsWindow.exists }
+        try openStorageSettings()
         capture(storageSettingsWindow, named: "Storage settings")
     }
 
@@ -219,7 +224,7 @@ final class StudioJourneys: XCTestCase {
         let open = mainWindow.buttons["Choose a Model…"]
         try wait("Studio offers Models before the first installation") { open.exists && open.isHittable }
         open.click()
-        let models = app.windows["Models"]
+        let models = app.windows.containing(.button, identifier: "Add from Link").firstMatch
         let add = models.buttons["Add from Link"]
         try wait("Models opens") { add.exists && add.isHittable }
         let cancelCheck = models.buttons["Cancel Model Check"]
@@ -235,14 +240,19 @@ final class StudioJourneys: XCTestCase {
         models.buttons["Refresh Installed Models"].click()
         try wait("The first completed inventory offers installation") { installRow.exists }
         add.click()
-        let source = app.textFields["Hugging Face link or owner/name"]
-        try wait("Add from Link opens a sheet") { source.exists && source.isHittable }
+        try wait("Add from Link opens a sheet") {
+            let source = self.panel(containingButton: "Check Link").textFields["Hugging Face link or owner/name"]
+            return source.exists && source.isHittable
+        }
+        let linkSheet = panel(containingButton: "Check Link")
+        let source = linkSheet.textFields["Hugging Face link or owner/name"]
         replace(source, with: "black-forest-labs/FLUX.2-klein-4B")
-        app.buttons["Check Link"].click()
-        let download = app.buttons["Download and Install"]
+        linkSheet.buttons["Check Link"].click()
+        let download = linkSheet.buttons["Download and Install"]
         try wait("The checked installation includes the license and restart consent") {
-            self.staticText(in: self.app, containing: "Apache-2.0").exists &&
-                self.staticText(in: self.app, containing: "restart it after installing").exists && download.isEnabled
+            download.exists && download.isEnabled &&
+                self.staticText(in: linkSheet, containing: "Apache-2.0").exists &&
+                self.staticText(in: linkSheet, containing: "restart it after installing").exists
         }
         capture(models, named: "Models with installation confirmation")
         let store = profile.appending(path: "store")
@@ -250,28 +260,37 @@ final class StudioJourneys: XCTestCase {
         download.click()
         let cancel = models.buttons["Cancel Installation"]
         try wait("The Engine reports download progress") {
-            cancel.exists && cancel.isEnabled && self.files.fileExists(atPath: store.appending(path: "partial").path)
+            !linkSheet.exists && cancel.exists && cancel.isEnabled && cancel.isHittable &&
+                self.files.fileExists(atPath: store.appending(path: "partial").path)
         }
         cancel.click()
         let resume = models.buttons["Resume FLUX.2 klein Full quality"]
-        try wait("The download can be resumed") { resume.exists && resume.isEnabled }
+        try wait("The download can be resumed") { !cancel.exists && resume.exists && resume.isEnabled && resume.isHittable }
         XCTAssertFalse(files.fileExists(atPath: store.appending(path: "installed").path))
         XCTAssertTrue(files.fileExists(atPath: mockData.appending(path: "running").path))
         resume.click()
-        try wait("Resume checks the remaining transfer") { download.exists && download.isEnabled }
-        download.click()
+        try wait("Resume checks the remaining transfer") {
+            let action = self.panel(containingButton: "Download and Install").buttons["Download and Install"]
+            return action.exists && action.isEnabled && action.isHittable
+        }
+        let resumeDownload = panel(containingButton: "Download and Install").buttons["Download and Install"]
+        resumeDownload.click()
         let removeItem = models.buttons["Remove FLUX.2 klein Full quality"]
         try wait("The installation completes and the Engine restarts using the consent from the sheet") {
-            removeItem.exists && removeItem.isEnabled &&
+            !resumeDownload.exists && removeItem.exists && removeItem.isEnabled && removeItem.isHittable &&
                 self.files.fileExists(atPath: store.appending(path: "installed").path) &&
                 self.files.fileExists(atPath: self.mockData.appending(path: "running").path)
         }
         removeItem.click()
+        try wait("Model removal requires confirmation") {
+            let action = self.panel(containingButton: "Remove").buttons["Remove"]
+            return action.exists && action.isEnabled && action.isHittable
+        }
         let remove = panel(containingButton: "Remove").buttons["Remove"]
-        try wait("Model removal requires confirmation") { remove.exists && remove.isEnabled }
         remove.click()
         try wait("The confirmed removal completes") {
-            self.staticText(in: models, containing: "Model files removed").exists && installRow.exists &&
+            !remove.exists && !removeItem.exists && self.staticText(in: models, containing: "Model files removed").exists &&
+                installRow.exists &&
                 self.files.fileExists(atPath: self.mockData.appending(path: "running").path)
         }
     }
@@ -340,8 +359,18 @@ final class StudioJourneys: XCTestCase {
         let dialog = app.dialogs.containing(.button, identifier: name).firstMatch
         if dialog.exists { return dialog }
         // A standalone NSSavePanel can appear as a window instead of a sheet.
-        return app.windows.matching(NSPredicate(format: "label != %@ AND identifier != %@", "Resut Studio", "Resut Studio"))
-            .containing(.button, identifier: name).firstMatch
+        return app.windows.containing(.button, identifier: name).firstMatch
+    }
+
+    private func modelPopup() -> XCUIElement? {
+        // AppKit can expose a pop-up under its window or as a top-level menu.
+        // Neither query descends into the system menu bar.
+        for menus in [mainWindow.menus, app.children(matching: .menu)] {
+            let item = "Manage Models…"
+            let popup = menus.containing(.menuItem, identifier: item).firstMatch
+            if popup.exists && popup.menuItems[item].isHittable { return popup }
+        }
+        return nil
     }
 
     private func capture(_ element: XCUIElement, named name: String) {
@@ -380,14 +409,16 @@ final class StudioJourneys: XCTestCase {
         try wait("Studio’s main window appears") { self.mainWindow.exists }
         if connected && !value.hasPrefix("models") {
             try wait("Studio can create with the stopped mock Engine") {
-                self.mainWindow.buttons["Aspect ratio and size"].isEnabled
+                let size = self.mainWindow.buttons["Aspect ratio and size"]
+                return size.exists && size.isEnabled
             }
         }
     }
 
     private func engineCommand(_ title: String) throws {
-        app.menuBars.menuBarItems["Engine"].click()
-        let action = app.menuItems[title]
+        let menu = app.menuBars.menuBarItems["Engine"]
+        menu.click()
+        let action = menu.menuItems[title]
         try wait("The Engine command is available") { action.exists && action.isEnabled }
         action.click()
     }
@@ -397,6 +428,20 @@ final class StudioJourneys: XCTestCase {
         try wait("Settings opens") {
             let change = self.settingsWindow.buttons["Change Engine Location"]
             return change.exists && change.isHittable
+        }
+    }
+
+    private func openStorageSettings() throws {
+        let tab = settingsWindow.descendants(matching: .any).matching(NSPredicate(
+            format: "label == %@ AND elementType IN %@", "Storage",
+            [XCUIElement.ElementType.button.rawValue, XCUIElement.ElementType.radioButton.rawValue,
+             XCUIElement.ElementType.tab.rawValue]
+        )).firstMatch
+        try wait("The Storage tab is available") { tab.exists && tab.isHittable }
+        tab.click()
+        try wait("Storage lists the model and cache locations") {
+            self.storageSettingsWindow.buttons["Change Model store"].exists &&
+                self.storageSettingsWindow.buttons["Change Hugging Face cache"].exists
         }
     }
 
