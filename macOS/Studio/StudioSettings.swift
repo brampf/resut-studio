@@ -43,8 +43,8 @@ struct StudioSettings: View {
         }
     }
 
-    // A grouped Form has a scroll viewport, so size it to the rows in each pane.
-    private var engineHeight: CGFloat { advanced ? 580 : 350 }
+    // The expanded section adds three 52-point rows and a 30-point footer.
+    private var engineHeight: CGFloat { 350 + (advanced ? 3 * 52 + 30 : 0) }
 
     private var engine: some View {
         Form {
@@ -83,14 +83,16 @@ struct StudioSettings: View {
                 }
             }
             Section {
-                DisclosureGroup("Advanced", isExpanded: $advanced) {
+                DisclosureRow(isExpanded: $advanced, label: Text("Advanced"))
+                if advanced {
                     setting(.dataRoot)
                     setting(.runtimeRoot)
                     setting(.memoryBudget)
-                    Text("Restart the Engine after changing these options.")
-                        .font(.caption).foregroundStyle(.secondary)
                 }
-                .disclosureGroupStyle(DisclosureRowStyle())
+            } footer: {
+                if advanced {
+                    Text("Restart the Engine after changing these options.")
+                }
             }
         }
         .formStyle(.grouped)
@@ -244,34 +246,43 @@ struct StudioSettings: View {
 struct DisclosureRowStyle: DisclosureGroupStyle {
     func makeBody(configuration: Configuration) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            Button {
-                configuration.isExpanded.toggle()
-            } label: {
-                HStack(spacing: 8) {
-                    Image(systemName: configuration.isExpanded ? "chevron.down" : "chevron.right")
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(.secondary)
-                        .frame(width: 12)
-                        .accessibilityHidden(true)
-                    configuration.label
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                }
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityRepresentation {
-                // Keep the native disclosure role and expanded state for the single row.
-                DisclosureGroup(isExpanded: configuration.$isExpanded) {
-                    EmptyView()
-                } label: {
-                    configuration.label
-                }
-                .disclosureGroupStyle(.automatic)
-            }
+            DisclosureRow(isExpanded: configuration.$isExpanded, label: configuration.label)
             if configuration.isExpanded {
                 configuration.content
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+private struct DisclosureRow<Label: View>: View {
+    @Binding var isExpanded: Bool
+    let label: Label
+
+    var body: some View {
+        Button {
+            isExpanded.toggle()
+        } label: {
+            HStack(spacing: 8) {
+                Image(systemName: isExpanded ? "chevron.down" : "chevron.right")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.secondary)
+                    .frame(width: 12)
+                    .accessibilityHidden(true)
+                label
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityRepresentation {
+            // Keep the native disclosure role and expanded state for the single row.
+            DisclosureGroup(isExpanded: $isExpanded) {
+                EmptyView()
+            } label: {
+                label
+            }
+            .disclosureGroupStyle(.automatic)
+        }
     }
 }
