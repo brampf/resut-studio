@@ -49,7 +49,7 @@ build the app with Xcode. There is no app download, updater or signing key.
 | S7 | P1 capability controls (editing, multi-reference, LoRA) | Engine advertises them; approved P0 | `blocked` (Engine) |
 | S8 | Everyday use: prompt history, size presets, dragging the image out | S6 | `done` (2026-12-19) |
 | S9 | Model manager: disk use, supported models, download by link, precision, removal | S8; Engine E4 | `done` (2026-12-19) |
-| S10 | Interface redesign | S9; selected design | `design` (2026-12-19) |
+| S10 | Interface redesign | S9 | `in progress` (2026-12-19) |
 
 Each milestone is implemented by a Codex **implementation** session on its own branch
 and closed by a Claude review before merge (AGENTS.md). The implementer makes the
@@ -669,11 +669,10 @@ does not depend on Engine internals for any of them.
 
 ## S10 — Interface redesign
 
-- **Status:** design (2026-12-19) · **Branch:** `m/s10-redesign`
+- **Status:** in progress (design selected 2026-12-19) · **Branch:** `m/s10-redesign`
 - **Outcome:** requested by the user on 2026-12-19 before the first public release: a lean,
   native macOS 27 app with a light touch of the icon's style.
-- **Design:** [DESIGN.md](DESIGN.md) with a runnable draft. Implementation starts after the
-  user selects the design.
+- **Design:** [DESIGN.md](DESIGN.md) with a runnable reference, selected by the user.
 - **Release gate:** publication waits for this milestone.
 
 ## Decisions for the user
@@ -694,5 +693,5 @@ decided above.
 
 ## Next action
 
-The user reviews the S10 design draft. Publication (U4) follows S10. The hosted CI run
+Codex implements S10. Publication (U4) follows S10. The hosted CI run
 follows publication and precedes the tag.

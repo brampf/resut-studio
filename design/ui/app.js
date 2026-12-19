@@ -150,7 +150,7 @@ function show(scene) {
   if (scene === "error") Object.assign(s, {sel:null,size:2});
   if (scene === "nomodel" || scene === "firstrun") s.sel = null;
   if (scene === "generating") { Object.assign(s, {busy:true,progress:.55,prompt:FOX}); }
-  $("#scene").value = scene; render(); 
+  $("#scene").value = scene; render();
 }
 const acts = {
   side:() => { s.side = !(s.side ?? !small()); render(); }, inspect:() => { s.inspect = !s.inspect; render(); }, new:() => { Object.assign(s, {scene:"ready",sel:null,prompt:"",pop:null}); $("#scene").value = "ready"; render("prompt"); },

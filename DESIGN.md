@@ -1,6 +1,7 @@
 # Resut Studio interface design
 
-**Status:** draft, 2026-12-19. No reference is selected. The user selects it.
+**Status:** selected by the user on 2026-12-19 as the reference for S10, at the commit that
+contains this line. Changes to the selected design go back to the user.
 **Target:** macOS 27, SwiftUI, system components.
 **Demo:** open [design/ui/index.html](design/ui/index.html) in a browser. It runs offline
 with sample data. Scenes and appearance can be set with `?scene=…&theme=dark&frame=small`.
@@ -67,10 +68,8 @@ of actions, wording and the closed inspector should match.
 
 ## Open points
 
-- **Images in history** change UI-011, which keeps images out of history. Proposal: store
-  a small preview per entry and fetch the full image again from the Engine's job. How long
-  the Engine keeps job images must be confirmed. The demo has a switch to compare.
-- **Starting the Engine with Create** refines UI-002, which asks for an explicit action.
+- Images in history and starting the Engine with Create were accepted with the design.
+  UI-002 and UI-011 record them. The demo's history switch only served that comparison.
 - Model descriptions, setup sizes, times and memory in the demo are illustrative.
 - VoiceOver, larger text and increased contrast need checks in the native app.
 
