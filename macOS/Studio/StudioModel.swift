@@ -87,6 +87,10 @@ final class StudioModel {
     }
 
     func populateReviewScene() async {
+        if reviewScene == "models-checking" {
+            prompt = "A red fox sitting in fresh snow at sunrise, soft light"
+            return
+        }
         guard let scene = reviewScene, ["result", "generating", "error", "models-installing"].contains(scene),
               !needsEngine else { return }
         let deadline = ContinuousClock.now.advanced(by: .seconds(5))
@@ -174,6 +178,15 @@ final class StudioModel {
         return models.installed.map { !$0.contains(where: \.ready) } ?? false
     }
 
+    var initialModelCheck: ModelInventoryCheck {
+        guard client != nil, !connecting else { return .idle }
+        return models.inventoryCheck.initialStatus(hasInventory: capabilities != nil || models.installed != nil)
+    }
+
+    func retryModelCheck() {
+        if let client { models.checkStore(client) }
+    }
+
     var selectedPrecision: String? {
         get {
             guard let model = selectedModel else { return nil }
@@ -186,9 +199,25 @@ final class StudioModel {
             preferences.saveModelPrecisions(preferredPrecisions)
         }
     }
+    private var hasPrompt: Bool { !prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+
     var canGenerate: Bool {
-        !busy && client != nil && selectedModel != nil && daemon?.maintenanceLocked != true &&
-        selectedModel?.canGenerate == true && !prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        !busy && client != nil && selectedModel != nil && daemon?.maintenanceLocked != true && hasPrompt
+    }
+
+    var canCreate: Bool { canGenerate && validationMessage == nil }
+
+    var createBlocker: String? {
+        guard hasPrompt, !generating else { return nil }
+        if connecting { return "Wait for Studio to check the Engine." }
+        if client == nil { return "Connect an Engine in Settings to create an image." }
+        if modelMaintenance || daemon?.maintenanceLocked == true {
+            return "Wait for Engine maintenance to finish before creating."
+        }
+        if selectedModel == nil, initialModelCheck == .idle {
+            return "Install a model to create an image."
+        }
+        return nil
     }
 
     init() {

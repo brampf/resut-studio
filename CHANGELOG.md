@@ -21,7 +21,8 @@ First source release. Build it with Xcode; there are no binaries and no updater.
 - Animated eye, stage and step progress, cancellation and a smaller-size
   suggestion for memory refusals.
 - Verified PNG preview, drag-out, Save PNG, Copy Image and Share. Details
-  shows reported performance, reproduction commands and technical provenance.
+  shows reported performance with decimal memory sizes, reproduction commands
+  and technical provenance.
 - Models lists per-precision sizes and installs, resumes or removes models
   after confirmation. Add from Link checks the license, space and transfer.
   Other Hugging Face repositories are listed separately with Move to Trash.

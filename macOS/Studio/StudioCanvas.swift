@@ -65,6 +65,8 @@ struct StudioCanvas: View {
                     }
                     if let error = studio.error { Text(error).font(.callout).foregroundStyle(.secondary) }
                 }
+            } else if studio.initialModelCheck == .checking || studio.initialModelCheck == .failed {
+                modelCheck
             } else if studio.needsModel {
                 VStack(spacing: 8) {
                     StudioEye(progress: 0, compact: compact)
@@ -90,6 +92,26 @@ struct StudioCanvas: View {
         .padding(.vertical, 12)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(.background)
+    }
+
+    private var modelCheck: some View {
+        VStack(spacing: 8) {
+            StudioEye(progress: 0, compact: compact)
+            if studio.initialModelCheck == .checking {
+                Text("Checking your models…").font(.title2.weight(.semibold))
+                Text("The first check verifies all files. You can write your prompt now.")
+                    .foregroundStyle(.secondary)
+                ProgressView(value: studio.models.inventoryProgress)
+                    .frame(width: 210)
+                    .accessibilityLabel("Model check progress")
+            } else {
+                Text("Studio couldn’t check your models.").font(.title2.weight(.semibold))
+                HStack {
+                    Button("Try Again") { studio.retryModelCheck() }
+                    Button("Manage Models…") { openWindow(id: "models") }
+                }
+            }
+        }
     }
 
     private var fraction: Double? {

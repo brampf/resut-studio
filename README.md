@@ -95,7 +95,8 @@ listed sizes.
 1. Enter a prompt, select a model and an installed precision in **Model**,
    and click **Create** or press Return or Command-Return. Option-Return adds a
    line. Create starts a stopped Engine and checks its available models
-   before submitting. **Settings → Engine** also offers Start and Stop.
+   before submitting. You can write a prompt while Studio verifies the models
+   for the first time. **Settings → Engine** also offers Start and Stop.
 2. Open **Aspect ratio and size** for presets, custom pixels or the swap
    control. Open **More options** to set steps, guidance when available,
    and a fixed seed. Studio flags sizes the Engine may decline. After a
@@ -103,8 +104,8 @@ listed sizes.
 3. Watch progress or use **Cancel** or Command-period during creation.
 4. Save the verified PNG with **Save PNG** or Command-S, drag it to Finder
    or another app, or use **Copy Image** or **Share**. **Details** shows the
-   settings and reported performance. **Technical Details** holds exact
-   model, request and Engine information.
+   settings and reported performance, with memory in the same decimal units
+   as Models. **Technical Details** holds exact measurements and Engine information.
 
 The sidebar searches up to 200 finished images, grouped by date. Select
 one to see its image and restore the prompt and settings. If the Engine

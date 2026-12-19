@@ -1,6 +1,28 @@
 import Foundation
 import os
 
+public enum ModelInventoryCheck: Equatable, Sendable {
+    case idle, pending, checking, failed
+
+    public static let revealDelay = Duration.milliseconds(500)
+
+    public var isRunning: Bool { self == .pending || self == .checking }
+
+    public mutating func begin() { self = .pending }
+
+    public mutating func reveal() {
+        if self == .pending { self = .checking }
+    }
+
+    public mutating func finish(succeeded: Bool) {
+        if isRunning { self = succeeded ? .idle : .failed }
+    }
+
+    public func initialStatus(hasInventory: Bool) -> Self {
+        hasInventory ? .idle : self
+    }
+}
+
 public struct CatalogModel: Codable, Identifiable, Equatable, Sendable {
     public let model: String
     public let revision: String

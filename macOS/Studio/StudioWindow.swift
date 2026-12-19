@@ -57,6 +57,7 @@ struct StudioWindow: View {
             await studio.connect()
             #if DEBUG
             switch studio.reviewScene {
+            case "models-checking": break
             case let scene? where scene.hasPrefix("models"): openWindow(id: "models")
             case "settings", "settings-storage": openSettings()
             default: break
@@ -77,6 +78,13 @@ struct StudioWindow: View {
         if studio.needsEngine { return "No Engine connected" }
         if studio.connecting { return "Checking Engine…" }
         if studio.selectionError != nil { return "Engine needs attention" }
+        if studio.client == nil { return "Checking Engine…" }
+        switch studio.initialModelCheck {
+        case .pending: return ""
+        case .checking: return "Checking your models…"
+        case .failed: return "Model check needed"
+        case .idle: break
+        }
         if studio.generating, studio.imageSelection.historyID == nil { return "Creating image" }
         if studio.generating { return "Creating another image" }
         if studio.openingHistory { return "Opening image…" }
@@ -146,7 +154,7 @@ struct StudioCommands: Commands {
                 Task { await studio.generate() }
             }
                 .keyboardShortcut(.return, modifiers: .command)
-                .disabled(!studio.canGenerate || studio.validationMessage != nil)
+                .disabled(!studio.canCreate)
             Button("Cancel Creation") { Task { await studio.cancel() } }
                 .keyboardShortcut(".", modifiers: .command)
                 .disabled(!studio.canCancel)

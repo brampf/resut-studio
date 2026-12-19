@@ -695,10 +695,16 @@ does not depend on Engine internals for any of them.
   window, popovers, model menu, Details, Models and Settings with the design.
   The [interface runs](docs/validation/S10-main-window.md#interface-run-on-fc95273)
   list the defects found and fixed on the way.
-- **Known limits:** not exercised with the real Engine and a model since the
-  redesign. VoiceOver, sharing, dragging an image to Finder by hand and input
-  methods that use Return were not tested. The public CLI reports a waiting
-  count without an individual image position.
+- **Merged follow-up:** the reviewer confirmed Create starts the Engine and
+  both models generate in BF16 on `5436ac2` with Engine `5915b77`.
+  [Real-Engine observations](docs/validation/S10-main-window.md#real-engine-follow-up-on-5436ac2).
+  Branch `m/s10-first-check` adds first-inventory feedback and retry, and
+  shows decimal memory sizes in Performance. The follow-up passed 51 core
+  and mock tests via direct XCTest with one real-Engine opt-in skip. Release
+  and UI build-for-testing passed. The updated UI journey awaits a run.
+- **Known limits:** VoiceOver, sharing, dragging an image to Finder by hand
+  and input methods that use Return were not tested. The public CLI reports
+  a waiting count without an individual image position.
 - **Release gate:** repeat the release checks on the merged commit.
 
 ## Decisions for the user

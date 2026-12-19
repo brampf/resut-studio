@@ -220,6 +220,9 @@ final class StudioJourneys: XCTestCase {
 
     func testModelPlanCancelResumeAndRemove() throws {
         try launch(scenario: "models-list-wait", connected: true)
+        try wait("Studio explains the first model check in the main window") {
+            self.staticText(in: self.mainWindow, containing: "Checking your models…").exists
+        }
         try engineCommand("Start Engine")
         let open = mainWindow.buttons["Choose a Model…"]
         try wait("Studio offers Models before the first installation") { open.exists && open.isHittable }
