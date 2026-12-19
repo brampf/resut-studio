@@ -168,6 +168,40 @@
       "minLength": 1,
       "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]*$"
     },
+    "InstalledPrecision": {
+      "type": "object",
+      "properties": {
+        "admissible_max_square": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Count"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "precision": {
+          "$ref": "#/$defs/DType"
+        },
+        "profile": {
+          "$ref": "#/$defs/Profile"
+        },
+        "state": {
+          "$ref": "#/$defs/ModelState"
+        },
+        "store_bytes": {
+          "$ref": "#/$defs/Count"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "precision",
+        "profile",
+        "state",
+        "store_bytes"
+      ]
+    },
     "InterfaceRevision": {
       "type": "integer",
       "maximum": 4294967295,
@@ -241,6 +275,15 @@
         "height": {
           "$ref": "#/$defs/DimensionLimit"
         },
+        "installed_precisions": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "$ref": "#/$defs/InstalledPrecision"
+          }
+        },
         "model": {
           "$ref": "#/$defs/ModelId"
         },
@@ -249,6 +292,26 @@
           "items": {
             "$ref": "#/$defs/Identifier"
           }
+        },
+        "original_bytes": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Count"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "partial_bytes": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Count"
+            },
+            {
+              "type": "null"
+            }
+          ]
         },
         "precision": {
           "type": "array",

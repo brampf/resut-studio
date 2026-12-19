@@ -93,8 +93,7 @@ final class StudioJourneys: XCTestCase {
         }
         XCTAssertTrue(mainWindow.textFields.matching(NSPredicate(format: "label BEGINSWITH %@", "Steps (")).firstMatch.exists)
         XCTAssertTrue(mainWindow.popUpButtons["Model"].exists)
-        XCTAssertTrue(staticText(in: mainWindow, containing: "Precision").exists)
-        XCTAssertTrue(staticText(in: mainWindow, containing: "Full (BF16)").exists)
+        XCTAssertTrue(mainWindow.popUpButtons["Precision"].exists)
         XCTAssertTrue(mainWindow.switches["Lock seed"].exists || mainWindow.checkBoxes["Lock seed"].exists)
         for label in ["Preview", "Metrics", "Provenance"] {
             // macOS reports these radio buttons as tabs to XCUITest.
@@ -161,6 +160,57 @@ final class StudioJourneys: XCTestCase {
         XCTAssertEqual(width.value as? String, "1152")
         XCTAssertEqual(height.value as? String, "768")
         XCTAssertEqual(try Data(contentsOf: request), submitted)
+    }
+
+    func testModelPlanCancelResumeAndRemove() throws {
+        try launch(scenario: "models")
+        try connect()
+        let open = mainWindow.buttons["Open Models"]
+        try wait("Studio offers Models before the first installation") { open.exists && open.isHittable }
+        open.click()
+        let models = app.windows["Models"]
+        let source = models.textFields["Hugging Face link or owner/name"]
+        try wait("Models opens") { source.exists && source.isHittable }
+        replace(source, with: "black-forest-labs/FLUX.2-klein-4B")
+        models.buttons["Plan Download"].click()
+        let download = models.buttons["Download"]
+        try wait("The download plan displays the license") {
+            self.staticText(in: models, containing: "Apache-2.0").exists && download.isEnabled
+        }
+        let store = profile.appending(path: "store")
+        XCTAssertFalse(files.fileExists(atPath: store.path))
+        download.click()
+        let cancel = models.buttons["Cancel Download"]
+        try wait("The Engine reports download progress") {
+            cancel.exists && cancel.isEnabled && self.files.fileExists(atPath: store.appending(path: "partial").path)
+        }
+        cancel.click()
+        let resume = models.buttons["Resume Download"]
+        try wait("The download can be resumed") { resume.exists && resume.isEnabled }
+        XCTAssertFalse(files.fileExists(atPath: store.appending(path: "installed").path))
+        resume.click()
+        let consent = models.buttons["Stop, Change, and Restart"]
+        try wait("Publishing requires permission to stop the idle Engine") { consent.exists && consent.isEnabled }
+        XCTAssertTrue(files.fileExists(atPath: mockData.appending(path: "running").path))
+        consent.click()
+        try wait("The conversion installs and the Engine restarts") {
+            self.staticText(in: models, containing: "Model installation completed").exists &&
+                self.files.fileExists(atPath: store.appending(path: "installed").path) &&
+                self.files.fileExists(atPath: self.mockData.appending(path: "running").path)
+        }
+        models.descendants(matching: .any)["Manage FLUX.2-klein-4B"].firstMatch.click()
+        let removeItem = app.menuItems["Remove Entire Model…"]
+        try wait("The model can be removed") { removeItem.exists && removeItem.isHittable }
+        removeItem.click()
+        let remove = panel(containingButton: "Remove").buttons["Remove"]
+        try wait("Model removal requires confirmation") { remove.exists && remove.isEnabled }
+        remove.click()
+        try wait("The Engine must stop before removal") { consent.exists && consent.isEnabled }
+        consent.click()
+        try wait("The confirmed removal completes") {
+            self.staticText(in: models, containing: "Model files removed").exists &&
+                !self.files.fileExists(atPath: store.appending(path: "installed").path)
+        }
     }
 
     func testEngineErrorAndBusyStopConfirmation() throws {

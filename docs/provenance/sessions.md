@@ -108,3 +108,17 @@
   [pinned source record](../../tests/fixtures/engine/v1/SOURCE.md).
 - Checks used CPU and the mock CLI. No research handoff or exposure to the
   research corpus, Engine implementation, private store or Benchmark occurred.
+
+## 2026-12-19 · S9 implementation
+
+- Role: IMPLEMENTATION. Studio baseline `7d573f6`. Inputs were the Studio
+  instructions, plan, requirements, ADRs, README, changelog, source, tests and
+  validation notes.
+- Engine inputs were the public model-management README, schemas, fixtures,
+  E4 validation and public lifecycle, model management and file access guidance
+  at release revision `fe3db74772836e0f73776faf0e5cca99323867b1`. The updated
+  [pinned source record](../../tests/fixtures/engine/v1/SOURCE.md) lists the
+  per-file SHA-256 digests.
+- Inputs for execution were the mock CLI and synthetic cache and store folders.
+  No research handoff or exposure to Engine implementation, private stores,
+  real caches or the research corpus occurred.

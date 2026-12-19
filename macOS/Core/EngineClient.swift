@@ -187,6 +187,88 @@ public struct EngineClient: Sendable {
         try await command(["status", "--json"])
     }
 
+    public func models() async throws -> [StoreModel] {
+        let reply = try await ipc(["model", "list", "--json"])
+        guard reply.kind == .models, let models = reply.models else {
+            throw EngineFailure.protocolError("Expected the Engine model list.")
+        }
+        return models
+    }
+
+    public func removeModel(_ model: CatalogModel, removal: ModelRemoval) async throws {
+        let reply = try await ipc(["model", "remove", model.model, "--revision", model.revision] + removal.arguments + ["--json"])
+        guard reply.kind == .model, reply.model?.id == model.id else {
+            throw EngineFailure.protocolError("Expected the removed model’s updated state.")
+        }
+    }
+
+    public func modelDownloadPlan(source: String, precisions: [String]) async throws -> ModelDownloadPlan {
+        let arguments = try downloadArguments(source: source, precisions: precisions)
+        let plan: ModelDownloadPlan = try await command(arguments + ["--plan", "--json"])
+        guard plan.matches(precisions) else { throw EngineFailure.protocolError("The Engine returned an unexpected download plan.") }
+        return plan
+    }
+
+    public func downloadModel(_ plan: ModelDownloadPlan, cancellation: ModelTransferCancellation,
+                              onProgress: @Sendable (ModelOperationEvent.Event) async -> Void) async throws {
+        try await checkSelection()
+        // Use the canonical pinned revision approved in the plan for every attempt.
+        let source = "https://huggingface.co/\(plan.model)/tree/\(plan.revision)"
+        let arguments = try downloadArguments(source: source, precisions: plan.precisions)
+        var terminal: ModelOperationEvent.Result?
+        var standalone: StructuredError?
+        var exit: Int32?
+        var sawProgress = false
+        for try await output in cli.run(arguments + ["--events", "jsonl"], jsonl: true, limit: 1_048_576,
+                                        timeout: nil, interrupt: cancellation) {
+            switch output {
+            case .exit(let code):
+                exit = code
+            case .data(let data):
+                guard terminal == nil, standalone == nil else {
+                    throw EngineFailure.protocolError("The Engine sent output after the model operation ended.")
+                }
+                if !sawProgress, let error = try? Wire.decode(StructuredError.self, from: data) {
+                    standalone = error
+                    continue
+                }
+                let document = try Wire.decode(ModelOperationEvent.self, from: data)
+                try Wire.requireRevision(document.eventRevision)
+                let event = document.event
+                if event.type == .result {
+                    terminal = event.result
+                } else {
+                    guard let completed = event.completedBytes, let total = event.totalBytes, completed <= total else {
+                        throw EngineFailure.protocolError("Invalid Engine transfer progress.")
+                    }
+                    sawProgress = true
+                    await onProgress(event)
+                }
+            }
+        }
+        if let failure = terminal?.error ?? standalone {
+            try Wire.requireRevision(failure.errorRevision)
+            throw failure
+        }
+        guard exit == 0, terminal?.status == "succeeded", let output = terminal?.output,
+              let finished = output.download, finished.model == plan.model, finished.revision == plan.revision,
+              finished.matches(plan.precisions), let response = output.response, response.ipcRevision == 1,
+              response.reply.kind == .model, response.reply.model?.catalog ==
+                CatalogModel(model: plan.model, revision: plan.revision) else {
+            if terminal == nil, cancellation.isRequested, exit == SIGINT { throw CancellationError() }
+            throw EngineFailure.protocolError("The Engine closed without a confirmed model installation. Refresh Models before resuming.")
+        }
+    }
+
+    private func downloadArguments(source: String, precisions: [String]) throws -> [String] {
+        guard !source.isEmpty, !source.hasPrefix("-"), source.utf8.count <= 4096,
+              source.rangeOfCharacter(from: .controlCharacters) == nil,
+              !precisions.isEmpty, precisions.allSatisfy(InstalledPrecision.choices.contains) else {
+            throw EngineFailure.input("Enter a Hugging Face model link or owner/name and choose at least one precision.")
+        }
+        return ["model", "download", source] + precisions.flatMap { ["--precision", $0] }
+    }
+
     public func start() async throws -> DaemonStatus {
         _ = try await version()
         return try await command(["start", "--json"], timeout: 40)
@@ -194,6 +276,24 @@ public struct EngineClient: Sendable {
 
     public func stop() async throws -> DaemonStatus {
         try await command(["stop", "--json"], timeout: 70)
+    }
+
+    // Called only after the user consents to a store change. The public stop
+    // command drains any work another client admits after this idle check.
+    public func stopForModelChange(expectedBuild: BuildIdentity?, cancellation: ModelTransferCancellation? = nil)
+        async throws -> DaemonStatus? {
+        let current = try await status()
+        if current.state == .stopped { return nil }
+        guard current.state == .ready, !current.hasWork, !current.maintenanceLocked, current.measurementLease == nil else {
+            throw EngineFailure.input("Wait for the Engine to become idle, or cancel the current job before trying again.")
+        }
+        if let expectedBuild, current.isDifferentBuild(from: expectedBuild) {
+            throw EngineFailure.input("Select the running Engine’s build in Settings before asking Studio to restart it.")
+        }
+        if cancellation?.isRequested == true { throw CancellationError() }
+        let stopped = try await stop()
+        guard stopped.state == .stopped else { throw EngineFailure.input("The Engine is still running.") }
+        return stopped
     }
 
     public func jobStatus(_ jobID: String) async throws -> JobSnapshot {

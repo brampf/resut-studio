@@ -60,5 +60,39 @@
         "kind": "debug_printf"
       }
     }
+  },
+  {
+    "label": "installed-precisions",
+    "valid": true,
+    "instance": {
+      "ipc_revision": 1,
+      "reply": {
+        "kind": "model",
+        "manifest": null,
+        "model": {
+          "model": "example/model",
+          "revision": "ffffffffffffffffffffffffffffffffffffffff",
+          "state": "available",
+          "store_bytes": 128,
+          "referenced": false,
+          "installed_precisions": [
+            {
+              "precision": "bf16",
+              "profile": "reference",
+              "state": "available",
+              "store_bytes": 64
+            },
+            {
+              "precision": "u8",
+              "profile": "optimized",
+              "state": "available",
+              "store_bytes": 32
+            }
+          ],
+          "original_bytes": 32,
+          "partial_bytes": 0
+        }
+      }
+    }
   }
 ]

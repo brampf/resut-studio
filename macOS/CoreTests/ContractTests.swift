@@ -16,7 +16,7 @@ final class ContractTests: XCTestCase {
     func testEveryPinnedFixtureMatchesItsLabel() throws {
         let files = try FileManager.default.contentsOfDirectory(at: Self.directory, includingPropertiesForKeys: nil)
             .filter { $0.pathExtension == "json" }
-        XCTAssertEqual(files.count, 18)
+        XCTAssertEqual(files.count, 21)
         let types: [String: any ContractDocument.Type] = [
             BuildIdentity.schemaName: BuildIdentity.self,
             Capabilities.schemaName: Capabilities.self,
@@ -28,7 +28,10 @@ final class ContractTests: XCTestCase {
             JobSnapshot.schemaName: JobSnapshot.self,
             JobSubmission.schemaName: JobSubmission.self,
             JobEvent.Transition.schemaName: JobEvent.Transition.self,
-            StructuredError.schemaName: StructuredError.self
+            StructuredError.schemaName: StructuredError.self,
+            ModelDownloadPlan.schemaName: ModelDownloadPlan.self,
+            ModelDownloadResult.schemaName: ModelDownloadResult.self,
+            ModelOperationEvent.schemaName: ModelOperationEvent.self
         ]
         for file in files.sorted(by: { $0.lastPathComponent < $1.lastPathComponent }) {
             let name = file.deletingPathExtension().lastPathComponent
@@ -125,6 +128,91 @@ final class ContractTests: XCTestCase {
         XCTAssertFalse(adjusted.isEmpty)
         XCTAssertEqual(Set(adjusted.map(\.id)).count, adjusted.count)
         XCTAssertTrue(adjusted.allSatisfy { restricted.width.contains($0.width) && restricted.height.contains($0.height) })
+    }
+
+    func testInstalledPrecisionPairsProfileAndBudgetAndOldHistoryStillLoads() throws {
+        let data = try fixtureData("capabilities", "installed-precisions")
+        let model = try XCTUnwrap(Wire.decode(Capabilities.self, from: data).models.first)
+        let request = try GenerationRequest(model: model, prompt: "Pear", width: 1280, height: 1280,
+                                            seed: "0000000000000000", precision: "u8")
+        XCTAssertEqual(request.profile, "optimized")
+        XCTAssertEqual(request.parameters.precision, "u8")
+        XCTAssertTrue(model.exceedsAdmissibleSquare(width: 1280, height: 1280, precision: "bf16"))
+        XCTAssertFalse(model.exceedsAdmissibleSquare(width: 1280, height: 1280, precision: "u8"))
+        XCTAssertThrowsError(try GenerationRequest(model: model, prompt: "Pear", width: 512, height: 512,
+                                                   seed: "0000000000000000", precision: "u4"))
+        let history = PromptHistoryEntry(request: request, lockSeed: true)
+        XCTAssertEqual(history.precision, "u8")
+        var old = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(history)) as? [String: Any])
+        old.removeValue(forKey: "precision")
+        let decoded = try JSONDecoder().decode(PromptHistoryEntry.self, from: JSONSerialization.data(withJSONObject: old))
+        XCTAssertNil(decoded.precision)
+        XCTAssertEqual(decoded.prompt, request.prompt)
+    }
+
+    func testCacheScanCountsSharedBlobsAndReadsOnlyBoundedMetadata() async throws {
+        let files = FileManager.default
+        let workspace = files.temporaryDirectory.appending(path: UUID().uuidString)
+        let root = workspace.appending(path: "hub")
+        defer { try? files.removeItem(at: workspace) }
+
+        func write(_ data: Data, _ destination: URL) throws {
+            try files.createDirectory(at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try data.write(to: destination)
+        }
+        func link(_ path: URL, to destination: String) throws {
+            try files.createDirectory(at: path.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try files.createSymbolicLink(atPath: path.path, withDestinationPath: destination)
+        }
+        let local = root.appending(path: "models--fixture--local")
+        let first = root.appending(path: "models--fixture--first")
+        let second = root.appending(path: "models--fixture--second")
+        let hostile = workspace.appending(path: "outside.json")
+        let config = Data(#"{"architectures":["LlamaForCausalLM"],"quantization_config":{"bits":4}}"#.utf8)
+        let broken = Data("{malformed".utf8)
+        let oversized = Data(repeating: 32, count: 300 * 1024) + config
+        try write(config, hostile)
+        try write(config, local.appending(path: "blobs/config"))
+        try write(Data(repeating: 0, count: 11), local.appending(path: "blobs/weights"))
+        try link(local.appending(path: "snapshots/a/config.json"), to: "../../blobs/config")
+        try link(local.appending(path: "snapshots/a/weights.safetensors"), to: "../../blobs/weights")
+        try write(Data(repeating: 0, count: 23), root.appending(path: "blobs/common"))
+        try write(broken, first.appending(path: "snapshots/a/config.json"))
+        try write(oversized, second.appending(path: "snapshots/a/config.json"))
+        try link(first.appending(path: "blobs"), to: "../blobs")
+        try link(first.appending(path: "snapshots/a/weights-q4.gguf"), to: "../../blobs/common")
+        try link(second.appending(path: "snapshots/a/weights.gguf"), to: "../../../blobs/common")
+        try link(first.appending(path: "snapshots/a/model_index.json"), to: hostile.path)
+        try link(root.appending(path: "models--fixture--alias"), to: local.path)
+
+        let cache = HuggingFaceCache(root: root)
+        let snapshot = try await cache.scan()
+        XCTAssertEqual(snapshot.repositories.count, 3)
+        XCTAssertEqual(snapshot.bytes, UInt64(config.count + 11 + 23 + broken.count + oversized.count))
+        let summaries = Dictionary(uniqueKeysWithValues: snapshot.repositories.map { ($0.model, $0) })
+        let language = try XCTUnwrap(summaries["fixture/local"])
+        XCTAssertEqual(language.type, "Language model")
+        XCTAssertEqual(language.format, "Safetensors")
+        XCTAssertEqual(language.precision, "4-bit")
+        let shared = try XCTUnwrap(summaries["fixture/first"])
+        XCTAssertEqual(shared.type, "Unknown type")
+        XCTAssertEqual(shared.format, "GGUF")
+        XCTAssertEqual(shared.sharedBytes, 23)
+        XCTAssertEqual(shared.removableBytes, UInt64(broken.count))
+        XCTAssertEqual(summaries["fixture/second"]?.type, "Unknown type")
+
+        let trash = workspace.appending(path: "trash")
+        XCTAssertThrowsError(try cache.trash(shared, activeModel: "fixture/first") { _ in
+            XCTFail("An active repository must not be moved.")
+        })
+        try cache.trash(shared, activeModel: nil) { try FileManager.default.moveItem(at: $0, to: trash) }
+        XCTAssertTrue(files.fileExists(atPath: trash.path))
+        XCTAssertTrue(files.fileExists(atPath: second.appending(path: "snapshots/a/weights.gguf").path))
+        try link(first, to: second.path)
+        XCTAssertThrowsError(try cache.trash(shared, activeModel: nil) { _ in
+            XCTFail("A symlink substituted after scanning must not be moved.")
+        })
+        XCTAssertTrue(files.fileExists(atPath: second.path))
     }
 
     func testPromptHistoryPersistsDeduplicatesAndCapsEntries() throws {

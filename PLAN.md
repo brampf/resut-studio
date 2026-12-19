@@ -2,8 +2,9 @@
 
 Requirements: [docs/requirements/Resut_Studio_Requirements.md](docs/requirements/Resut_Studio_Requirements.md).
 Roles and review flow: [AGENTS.md](AGENTS.md). Engine interface baseline:
-`brampf/resut-engine` main `af6d603` (G10 part A, 2026-12-18). The baseline covers its
-README, `schemas/v1` with fixtures, public ADRs and G10 support validation.
+`brampf/resut-engine` `release/0.1.0` at `fe3db74`. S9 uses the release's public
+model management CLI, `schemas/v1` and fixtures. Earlier milestones used the
+G10 part A baseline `af6d603`.
 Studio uses only that public interface.
 (The plan was first written against G6, commit `c5b8643` before the history
 rewrite, `9330b49` after it.)
@@ -21,12 +22,10 @@ The user decisions at the end only block the milestones named there.
   residency. Studio offers every size the limits allow, marks sizes above
   `admissible_max_square` as likely to be refused, and still handles
   `resource_refused` as a normal outcome. E1 stays an optional improvement.
-- A model store holds one conversion per model: BF16 (`reference`/`bf16`), 8-bit
-  (`optimized`/`u8`) or 4-bit (`optimized`/`u4`). Capabilities list the profile and
-  precision the running daemon serves; a request for another mode returns
-  `unsupported_capability` with no fallback. Studio builds requests from the advertised
-  profile and precision and never hard-codes `reference`/`bf16`. Choosing a store stays
-  the advanced environment setting.
+- A model store can hold multiple installed precisions after E4: BF16
+  (`reference`/`bf16`), 8-bit (`optimized`/`u8`) and 4-bit (`optimized`/`u4`).
+  Studio uses the profile, precision and advisory limit supplied for the chosen
+  installed conversion. Choosing a store stays the advanced environment setting.
 - Optional build variants (Minimal, Standard, Observable, Research) and the read-only
   `resut-mcp` exist. Studio needs neither; essential job events exist in every build.
 
@@ -49,7 +48,7 @@ build the app with Xcode. There is no app download, updater or signing key.
 | S6 | Qualification and source release: the single final UI-test and accessibility pass, clean source build, hardware/OS matrix, notices, docs, CI (G9, G10) | S2, S4 | `done` (2026-12-18) |
 | S7 | P1 capability controls (editing, multi-reference, LoRA) | Engine advertises them; approved P0 | `blocked` (Engine) |
 | S8 | Everyday use: prompt history, size presets, dragging the image out | S6 | `done` (2026-12-19) |
-| S9 | Model manager: disk use, supported models, download by link, precision, removal | S8; Engine E4 | `todo` (needs plan approval) |
+| S9 | Model manager: disk use, supported models, download by link, precision, removal | S8; Engine E4 | `in-progress` (approved 2026-12-19) |
 
 Each milestone is implemented by a Codex **implementation** session on its own branch
 and closed by a Claude review before merge (AGENTS.md). The implementer makes the
@@ -86,7 +85,8 @@ reads the Engine's private store.
    a disconnect never cancels admitted work (ADR 0003).
 5. **Environment.** CLI children inherit the normal per-user defaults. An advanced
    setting allows only `RESUT_MODEL_STORE_ROOT`, `RESUT_DATA_ROOT`, `RESUT_RUNTIME_ROOT`
-   and `RESUT_MEMORY_BUDGET_BYTES` (absolute paths or an integer). Studio applies them
+   and `RESUT_MEMORY_BUDGET_BYTES` (absolute paths or an integer). Studio also sets
+   `HF_HUB_CACHE` to match its cache scan. Studio applies these settings
    identically to every invocation, so all calls reach the same daemon. Development
    needs this setting to use the verified store on the reference Mac. It is also the
    documented path to 2048 for users who choose a larger budget.
@@ -185,7 +185,7 @@ does not depend on Engine internals for any of them.
   core framework target without UI code, plus its unit-test target. Tests use a mock CLI executable built
   as a separate test-helper target, which replays the vendored Engine fixtures. It uses no
   Python and no shell scripts (ARC-002: builds without sibling checkouts).
-- **Contract pinning:** copy `schemas/v1` and `schemas/fixtures` from Engine `af6d603`
+- **Contract pinning:** copy `schemas/v1` and `schemas/fixtures` from the pinned Engine revision
   into `tests/fixtures/engine/v1/`, with a `SOURCE.md` recording the Engine commit and the
   SHA-256 of each file. Tests decode every labelled fixture with Studio's Codable types
   and compare against `valid`. Studio rejects non-object JSON and unknown revisions.
@@ -602,7 +602,7 @@ does not depend on Engine internals for any of them.
 
 ## S9 — Model manager
 
-- **Status:** todo, waits for plan approval · **Role:** Codex implementation session ·
+- **Status:** in-progress (approved 2026-12-19) · **Role:** Codex implementation session ·
   **Branch:** `m/s9-models`
 - **Outcome:** requested by the user on 2026-12-19. One window lists the models in the
   Engine's store and in the local Hugging Face cache with type, precision and disk use.
@@ -610,9 +610,10 @@ does not depend on Engine internals for any of them.
   the reason. A pasted Hugging Face link and a chosen precision download, verify and
   convert a supported model with progress. Models can be deleted after a confirmation
   that names the size and what else may use them.
-- **Engine first (E4):** `resut model download` (MOD-001, not implemented yet), progress
-  events for download, import and conversion, several precisions of one model in one
-  store, and removing a single precision. Studio stays a client of the CLI.
+- **Engine first (E4):** complete at `fe3db74`. Uses offline planning, resumable
+  model operations, multiple installed precisions and targeted removal through
+  the public Engine CLI.
+- **Design:** [model management](docs/adr/0008-model-management.md).
 - **Known facts:** the Engine runs two pinned models, so most links are unsupported.
   Nothing is downloaded before an explicit click (NFR-005, MOD-007). The Hugging Face
   cache is shared with other apps, and its repositories can share files through a common
@@ -630,7 +631,7 @@ decided above.
 | U2 | Authorize generating signing keys | **Closed 2026-12-18:** no keys; nothing is signed or updated in the app. | None |
 | U3 | Final icon and legal name review (OD-01) | **Decided 2026-12-18:** keep the name Resut after a web, app store and TMview search, without formal trademark clearance. The icon is the papercut eyelid in `tools/app-icon.swift`. | Publication |
 | U4 | When to make repositories public and publish v0.1.0 | Keep everything private until S6 passes. Then decide release by release. | Publication |
-| U5 | Model setup inside Studio (import/convert UI), or CLI only | CLI only for P0. Studio shows the model state and a copyable `resut model import` command. Import moves 28–50 GiB and is a rare expert step. | None (scope) |
+| U5 | Model setup inside Studio (import/convert UI), or CLI only | **Closed 2026-12-19:** S9 model setup in Studio approved before first public release. | None |
 | U6 | Approve the proposed Engine follow-ups and their order | E3 approved and done 2026-12-14. E2 approved and planned 2026-12-14 (plain Ed25519, fixture-only test keys; production key at G10); retired 2026-12-18. E1 remains deferred. | S2 preflight, S3 |
 | U7 | Release Studio as source only, like the Engine, or as an app download | **Decided 2026-12-18: source only.** | None |
 
