@@ -5,7 +5,15 @@ public struct CatalogModel: Codable, Identifiable, Equatable, Sendable {
     public let model: String
     public let revision: String
     public var id: String { "\(model)@\(revision)" }
-    public var name: String { model.split(separator: "/").last.map(String.init) ?? model }
+    public var name: String { Self.displayName(of: model) }
+
+    public static func displayName(of repository: String) -> String {
+        switch repository.lowercased() {
+        case "black-forest-labs/flux.2-klein-4b": "FLUX.2 klein"
+        case "tongyi-mai/z-image-turbo": "Z-Image Turbo"
+        default: repository
+        }
+    }
 
     public static let supported = [
         Self(model: "black-forest-labs/FLUX.2-klein-4B", revision: "e7b7dc27f91deacad38e78976d1f2b499d76a294"),
@@ -26,7 +34,7 @@ public struct InstalledPrecision: Codable, Identifiable, Sendable {
 
     public static func label(_ raw: String) -> String {
         switch raw {
-        case "bf16": "Full (BF16)"
+        case "bf16": "Full quality"
         case "u8": "8-bit"
         case "u4": "4-bit"
         default: raw

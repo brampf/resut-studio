@@ -56,6 +56,16 @@ public struct VerifiedImage: Sendable {
         return "\(prefix.isEmpty ? "Resut" : prefix)-\(artifact.sha256.prefix(8)).png"
     }
 
+    public func sharingFile(prompt: String) throws -> URL {
+        let bytes = try verifiedBytes()
+        let folder = directory.appending(path: "share", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true,
+                                                attributes: [.posixPermissions: 0o700])
+        let destination = folder.appending(path: suggestedFilename(for: prompt))
+        try bytes.write(to: destination, options: .atomic)
+        return destination
+    }
+
     public func save(to destination: URL) throws {
         try save(to: destination, writing: Session.atomicWrite)
     }

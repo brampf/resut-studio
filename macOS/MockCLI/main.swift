@@ -1,4 +1,5 @@
 import Darwin
+import CryptoKit
 import Foundation
 import os
 
@@ -12,13 +13,15 @@ private struct MockCLI {
     private let job = "job-fixture"
     private let managedModel = "black-forest-labs/FLUX.2-klein-4B"
     private let managedRevision = "e7b7dc27f91deacad38e78976d1f2b499d76a294"
-    private let png = Data(base64Encoded: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGPwmG4PAAJJAR+AOmYmAAAAAElFTkSuQmCC")!
+    private let png: Data
 
     init(arguments: [String], root: URL) throws {
         self.arguments = arguments
         self.root = root
         scenario = try String(contentsOf: root.appending(path: "scenario"), encoding: .utf8)
             .trimmingCharacters(in: .whitespacesAndNewlines)
+        png = (scenario == "review-result" ? try? Data(contentsOf: root.appending(path: "review.png")) : nil)
+            ?? Data(base64Encoded: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGPwmG4PAAJJAR+AOmYmAAAAAElFTkSuQmCC")!
     }
 
     func run() throws -> Int32 {
@@ -50,6 +53,14 @@ private struct MockCLI {
         case ["status", "--json"]:
             try emit(status())
         case ["start", "--json"]:
+            let starts = (try? String(contentsOf: state("starts"), encoding: .utf8)).flatMap(Int.init) ?? 0
+            try String(starts + 1).write(to: state("starts"), atomically: true, encoding: .utf8)
+            if scenario == "start-failed" { return try failure("unavailable") }
+            if scenario == "slow-start" {
+                try Data().write(to: state("starting"))
+                usleep(300_000)
+                try files.removeItem(at: state("starting"))
+            }
             try Data().write(to: state("running"))
             if scenario == "other-daemon" { try Data().write(to: state("selected-start")) }
             if exists("request") { try Data().write(to: state("restarted")) }
@@ -82,7 +93,12 @@ private struct MockCLI {
                 let rows = try require(capabilities()["models"] as? [Object])
                 let summaries = rows.map { row in
                     ["model": row["model"]!, "revision": row["revision"]!, "state": "available",
-                     "store_bytes": 64, "referenced": false]
+                     "store_bytes": 64, "referenced": false,
+                     "installed_precisions": [[
+                        "profile": (row["profiles"] as? [String])?.first ?? "reference",
+                        "precision": (row["precision"] as? [String])?.first ?? "bf16",
+                        "state": "available", "store_bytes": 64
+                     ]]]
                 }
                 try modelResult(reply(kind: "models", values: ["models": summaries]), events: events)
             }
@@ -91,7 +107,8 @@ private struct MockCLI {
         guard managing, arguments.count > 3 else { return try failure("invalid_input") }
         if arguments[1] == "download" {
             let source = arguments[2]
-            guard source == managedModel || source == "https://huggingface.co/\(managedModel)/tree/\(managedRevision)" else {
+            guard [managedModel, "https://huggingface.co/\(managedModel)",
+                   "https://huggingface.co/\(managedModel)/tree/\(managedRevision)"].contains(source) else {
                 return try modelFailure("unsupported-download-source", events: false)
             }
             var selected: [String] = []
@@ -200,7 +217,7 @@ private struct MockCLI {
         try emit(fixture("model-operation-event", "resumed-file-progress"))
         try Data().write(to: partial)
         if !staged {
-            for _ in 0..<320 {
+            for _ in 0..<(scenario == "models-installing" ? 1_800 : 320) {
                 if cancelled.withLock({ $0 }) { return try modelFailure("cancelled", events: true) }
                 usleep(25_000)
             }
@@ -292,6 +309,7 @@ private struct MockCLI {
             try Data().write(to: state("cancelled"), options: .atomic)
             try emit(reply(kind: "job", values: ["job": snapshot(state: "cancelling")]))
         case ["job", "status", job, "--json"]:
+            if scenario == "pruned" { return try failure("not_found") }
             let jobState: String
             if scenario == "interrupted" {
                 guard exists("restarted") else { return try failure("unavailable") }
@@ -330,7 +348,8 @@ private struct MockCLI {
               model["revision"] as? String == request["revision"] as? String,
               request["task"] as? String == "text_to_image", request["request_revision"] as? Int == 1,
               request["output_directory"] == nil else { return try failure("unsupported_capability") }
-        if request["width"] as? Int == 2048 && request["height"] as? Int == 2048 {
+        if (request["width"] as? Int == 2048 && request["height"] as? Int == 2048) ||
+            (scenario == "review-resource" && request["width"] as? Int == 1536 && request["height"] as? Int == 1024) {
             return try failure("resource_refused")
         }
         if scenario == "lost-submit" {
@@ -357,11 +376,11 @@ private struct MockCLI {
             try files.removeItem(at: state("running"))
             return 5
         }
-        if scenario == "long" {
+        if scenario == "long" || scenario == "review-generating" {
             try Data().write(to: state("active"), options: .atomic)
             defer { try? files.removeItem(at: state("active")) }
             for step in 1...4 {
-                usleep(650_000)
+                usleep(scenario == "review-generating" ? 7_000_000 : 650_000)
                 try emit(event(["type": "progress", "stage": "denoise",
                                 "progress": ["kind": "steps", "completed": step, "total": 4]], sequence: 3 + step))
             }
@@ -438,9 +457,11 @@ private struct MockCLI {
     }
 
     private var artifact: Object {
-        ["id": "image-fixture", "media_type": "image/png", "size_bytes": 69,
-         "sha256": "03387165ffd909039b63abd8deecb012b8881296a019fd4dfdcf26e47814ff4b",
-         "image": ["width": 1, "height": 1]]
+        let dimensions = png.count >= 24 ? (16..<24).map { Int(png[$0]) } : Array(repeating: 0, count: 8)
+        return ["id": "image-fixture", "media_type": "image/png", "size_bytes": png.count,
+                "sha256": SHA256.hash(data: png).map { String(format: "%02x", $0) }.joined(),
+                "image": ["width": dimensions.prefix(4).reduce(0) { $0 * 256 + $1 },
+                          "height": dimensions.suffix(4).reduce(0) { $0 * 256 + $1 }]]
     }
 
     private func identity() throws -> Object {

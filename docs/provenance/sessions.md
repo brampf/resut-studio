@@ -141,3 +141,33 @@
   `5915b77eea50cb54a708d982c66e03c2c9103353`. All 42 vendored files match the
   release tree and the [pinned source record](../../tests/fixtures/engine/v1/SOURCE.md).
 - Verification used the mock CLI and synthetic cache and store folders.
+
+## 2026-12-19 · S10 main window implementation
+
+- Role: IMPLEMENTATION. Studio baseline `a3f2a61`. Inputs were the Studio
+  instructions, requirements, milestone plan, selected `DESIGN.md`, runnable
+  interface reference and its sample assets, app icon drawing, source and tests.
+- Consulted the pinned Engine release’s public command and lifecycle documentation
+  for starting, job records, queue information and export. The pinned machine
+  contracts are unchanged.
+- Verification used the local mock CLI, isolated review profiles and synthetic
+  state. No research handoff or exposure to Engine implementation or private
+  stores occurred.
+
+
+## 2026-12-19 · S10 review follow-up and auxiliary windows
+
+- Role: IMPLEMENTATION. Continued from `19f341a` with the reviewer’s findings,
+  the selected design and its runnable reference, Studio source, public
+  vendored contract and tests. The Engine contract and fixture pins are unchanged.
+- Verification used the mock CLI, synthetic folders and an offscreen render of
+  the eye. The reviewer’s reference-Mac evidence covers the part 1 candidate.
+
+
+## 2026-12-19 · S10 final polish
+
+- Role: IMPLEMENTATION. Continued from `39360ae` with the reviewer’s timing
+  and store-size observations, Studio source, public Engine documentation
+  and existing mock tests. The Engine contract and fixture pins are unchanged.
+- The retained UI attachments use the existing design pear image and mock
+  Engine state. This session compiled the UI journeys.

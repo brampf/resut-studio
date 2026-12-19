@@ -49,6 +49,7 @@ build the app with Xcode. There is no app download, updater or signing key.
 | S7 | P1 capability controls (editing, multi-reference, LoRA) | Engine advertises them; approved P0 | `blocked` (Engine) |
 | S8 | Everyday use: prompt history, size presets, dragging the image out | S6 | `done` (2026-12-19) |
 | S9 | Model manager: disk use, supported models, download by link, precision, removal | S8; Engine E4 | `done` (2026-12-19) |
+| S10 | Interface redesign | S9 | `done` (2026-12-19) |
 
 Each milestone is implemented by a Codex **implementation** session on its own branch
 and closed by a Claude review before merge (AGENTS.md). The implementer makes the
@@ -666,6 +667,40 @@ does not depend on Engine internals for any of them.
   cache is shared with other apps, and its repositories can share files through a common
   `blobs` folder, so removal must not break another entry.
 
+## S10 — Interface redesign
+
+- **Status:** done (2026-12-19) · **Branch:** `m/s10-redesign`
+- **Outcome:** requested by the user on 2026-12-19 before the first public release:
+  a native macOS 27 main window, Models and Settings.
+- **Design:** [DESIGN.md](DESIGN.md) and its selected runnable reference.
+- **Candidate:** `cb63ee3` includes the final Models, Settings and prompt
+  polish, with retained screenshots in the existing UI journeys.
+  [Mock launch and eye rendering commands](docs/validation/S10-main-window.md)
+  cover the main window and auxiliary windows.
+- **Reference Mac review:** the reviewer opened all scenes on `39360ae`
+  and accepted the main window, eye, launch/cancel/history behavior and
+  consent flow. They reported 48 passing tests and passing Release and UI
+  builds. The [review observations](docs/validation/S10-main-window.md#models-comparison-and-installed-sizes)
+  record the load-inclusive timings and installed sizes used in Models.
+- **Candidate checks (CPU and build tiers):** 48 core and mock tests passed,
+  with one opt-in real-Engine test skipped. Test service access was denied by
+  the sandbox, so the documented direct XCTest fallback ran the core bundle.
+  Release and UI `build-for-testing` passed with no new Swift warnings.
+- **Visual check (offscreen, part 2):** the eye was rendered at 0, 0.5 and 1
+  in light and dark appearance and compared with the reference SVG geometry
+  and colors. The reference filter parameters were checked separately.
+- **Review:** approved at `fc95273` (Claude, 2026-12-19). 48 core and mock
+  tests passed, with the real-Engine test skipped, and all six UI journeys
+  passed on that commit on the reference Mac. The reviewer compared the main
+  window, popovers, model menu, Details, Models and Settings with the design.
+  The [interface runs](docs/validation/S10-main-window.md#interface-run-on-fc95273)
+  list the defects found and fixed on the way.
+- **Known limits:** not exercised with the real Engine and a model since the
+  redesign. VoiceOver, sharing, dragging an image to Finder by hand and input
+  methods that use Return were not tested. The public CLI reports a waiting
+  count without an individual image position.
+- **Release gate:** repeat the release checks on the merged commit.
+
 ## Decisions for the user
 
 Only product and identity choices. Each has a recommendation. Everything technical is
@@ -684,5 +719,5 @@ decided above.
 
 ## Next action
 
-All P0 milestones are done. Publication (U4) waits for the user. The hosted CI run
+Create an image with the redesigned Studio and the real Engine, then repeat the release checks on the merged commit. Publication (U4) follows. The hosted CI run
 follows publication and precedes the tag.

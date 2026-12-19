@@ -1,3 +1,4 @@
+import AppKit
 import CryptoKit
 import Foundation
 import XCTest
@@ -7,13 +8,16 @@ final class StudioJourneys: XCTestCase {
     private let files = FileManager.default
     private var root: URL!
     private var app: XCUIApplication!
-    private var mockData: URL { root.appending(path: "data") }
+    private var mockData: URL { profile.appending(path: "data") }
     private var profile: URL { root.appending(path: "profile") }
     // The sandboxed runner quarantines files it writes, so Studio runs the mock from the test bundle.
     private var executable: URL { Bundle(for: Self.self).resourceURL!.appending(path: "mock-engine/resut") }
-    private var mainWindow: XCUIElement { app.windows["Resut Studio"] }
+    private var mainWindow: XCUIElement { app.windows.containing(.button, identifier: "New Image").firstMatch }
     private var settingsWindow: XCUIElement {
-        app.windows.containing(.button, identifier: "Apply").firstMatch
+        app.windows.containing(.button, identifier: "Change Engine Location").firstMatch
+    }
+    private var storageSettingsWindow: XCUIElement {
+        app.windows.containing(.button, identifier: "Change Model store").firstMatch
     }
 
     override func tearDown() async throws {
@@ -24,37 +28,52 @@ final class StudioJourneys: XCTestCase {
     func testFirstRunAndSettingsLabels() throws {
         try launch()
         try wait("Studio shows first-run guidance") {
-            self.staticText(in: self.mainWindow, containing: "Studio needs the Resut Engine").exists
+            self.staticText(in: self.mainWindow, containing: "Connect the Resut Engine").exists
         }
-        XCTAssertTrue(mainWindow.links["Open Engine README"].exists)
-        XCTAssertTrue(mainWindow.buttons["Choose resut…"].exists)
+        XCTAssertTrue(mainWindow.links["Open Guide"].exists)
+        XCTAssertTrue(mainWindow.buttons["Choose Engine…"].exists)
 
         try openSettings()
         let settings = settingsWindow
-        for name in ["Path to resut", "RESUT_MODEL_STORE_ROOT", "RESUT_DATA_ROOT",
-                     "RESUT_RUNTIME_ROOT", "RESUT_MEMORY_BUDGET_BYTES"] {
-            XCTAssertTrue(settings.textFields[name].exists, "Missing field label: \(name)")
+        XCTAssertTrue(settings.buttons["Change Engine Location"].exists)
+        let advanced = settings.disclosureTriangles["Advanced"]
+        try wait("Advanced is a disclosure control") { advanced.exists && advanced.isHittable }
+        advanced.click()
+        let memory = settings.buttons["Change Memory limit in bytes"]
+        let note = staticText(in: settings, containing: "Restart the Engine after changing these options.")
+        try wait("Advanced opens with its controls and note visible") {
+            memory.exists && memory.isHittable && note.exists && settings.frame.contains(note.frame)
         }
-        XCTAssertTrue(settings.buttons["Choose resut…"].exists)
-        let apply = settings.buttons["Apply"]
-        let budget = settings.textFields["RESUT_MEMORY_BUDGET_BYTES"]
+        memory.click()
+        try wait("The memory editor opens") {
+            let field = self.panel(containingButton: "Apply").textFields["Memory limit in bytes"]
+            return field.exists && field.isHittable
+        }
+        let editor = panel(containingButton: "Apply")
+        let apply = editor.buttons["Apply"]
+        let budget = editor.textFields["Memory limit in bytes"]
         replace(budget, with: "invalid")
         apply.click()
-        let error = staticText(in: settings, containing: "Enter a positive memory budget in bytes")
+        let error = staticText(in: editor, containing: "Enter a positive memory budget in bytes")
         try wait("Settings reports the invalid budget") { error.exists }
         replace(budget, with: "4096")
         try wait("Editing the budget clears the previous error") { !error.exists }
+        editor.buttons["Cancel"].click()
+        try wait("The memory editor is closed") { !editor.exists }
+        try openStorageSettings()
     }
 
-    func testGenerateSaveAndCancel() throws {
-        try launch()
-        try connect()
+    func testCreateStartsStoppedEngineOnceThenSavesAndCancels() throws {
+        try launch(connected: true)
         replace(prompt, with: "A pear")
-        let generate = mainWindow.buttons["Generate"]
+        let generate = mainWindow.buttons["Create"]
         let preview = mainWindow.images["Generated image"]
-        let savePNG = mainWindow.buttons["Save PNG…"]
+        let savePNG = mainWindow.buttons["Save PNG"]
+        XCTAssertFalse(files.fileExists(atPath: mockData.appending(path: "running").path))
         generate.click()
         try wait("The generated preview can be saved") { preview.exists && savePNG.isEnabled }
+        XCTAssertEqual(try String(contentsOf: mockData.appending(path: "starts"), encoding: .utf8), "1")
+        XCTAssertEqual(try String(contentsOf: mockData.appending(path: "attempts"), encoding: .utf8), "1")
         savePNG.click()
         try wait("The native save panel opens") {
             let save = self.panel(containingButton: "Save").buttons["Save"]
@@ -64,7 +83,7 @@ final class StudioJourneys: XCTestCase {
         let saved = profile.appending(path: "A-pear-03387165.png")
         try wait("Studio writes the PNG and returns to the main window") {
             self.files.fileExists(atPath: saved.path) && !self.panel(containingButton: "Save").exists
-                && generate.isEnabled && generate.isHittable
+                && generate.exists && generate.isEnabled && generate.isHittable
         }
         let digest = SHA256.hash(data: try Data(contentsOf: saved)).map { String(format: "%02x", $0) }.joined()
         XCTAssertEqual(digest, "03387165ffd909039b63abd8deecb012b8881296a019fd4dfdcf26e47814ff4b")
@@ -77,82 +96,92 @@ final class StudioJourneys: XCTestCase {
         }
         cancel.click()
         try wait("The job ends as Cancelled") {
-            self.staticText(in: self.mainWindow, containing: "Cancelled").exists && !cancel.isEnabled
+            !cancel.exists && self.staticText(in: self.mainWindow, containing: "Creation cancelled").exists
         }
         XCTAssertTrue(preview.exists)
     }
 
     func testKeyboardGenerationAndMainWindowLabels() throws {
-        try launch()
-        try connect()
-        for name in ["Refresh", "Stop", "Generate", "Cancel", "Save PNG…", "Prompt History", "Swap width and height"] {
+        try launch(scenario: "review-result", connected: true, darkAppearance: true)
+        for name in ["New Image", "Share", "Save PNG", "Details", "Create", "Aspect ratio and size", "More options"] {
             XCTAssertTrue(mainWindow.buttons[name].exists, "Missing button label: \(name)")
         }
-        for name in ["Width", "Height", "Seed"] {
-            XCTAssertTrue(mainWindow.textFields[name].exists, "Missing field label: \(name)")
-        }
-        XCTAssertTrue(mainWindow.textFields.matching(NSPredicate(format: "label BEGINSWITH %@", "Steps (")).firstMatch.exists)
-        XCTAssertTrue(mainWindow.popUpButtons["Model"].exists)
-        XCTAssertTrue(mainWindow.popUpButtons["Precision"].exists)
-        XCTAssertTrue(mainWindow.popUpButtons["Aspect ratio"].exists)
-        XCTAssertTrue(mainWindow.popUpButtons["Size"].exists)
-        XCTAssertTrue(mainWindow.switches["Lock seed"].exists || mainWindow.checkBoxes["Lock seed"].exists)
-        for label in ["Preview", "Metrics", "Provenance"] {
-            // macOS reports these radio buttons as tabs to XCUITest.
-            XCTAssertTrue(mainWindow.tabs[label].exists || mainWindow.radioButtons[label].exists, "Missing tab label: \(label)")
-        }
-
+        XCTAssertTrue(mainWindow.descendants(matching: .any)["Model"].firstMatch.exists)
         XCTAssertTrue(prompt.exists)
-        // After Settings closes, Tab reaches the prompt without the pointer.
-        for _ in 0..<8 where !hasFocus(prompt) { app.typeKey(.tab, modifierFlags: []) }
+        for _ in 0..<12 where !hasFocus(prompt) { app.typeKey(.tab, modifierFlags: []) }
         XCTAssertTrue(hasFocus(prompt), "Tab does not reach the prompt")
-        app.typeText("A pear by a window")
-        try wait("Typing without clicking edits the prompt") {
-            self.prompt.value as? String == "A pear by a window"
+        app.typeText("A pear")
+        app.typeKey(.return, modifierFlags: .option)
+        app.typeText("by a window")
+        try wait("Option-Return inserts a new line") {
+            self.prompt.value as? String == "A pear\nby a window"
         }
-        app.typeKey(.return, modifierFlags: .command)
-        try wait("Command-Return generates an image") { self.mainWindow.images["Generated image"].exists }
+        XCTAssertFalse(files.fileExists(atPath: mockData.appending(path: "request").path))
+        app.typeKey(.return, modifierFlags: [])
+        try wait("Return generates an image") { self.mainWindow.images["Generated image"].exists }
         let request = try Data(contentsOf: mockData.appending(path: "request"))
         let submitted = try XCTUnwrap(JSONSerialization.jsonObject(with: request) as? [String: Any])
-        XCTAssertEqual(submitted["prompt"] as? String, "A pear by a window")
+        XCTAssertEqual(submitted["prompt"] as? String, "A pear\nby a window")
+        capture(mainWindow, named: "Finished image in dark appearance")
+
+        mainWindow.buttons["More options"].click()
+        let seedToggle = app.descendants(matching: .any)["Keep the same seed"].firstMatch
+        try wait("More options is open") { seedToggle.exists && seedToggle.isHittable }
+        capture(mainWindow, named: "More options popover")
+        app.typeKey(.escape, modifierFlags: [])
+        try wait("More options is closed") { !seedToggle.exists }
+
+        mainWindow.descendants(matching: .any)["Model"].firstMatch.click()
+        try wait("The model pop-up is open") { self.modelPopup() != nil }
+        capture(mainWindow, named: "Main window with model menu")
+        capture(try XCTUnwrap(modelPopup()), named: "Model menu items")
+        app.typeKey(.escape, modifierFlags: [])
+        try wait("The model pop-up is closed") { self.modelPopup() == nil }
+
+        mainWindow.buttons["Details"].click()
+        let useSettings = mainWindow.buttons["Use These Settings"]
+        try wait("Details is open") { useSettings.exists && useSettings.isHittable }
+        capture(mainWindow, named: "Finished image with Details")
+
+        try openSettings()
+        capture(settingsWindow, named: "Engine settings")
+        try openStorageSettings()
+        capture(storageSettingsWindow, named: "Storage settings")
     }
 
     func testSizePresetAndPromptHistoryRestore() throws {
-        try launch()
-        try connect()
-        let width = mainWindow.textFields["Width"]
-        let height = mainWindow.textFields["Height"]
-        let generate = mainWindow.buttons["Generate"]
+        try launch(connected: true)
+        try engineCommand("Start Engine")
+        let size = mainWindow.buttons["Aspect ratio and size"]
+        let width = app.textFields["Width"]
+        let height = app.textFields["Height"]
+        let create = mainWindow.buttons["Create"]
         let history = profile.appending(path: "prompt-history.json")
-        replace(prompt, with: "A pear")
-        replace(width, with: "257")
-        generate.click()
-        try wait("Studio rejects invalid dimensions") {
-            self.staticText(in: self.mainWindow, containing: "advertised limits").exists
+        try wait("The Engine is ready") {
+            self.files.fileExists(atPath: self.mockData.appending(path: "running").path) && size.isEnabled
         }
+        replace(prompt, with: "A pear")
+        size.click()
+        try wait("Image size opens") { width.exists && width.isHittable }
+        capture(mainWindow, named: "Aspect ratio and size popover")
+        replace(width, with: "257")
+        XCTAssertTrue(hasFocus(width))
+        try wait("Studio rejects invalid dimensions") { !create.isEnabled }
         XCTAssertFalse(files.fileExists(atPath: history.path))
 
-        width.click()
-        XCTAssertTrue(hasFocus(width))
-        mainWindow.popUpButtons["Aspect ratio"].click()
-        let ratio = app.menuItems["3:2"]
-        try wait("The aspect ratio picker offers 3:2") { ratio.exists && ratio.isHittable }
-        ratio.click()
+        app.buttons["3:2"].click()
         try wait("The ratio selects the closest valid size for the typed area") {
             width.value as? String == "768" && height.value as? String == "512"
         }
         width.click()
-        XCTAssertTrue(hasFocus(width))
-        mainWindow.popUpButtons["Size"].click()
-        let medium = app.menuItems["Medium · 1152 × 768"]
-        try wait("The 3:2 preset is available") { medium.exists && medium.isHittable }
-        medium.click()
-        try wait("The 3:2 preset sets both dimensions") {
+        app.buttons["Medium · 1152 × 768"].click()
+        try wait("The preset sets both dimensions") {
             width.value as? String == "1152" && height.value as? String == "768"
         }
-        generate.click()
-        try wait("The mock job is acknowledged and produces a preview") {
-            self.files.fileExists(atPath: history.path) && self.mainWindow.images["Generated image"].exists && generate.isEnabled
+        app.typeKey(.escape, modifierFlags: [])
+        app.typeKey(.return, modifierFlags: .command)
+        try wait("The finished image is saved in history") {
+            self.files.fileExists(atPath: history.path) && self.mainWindow.images["Generated image"].exists && create.isEnabled
         }
 
         let request = mockData.appending(path: "request")
@@ -160,127 +189,160 @@ final class StudioJourneys: XCTestCase {
         let settings = try XCTUnwrap(JSONSerialization.jsonObject(with: submitted) as? [String: Any])
         XCTAssertEqual(settings["width"] as? Int, 1152)
         XCTAssertEqual(settings["height"] as? Int, 768)
-        replace(prompt, with: "A different prompt")
-        mainWindow.buttons["Swap width and height"].click()
+        size.click()
+        app.buttons["Swap width and height"].click()
         try wait("Swap reverses both dimensions") {
             width.value as? String == "768" && height.value as? String == "1152"
         }
-        mainWindow.buttons["Prompt History"].click()
-        let search = app.textFields["Search History"]
-        try wait("The history popover opens") { search.exists }
-        replace(search, with: "pear")
-        let restore = app.buttons.matching(identifier: "Restore history entry").firstMatch
-        try wait("The saved prompt can be restored") { restore.exists && restore.isHittable }
-        restore.click()
-        try wait("History restores the prompt and both dimensions") {
-            self.prompt.value as? String == "A pear" &&
-                width.value as? String == "1152" && height.value as? String == "768"
+        app.typeKey(.escape, modifierFlags: [])
+        mainWindow.buttons["New Image"].click()
+        try engineCommand("Stop Engine")
+        try wait("The Engine is stopped before restoring history") {
+            !self.files.fileExists(atPath: self.mockData.appending(path: "running").path)
+        }
+        let row = staticText(in: mainWindow, containing: "A pear")
+        try wait("The saved image is in the sidebar") { row.exists && row.isHittable }
+        row.click()
+        let openFull = mainWindow.buttons["Open Full Image"]
+        try wait("History offers the full image while the Engine is stopped") {
+            openFull.exists && openFull.isEnabled && self.prompt.value as? String == "A pear"
+        }
+        openFull.click()
+        try wait("History restores the prompt and full image") {
+            self.prompt.value as? String == "A pear" && self.mainWindow.images["Generated image"].exists
+        }
+        size.click()
+        try wait("History restores both dimensions") {
+            width.value as? String == "1152" && height.value as? String == "768"
         }
         XCTAssertEqual(try Data(contentsOf: request), submitted)
     }
 
     func testModelPlanCancelResumeAndRemove() throws {
-        try launch(scenario: "models-list-wait")
-        try connect()
-        let open = mainWindow.buttons["Open Models"]
+        try launch(scenario: "models-list-wait", connected: true)
+        try engineCommand("Start Engine")
+        let open = mainWindow.buttons["Choose a Model…"]
         try wait("Studio offers Models before the first installation") { open.exists && open.isHittable }
         open.click()
-        let models = app.windows["Models"]
-        let source = models.textFields["Hugging Face link or owner/name"]
-        try wait("Models opens") { source.exists && source.isHittable }
+        let models = app.windows.containing(.button, identifier: "Add from Link").firstMatch
+        let add = models.buttons["Add from Link"]
+        try wait("Models opens") { add.exists && add.isHittable }
         let cancelCheck = models.buttons["Cancel Model Check"]
         try wait("The initial inventory is still checking") { cancelCheck.exists && cancelCheck.isHittable }
         XCTAssertTrue(staticText(in: models, containing: "Checking…").exists)
-        XCTAssertFalse(models.buttons["Install…"].exists)
+        let installRow = models.buttons["Install FLUX.2 klein Full quality"]
+        XCTAssertFalse(installRow.exists)
         cancelCheck.click()
         try wait("Cancelled inventory does not imply a missing installation") {
-            self.staticText(in: models, containing: "Unknown").exists && !models.buttons["Install…"].exists
+            self.staticText(in: models, containing: "Unknown").exists && !installRow.exists
         }
         try scenario("models")
         models.buttons["Refresh Installed Models"].click()
-        try wait("The first completed inventory offers installation") { models.buttons["Install…"].firstMatch.exists }
-        replace(source, with: "black-forest-labs/FLUX.2-klein-4B")
-        models.buttons["Check Link"].click()
-        let download = models.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Download and Install (")).firstMatch
-        try wait("The download plan displays the license") {
-            self.staticText(in: models, containing: "Apache-2.0").exists && download.isEnabled
+        try wait("The first completed inventory offers installation") { installRow.exists }
+        add.click()
+        try wait("Add from Link opens a sheet") {
+            let source = self.panel(containingButton: "Check Link").textFields["Hugging Face link or owner/name"]
+            return source.exists && source.isHittable
         }
+        let linkSheet = panel(containingButton: "Check Link")
+        let source = linkSheet.textFields["Hugging Face link or owner/name"]
+        replace(source, with: "black-forest-labs/FLUX.2-klein-4B")
+        linkSheet.buttons["Check Link"].click()
+        let download = linkSheet.buttons["Download and Install"]
+        try wait("The checked installation includes the license and restart consent") {
+            download.exists && download.isEnabled &&
+                self.staticText(in: linkSheet, containing: "Apache-2.0").exists &&
+                self.staticText(in: linkSheet, containing: "restart it after installing").exists
+        }
+        capture(models, named: "Models with installation confirmation")
         let store = profile.appending(path: "store")
+        let installed = store.appending(path: "installed")
+        let starts = mockData.appending(path: "starts")
         XCTAssertFalse(files.fileExists(atPath: store.path))
         download.click()
         let cancel = models.buttons["Cancel Installation"]
         try wait("The Engine reports download progress") {
-            cancel.exists && cancel.isEnabled && self.files.fileExists(atPath: store.appending(path: "partial").path)
+            !linkSheet.exists && cancel.exists && cancel.isEnabled && cancel.isHittable &&
+                self.files.fileExists(atPath: store.appending(path: "partial").path)
         }
         cancel.click()
-        let resume = models.buttons["Resume Download and Install"]
-        try wait("The download can be resumed") { resume.exists && resume.isEnabled }
-        XCTAssertFalse(files.fileExists(atPath: store.appending(path: "installed").path))
-        resume.click()
-        let consent = models.buttons["Stop, Change, and Restart"]
-        try wait("Publishing requires permission to stop the idle Engine") { consent.exists && consent.isEnabled }
+        let resume = models.buttons["Resume FLUX.2 klein Full quality"]
+        try wait("The download can be resumed") { !cancel.exists && resume.exists && resume.isEnabled && resume.isHittable }
+        XCTAssertFalse(files.fileExists(atPath: installed.path))
         XCTAssertTrue(files.fileExists(atPath: mockData.appending(path: "running").path))
-        models.buttons["Keep Engine Running"].click()
-        models.buttons["Check Link"].click()
-        let install = models.buttons["Install"]
-        try wait("Fully staged files can be installed without a download") {
-            install.exists && install.isEnabled && !download.exists
+        XCTAssertEqual(try String(contentsOf: starts, encoding: .utf8), "1")
+        resume.click()
+        try wait("Resume checks the remaining transfer") {
+            let sheet = self.panel(containingButton: "Download and Install")
+            let action = sheet.buttons["Download and Install"]
+            return action.exists && action.isEnabled && action.isHittable &&
+                self.staticText(in: sheet, containing: "Install FLUX.2 klein").exists &&
+                self.staticText(in: sheet, containing: "restart it after installing").exists
         }
-        install.click()
-        try wait("Staged-only installation still requires stop consent") { consent.exists && consent.isEnabled }
-        consent.click()
-        try wait("The conversion installs and the Engine restarts") {
-            self.staticText(in: models, containing: "Model installation completed").exists &&
-                self.files.fileExists(atPath: store.appending(path: "installed").path) &&
+        let resumeDownload = panel(containingButton: "Download and Install").buttons["Download and Install"]
+        resumeDownload.click()
+        let removeItem = models.buttons["Remove FLUX.2 klein Full quality"]
+        try wait("The installation completes and the Engine restarts using the consent from the sheet") {
+            !resumeDownload.exists && removeItem.exists && removeItem.isEnabled && removeItem.isHittable &&
+                (try? String(contentsOf: installed, encoding: .utf8)) == "bf16" &&
+                (try? String(contentsOf: starts, encoding: .utf8)) == "2" &&
                 self.files.fileExists(atPath: self.mockData.appending(path: "running").path)
         }
-        models.buttons["Check Link"].click()
-        try wait("An installed precision has no download action") {
-            self.staticText(in: models, containing: "Already installed").exists && !download.exists
-        }
-        models.descendants(matching: .any)["Manage FLUX.2-klein-4B"].firstMatch.click()
-        let removeItem = app.menuItems["Remove Entire Model…"]
-        try wait("The model can be removed") { removeItem.exists && removeItem.isHittable }
         removeItem.click()
+        try wait("Model removal requires confirmation") {
+            let confirmation = self.panel(containingButton: "Remove")
+            let action = confirmation.buttons["Remove"]
+            return action.exists && action.isEnabled && action.isHittable &&
+                self.staticText(in: confirmation, containing: "restart it afterward").exists
+        }
         let remove = panel(containingButton: "Remove").buttons["Remove"]
-        try wait("Model removal requires confirmation") { remove.exists && remove.isEnabled }
         remove.click()
-        try wait("The Engine must stop before removal") { consent.exists && consent.isEnabled }
-        consent.click()
         try wait("The confirmed removal completes") {
-            self.staticText(in: models, containing: "Model files removed").exists &&
-                !self.files.fileExists(atPath: store.appending(path: "installed").path)
+            !remove.exists && !removeItem.exists && self.staticText(in: models, containing: "Model files removed").exists &&
+                installRow.exists && (try? String(contentsOf: installed, encoding: .utf8)) == "" &&
+                (try? String(contentsOf: starts, encoding: .utf8)) == "3" &&
+                self.files.fileExists(atPath: self.mockData.appending(path: "running").path)
         }
     }
 
     func testEngineErrorAndBusyStopConfirmation() throws {
-        try launch(scenario: "error:resource_refused")
-        try connect()
+        try launch(scenario: "review-resource", connected: true)
+        try engineCommand("Start Engine")
+        let size = mainWindow.buttons["Aspect ratio and size"]
+        try wait("The Engine is ready") { size.exists && size.isEnabled }
+        size.click()
+        let width = app.textFields["Width"]
+        try wait("Image size opens") { width.exists }
+        replace(width, with: "1536")
+        replace(app.textFields["Height"], with: "1024")
+        app.typeKey(.escape, modifierFlags: [])
         replace(prompt, with: "A pear")
-        mainWindow.buttons["Generate"].click()
-        let guidance = staticText(in: mainWindow, containing: "Try a smaller image")
+        mainWindow.buttons["Create"].click()
+        let guidance = staticText(in: mainWindow, containing: "This image is too large right now.")
         try wait("The refusal includes its next step") { guidance.exists }
         XCTAssertFalse(mainWindow.images["Generated image"].exists)
+        let smaller = mainWindow.buttons["Use 1152 × 768"]
+        XCTAssertTrue(smaller.exists)
+        smaller.click()
+        try wait("The suggested size creates an image") { self.mainWindow.images["Generated image"].exists }
 
         try Data().write(to: mockData.appending(path: "queued"))
-        let stop = mainWindow.buttons["Stop"]
-        try wait("Studio can request a stop") { stop.exists && stop.isEnabled }
-        stop.click()
+        try engineCommand("Stop Engine")
         try wait("Stopping with queued work requires confirmation") {
             self.panel(containingButton: "Stop Engine").buttons["Cancel"].exists
         }
         panel(containingButton: "Stop Engine").buttons["Cancel"].click()
         try wait("Stop can be dismissed") {
-            !self.panel(containingButton: "Stop Engine").exists && stop.isEnabled && stop.isHittable
+            !self.panel(containingButton: "Stop Engine").exists
         }
         XCTAssertTrue(files.fileExists(atPath: mockData.appending(path: "running").path))
-        stop.click()
+        try engineCommand("Stop Engine")
         try wait("Stop can be confirmed") {
             let confirm = self.panel(containingButton: "Stop Engine").buttons["Stop Engine"]
             return confirm.exists && confirm.isEnabled
         }
         panel(containingButton: "Stop Engine").buttons["Stop Engine"].click()
-        try wait("The Engine reports stopped") { self.mainWindow.buttons["Start"].exists }
+        try wait("The Engine stops") { !self.files.fileExists(atPath: self.mockData.appending(path: "running").path) }
         XCTAssertFalse(files.fileExists(atPath: mockData.appending(path: "running").path))
     }
 
@@ -300,16 +362,35 @@ final class StudioJourneys: XCTestCase {
     }
 
     private func panel(containingButton name: String) -> XCUIElement {
+        let alert = app.alerts.containing(.button, identifier: name).firstMatch
+        if alert.exists { return alert }
         let sheet = app.sheets.containing(.button, identifier: name).firstMatch
         if sheet.exists { return sheet }
         let dialog = app.dialogs.containing(.button, identifier: name).firstMatch
         if dialog.exists { return dialog }
         // A standalone NSSavePanel can appear as a window instead of a sheet.
-        return app.windows.matching(NSPredicate(format: "label != %@ AND identifier != %@", "Resut Studio", "Resut Studio"))
-            .containing(.button, identifier: name).firstMatch
+        return app.windows.containing(.button, identifier: name).firstMatch
     }
 
-    private func launch(scenario value: String = "default") throws {
+    private func modelPopup() -> XCUIElement? {
+        // AppKit can expose a pop-up under its window or as a top-level menu.
+        // Neither query descends into the system menu bar.
+        for menus in [mainWindow.menus, app.children(matching: .menu)] {
+            let item = "Manage Models…"
+            let popup = menus.containing(.menuItem, identifier: item).firstMatch
+            if popup.exists && popup.menuItems[item].isHittable { return popup }
+        }
+        return nil
+    }
+
+    private func capture(_ element: XCUIElement, named name: String) {
+        let attachment = XCTAttachment(screenshot: element.screenshot())
+        attachment.name = name
+        attachment.lifetime = .keepAlways
+        add(attachment)
+    }
+
+    private func launch(scenario value: String = "default", connected: Bool = false, darkAppearance: Bool = false) throws {
         continueAfterFailure = false
         let workspace = files.temporaryDirectory.appending(path: "StudioUI-\(UUID().uuidString)")
         try files.createDirectory(at: workspace, withIntermediateDirectories: false,
@@ -319,47 +400,58 @@ final class StudioJourneys: XCTestCase {
         try files.createDirectory(at: mockData, withIntermediateDirectories: false)
         let resources = try XCTUnwrap(Bundle(for: Self.self).resourceURL)
         try files.copyItem(at: resources.appending(path: "fixtures"), to: mockData.appending(path: "fixtures"))
+        if value == "review-result" {
+            let photo = try Data(contentsOf: resources.appending(path: "pear-1.jpg"))
+            let bitmap = try XCTUnwrap(NSBitmapImageRep(data: photo))
+            let png = try XCTUnwrap(bitmap.representation(using: .png, properties: [:]))
+            try png.write(to: mockData.appending(path: "review.png"))
+        }
         try scenario(value)
 
         let application = XCUIApplication()
         application.launchEnvironment["RESUT_STUDIO_REVIEW_PROFILE"] = profile.path
+        if connected { application.launchEnvironment["RESUT_STUDIO_UI_MOCK_CLI"] = executable.path }
+        if darkAppearance { application.launchEnvironment["RESUT_STUDIO_REVIEW_APPEARANCE"] = "dark" }
         application.launch()
         app = application
         let marker = profile.appending(path: "session/ui-test-ready")
         try wait("The app initialized its isolated profile") { self.files.fileExists(atPath: marker.path) }
         try wait("Studio’s main window appears") { self.mainWindow.exists }
+        if connected && !value.hasPrefix("models") {
+            try wait("Studio can create with the stopped mock Engine") {
+                let size = self.mainWindow.buttons["Aspect ratio and size"]
+                return size.exists && size.isEnabled
+            }
+        }
     }
 
-    private func connect() throws {
-        try openSettings()
-        let settings = settingsWindow
-        let path = settings.textFields["Path to resut"]
-        replace(path, with: executable.path)
-        XCTAssertEqual(path.value as? String, executable.path)
-        replace(settings.textFields["RESUT_DATA_ROOT"], with: mockData.path)
-        let apply = settings.buttons["Apply"]
-        apply.click()
-        let selected = staticText(in: settings, containing: "0.1.3+mock.1")
-        try wait("The selected mock build is checked in Settings") {
-            selected.exists && !apply.isEnabled
-        }
-        app.typeKey("w", modifierFlags: .command)
-        let start = mainWindow.buttons["Start"]
-        try wait("Settings closes and Studio can start the mock Engine") {
-            !settings.exists && start.exists && start.isEnabled && start.isHittable
-        }
-        start.click()
-        let stop = mainWindow.buttons["Stop"]
-        try wait("The mock Engine is ready") {
-            stop.exists && stop.isEnabled
-        }
+    private func engineCommand(_ title: String) throws {
+        let menu = app.menuBars.menuBarItems["Engine"]
+        menu.click()
+        let action = menu.menuItems[title]
+        try wait("The Engine command is available") { action.exists && action.isEnabled }
+        action.click()
     }
 
     private func openSettings() throws {
         app.typeKey(",", modifierFlags: .command)
         try wait("Settings opens") {
-            let path = self.settingsWindow.textFields["Path to resut"]
-            return path.exists && path.isHittable
+            let change = self.settingsWindow.buttons["Change Engine Location"]
+            return change.exists && change.isHittable
+        }
+    }
+
+    private func openStorageSettings() throws {
+        let tab = settingsWindow.descendants(matching: .any).matching(NSPredicate(
+            format: "label == %@ AND elementType IN %@", "Storage",
+            [XCUIElement.ElementType.button.rawValue, XCUIElement.ElementType.radioButton.rawValue,
+             XCUIElement.ElementType.tab.rawValue]
+        )).firstMatch
+        try wait("The Storage tab is available") { tab.exists && tab.isHittable }
+        tab.click()
+        try wait("Storage lists the model and cache locations") {
+            self.storageSettingsWindow.buttons["Change Model store"].exists &&
+                self.storageSettingsWindow.buttons["Change Hugging Face cache"].exists
         }
     }
 

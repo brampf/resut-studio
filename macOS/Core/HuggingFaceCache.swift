@@ -21,6 +21,7 @@ public struct HuggingFaceCache: Sendable {
     public struct Snapshot: Sendable {
         public let repositories: [Repository]
         public let bytes: UInt64
+        public let otherModelBytes: UInt64
         public let truncated: Bool
     }
 
@@ -64,7 +65,7 @@ public struct HuggingFaceCache: Sendable {
         try Task.checkCancellation()
         guard let physical = Self.physicalPath(root.path) else {
             if errno == ENOENT {
-                return Snapshot(repositories: [], bytes: 0, truncated: false)
+                return Snapshot(repositories: [], bytes: 0, otherModelBytes: 0, truncated: false)
             }
             throw EngineFailure.input("Studio could not open the Hugging Face cache folder.")
         }
@@ -77,6 +78,8 @@ public struct HuggingFaceCache: Sendable {
         var budget = Self.entryLimit
         var limited = false
         var all = FileSizes()
+        var otherModels = FileSizes()
+        let supported = Set(CatalogModel.supported.map { $0.model.lowercased() })
         var repositories: [Repository] = []
         for case let child as URL in entries {
             try Task.checkCancellation()
@@ -91,6 +94,7 @@ public struct HuggingFaceCache: Sendable {
             limited = limited || scanned.truncated
             all.merge(scanned.sizes)
             if let model {
+                if !supported.contains(model.lowercased()) { otherModels.merge(scanned.sizes) }
                 repositories.append(Repository(
                     id: name, model: model, type: scanned.metadata.type, format: scanned.metadata.format,
                     precision: scanned.metadata.precision, license: scanned.metadata.license,
@@ -104,7 +108,7 @@ public struct HuggingFaceCache: Sendable {
             if $0.hasModelFiles != $1.hasModelFiles { return $0.hasModelFiles }
             if $0.bytes != $1.bytes { return $0.bytes > $1.bytes }
             return $0.model.localizedStandardCompare($1.model) == .orderedAscending
-        }, bytes: all.total, truncated: limited)
+        }, bytes: all.total, otherModelBytes: otherModels.total, truncated: limited)
     }
 
     public func trash(_ repository: Repository, activeModel: String?,

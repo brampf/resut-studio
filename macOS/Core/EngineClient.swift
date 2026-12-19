@@ -212,12 +212,12 @@ public struct EngineClient: Sendable {
         return plan
     }
 
-    public func downloadModel(_ plan: ModelDownloadPlan, cancellation: ModelTransferCancellation,
+    public func downloadModel(_ plan: ModelDownloadPlan, offline: Bool = false, cancellation: ModelTransferCancellation,
                               onProgress: @Sendable (ModelOperationEvent.Event) async -> Void) async throws {
         let source = "https://huggingface.co/\(plan.model)/tree/\(plan.revision)"
         let model = CatalogModel(model: plan.model, revision: plan.revision)
         var arguments = try downloadArguments(source: source, precisions: plan.precisions)
-        if plan.transferBytes == 0 { arguments.append("--offline") }
+        if offline || plan.transferBytes == 0 { arguments.append("--offline") }
         let output: ModelOperationEvent.Result.Output
         do {
             output = try await modelOperation(arguments, cancellation: cancellation, onProgress: onProgress)
@@ -354,6 +354,54 @@ public struct EngineClient: Sendable {
         return job
     }
 
+    public func prepareGeneration(_ launch: GenerationLaunch,
+                                  onStarting: @Sendable () async -> Void = {}) async throws -> Capabilities {
+        try launch.checkCancellation()
+        var current = try await status()
+        try launch.checkCancellation()
+        if current.state == .stopped || current.state == .starting {
+            await onStarting()
+            try launch.checkCancellation()
+            if current.state == .stopped { current = try await start() }
+            let deadline = ContinuousClock.now.advanced(by: .seconds(40))
+            while current.state == .starting && ContinuousClock.now < deadline {
+                try launch.checkCancellation()
+                try await Task.sleep(for: .milliseconds(250))
+                current = try await status()
+            }
+        }
+        try launch.checkCancellation()
+        guard current.state == .ready else {
+            throw EngineFailure.input("The Engine isn’t ready. Check Engine status and try again.")
+        }
+        guard !current.maintenanceLocked else {
+            throw EngineFailure.input("The Engine is being serviced. Try again when it’s ready.")
+        }
+        let live = try await capabilities()
+        try launch.checkCancellation()
+        return live
+    }
+
+    public struct HistoryImage: Sendable {
+        public let job: JobSnapshot
+        public let output: VerifiedImage?
+    }
+
+    public func historyImage(_ entry: PromptHistoryEntry, preserving previous: VerifiedImage? = nil) async throws -> HistoryImage? {
+        guard let id = entry.jobID else { return nil }
+        let job: JobSnapshot
+        do { job = try await jobStatus(id) }
+        catch EngineFailure.command(let error) where error.code == .notFound { return nil }
+        let request = job.request
+        guard request.prompt == entry.prompt, "\(request.model)@\(request.revision)" == entry.modelID,
+              request.width == entry.width, request.height == entry.height, request.seed == entry.seed,
+              job.state == .succeeded, let result = job.result else { return nil }
+        do { return HistoryImage(job: job, output: try await exportPNG(result, preserving: previous)) }
+        catch EngineFailure.exportRefused(let error) where error.code == .notFound {
+            return HistoryImage(job: job, output: nil)
+        }
+    }
+
     public struct Reproduction: Sendable {
         public let requestJSON: String
         public let invocation: String
@@ -380,7 +428,7 @@ public struct EngineClient: Sendable {
         return Reproduction(requestJSON: json, invocation: invocation)
     }
 
-    public func generate(_ request: GenerationRequest,
+    public func generate(_ request: GenerationRequest, launch: GenerationLaunch? = nil,
                          onReconnect: @Sendable () async -> Void = {},
                          onEvent: @Sendable (JobEvent) async throws -> Void) async throws -> GenerationResult {
         let capabilities = try await discover()
@@ -398,6 +446,7 @@ public struct EngineClient: Sendable {
         let deadline = ContinuousClock.now.advanced(by: .seconds(timeout))
         let limit = min(capabilities.limits.eventBytes, 65_536)
         var watch = JobWatch()
+        try launch?.claimSubmission()
         do {
             try await receive(["generate", "--request", file.path, "--events", "jsonl"],
                               watch: &watch, limit: limit, timeout: timeout, onEvent: onEvent)

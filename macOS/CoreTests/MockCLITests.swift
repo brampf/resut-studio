@@ -4,6 +4,74 @@ import XCTest
 @testable import ResutStudioCore
 
 final class MockCLITests: XCTestCase {
+    func testCreateUsesStoppedInventoryAndSubmitsOnceAfterStarting() async throws {
+        let harness = try Harness()
+        defer { harness.remove() }
+        let client = harness.client
+        let inventory = try await client.models()
+        let offline = try XCTUnwrap(inventory.first.map(ModelCapability.whileStopped))
+        XCTAssertTrue(offline.canGenerate)
+        XCTAssertTrue(offline.width.contains(1024))
+        XCTAssertFalse(offline.width.contains(2048))
+        XCTAssertNil(offline.steps)
+        let launch = GenerationLaunch()
+        let live = try await client.prepareGeneration(launch)
+        let model = try XCTUnwrap(live.models.first { $0.id == offline.id })
+        let request = try harness.request(model)
+        let outcome = try await client.generate(request, launch: launch) { _ in }
+        XCTAssertEqual(outcome.outcome.state, .succeeded)
+        do {
+            _ = try await client.generate(request, launch: launch) { _ in }
+            XCTFail("The same Create action must not submit twice.")
+        } catch is CancellationError {}
+        XCTAssertEqual(try harness.attempts(), 1)
+    }
+
+    func testCancelWhileStartingAndStartFailureSubmitNothing() async throws {
+        let harness = try Harness("slow-start")
+        defer { harness.remove() }
+        let launch = GenerationLaunch()
+        let preparing = Task { try await harness.client.prepareGeneration(launch) }
+        let marker = harness.data.appending(path: "starting")
+        for _ in 0..<100 {
+            if FileManager.default.fileExists(atPath: marker.path) { break }
+            try await Task.sleep(for: .milliseconds(5))
+        }
+        XCTAssertTrue(FileManager.default.fileExists(atPath: marker.path))
+        XCTAssertTrue(launch.cancelBeforeSubmission())
+        do {
+            _ = try await preparing.value
+            XCTFail("Cancelled preparation must not produce a request.")
+        } catch is CancellationError {}
+        _ = try await harness.client.stop()
+        try harness.scenario("start-failed")
+        do {
+            _ = try await harness.client.prepareGeneration(GenerationLaunch())
+            XCTFail("A start failure must prevent Create.")
+        } catch EngineFailure.command(let error) {
+            XCTAssertEqual(error.code, .unavailable)
+        }
+        XCTAssertFalse(FileManager.default.fileExists(atPath: harness.data.appending(path: "attempts").path))
+    }
+
+    func testHistoryRestoresVerifiedImageAndHandlesPrunedJob() async throws {
+        let harness = try Harness()
+        defer { harness.remove() }
+        let request = try await harness.startedRequest()
+        let result = try await harness.client.generate(request) { _ in }
+        let image = try await harness.client.exportPNG(result)
+        let verified = try image.verifiedBytes()
+        let preview = try XCTUnwrap(PromptHistory.preview(from: verified))
+        let entry = PromptHistoryEntry(request: request, lockSeed: false, jobID: result.jobId,
+                                       completedAt: .now, preview: preview)
+        let restored = try await harness.client.historyImage(entry)
+        XCTAssertEqual(try restored?.output?.verifiedBytes(), verified)
+        XCTAssertEqual(try restored?.output.map { try Data(contentsOf: $0.sharingFile(prompt: entry.prompt)) }, verified)
+        try harness.scenario("pruned")
+        let pruned = try await harness.client.historyImage(entry)
+        XCTAssertNil(pruned)
+        XCTAssertEqual(entry.preview, preview)
+    }
     func testModelPlanCancelResumeFailureStagedOfflineInstallAndTargetedRemoval() async throws {
         let harness = try Harness("models")
         defer { harness.remove() }
@@ -73,7 +141,9 @@ final class MockCLITests: XCTestCase {
         let stopped = try await client.stopForModelChange(expectedBuild: identity)
         XCTAssertEqual(stopped?.state, .stopped)
         try Data().write(to: harness.data.appending(path: "record-commands"))
-        try await client.downloadModel(staged, cancellation: ModelTransferCancellation()) { event in
+        // The confirmation for a transfer also permits publishing its verified files.
+        // Reuse the original transfer plan without allowing a second download.
+        try await client.downloadModel(plan, offline: true, cancellation: ModelTransferCancellation()) { event in
             XCTAssertNotEqual(event.phase, .download)
         }
         let offlineCommands = try String(contentsOf: harness.data.appending(path: "commands"), encoding: .utf8)
@@ -155,7 +225,7 @@ final class MockCLITests: XCTestCase {
         try Data().write(to: nonExecutable)
         for (url, message) in [(bin, "isn’t an executable"), (nonExecutable, "isn’t an executable"),
                                (bin.appending(path: "missing"), "selected file is missing"),
-                               (bin.appending(path: "resutd"), "isn’t the Resut Engine CLI")] {
+                               (bin.appending(path: "resutd"), "isn’t the Resut Engine")] {
             var configuration = harness.configuration
             configuration.cliPath = url.path
             try await assertSelectionProblem(configuration, session: session, contains: message)
@@ -182,7 +252,7 @@ final class MockCLITests: XCTestCase {
         defer { harness.remove() }
         try Data().write(to: harness.data.appending(path: "record-commands"))
         try await assertSelectionProblem(harness.configuration, session: harness.client.session,
-                                         contains: "isn’t the Resut Engine CLI")
+                                         contains: "isn’t the Resut Engine")
         for command in [harness.client.status, harness.client.start, harness.client.stop] {
             do {
                 _ = try await command()

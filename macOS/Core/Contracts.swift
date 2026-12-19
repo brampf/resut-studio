@@ -144,7 +144,17 @@ public struct ModelCapability: Codable, Identifiable, Sendable {
     public let installedPrecisions: [InstalledPrecision]?
 
     public var id: String { "\(model)@\(revision)" }
-    public var name: String { model.split(separator: "/").last.map(String.init) ?? model }
+    public var name: String { CatalogModel.displayName(of: model) }
+
+    public static func whileStopped(_ model: StoreModel) -> Self {
+        let rows = model.installedPrecisions ?? []
+        let dimension = Dimension(min: 256, max: 1024, multipleOf: 16)
+        return Self(model: model.model, revision: model.revision, state: model.state, tasks: ["text_to_image"],
+                    profiles: rows.map(\.profile), precision: rows.map(\.precision), schedulers: [], optimizations: [],
+                    width: dimension, height: dimension, steps: nil, guidance: nil,
+                    admissibleMaxSquare: nil, installedPrecisions: rows)
+    }
+
     public var canGenerate: Bool {
         ["available", "resident", "loading", "unloading"].contains(state) &&
         tasks.contains("text_to_image") && !selectablePrecisions.isEmpty
@@ -436,6 +446,10 @@ public struct JobSnapshot: Codable, Sendable {
     public let request: GenerationRequest
     public let effectiveSettings: EffectiveSettings?
     public let outcome: GenerationResult.Outcome?
+
+    public var result: GenerationResult? {
+        outcome.map { GenerationResult(resultRevision: 1, engine: engine, jobId: jobId, outcome: $0, exitCode: nil) }
+    }
 }
 
 struct JobSubmission: Codable {

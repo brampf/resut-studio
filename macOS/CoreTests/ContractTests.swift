@@ -198,10 +198,14 @@ final class ContractTests: XCTestCase {
         try link(first.appending(path: "snapshots/a/model_index.json"), to: hostile.path)
         try link(root.appending(path: "models--fixture--alias"), to: local.path)
 
+        let supported = root.appending(path: "models--Tongyi-MAI--Z-Image-Turbo")
+        try write(Data(repeating: 0, count: 13), supported.appending(path: "weights.safetensors"))
         let cache = HuggingFaceCache(root: root)
         let snapshot = try await cache.scan()
-        XCTAssertEqual(snapshot.repositories.count, 3)
-        XCTAssertEqual(snapshot.bytes, UInt64(config.count + 11 + 23 + broken.count + oversized.count))
+        XCTAssertEqual(snapshot.repositories.count, 4)
+        let otherBytes = UInt64(config.count + 11 + 23 + broken.count + oversized.count)
+        XCTAssertEqual(snapshot.bytes, otherBytes + 13)
+        XCTAssertEqual(snapshot.otherModelBytes, otherBytes)
         let summaries = Dictionary(uniqueKeysWithValues: snapshot.repositories.map { ($0.model, $0) })
         let language = try XCTUnwrap(summaries["fixture/local"])
         XCTAssertEqual(language.type, "Language model")
@@ -258,7 +262,7 @@ final class ContractTests: XCTestCase {
                        ModelVolumeSpace.read(at: root.appending(path: "not-created"))?.volume)
     }
 
-    func testPromptHistoryPersistsDeduplicatesAndCapsEntries() throws {
+    func testPromptHistoryKeepsRepeatedImagesAndCapsEntries() throws {
         let files = FileManager.default
         let root = files.temporaryDirectory.appending(path: UUID().uuidString)
         defer { try? files.removeItem(at: root) }
@@ -276,14 +280,14 @@ final class ContractTests: XCTestCase {
         _ = try store.record(entry("Apple"))
         let updatedSeed = "ffffffffffffffff"
         let recent = try store.record(entry("Pear", seed: updatedSeed))
-        XCTAssertEqual(recent.map(\.prompt), ["Pear", "Apple"])
+        XCTAssertEqual(recent.map(\.prompt), ["Pear", "Apple", "Pear"])
         XCTAssertEqual(recent.first?.steps, 4)
         XCTAssertEqual(recent.first?.seed, updatedSeed)
         XCTAssertEqual(recent.first?.lockSeed, false)
         _ = try store.record(entry("Pear", locked: true))
-        XCTAssertEqual(try store.record(entry("Pear", seed: updatedSeed, locked: true)).count, 4)
+        XCTAssertEqual(try store.record(entry("Pear", seed: updatedSeed, locked: true)).count, 5)
         _ = try Session(directory: session, clearPrevious: true)
-        XCTAssertEqual(try PromptHistory(directory: root).load().count, 4)
+        XCTAssertEqual(try PromptHistory(directory: root).load().count, 5)
         let path = root.appending(path: "prompt-history.json").path
         let permissions = try files.attributesOfItem(atPath: path)[.posixPermissions] as? NSNumber
         XCTAssertEqual(permissions?.intValue, 0o600)
@@ -309,7 +313,7 @@ final class ContractTests: XCTestCase {
         let model = try XCTUnwrap(Wire.decode(Capabilities.self, from: data).models.first)
         let request = try GenerationRequest(model: model, prompt: "Pear", width: 512, height: 512, seed: "0000000000000000")
         let entry = PromptHistoryEntry(request: request, lockSeed: true)
-        for contents in ["{damaged", #"{"revision":2,"entries":[]}"#] {
+        for contents in ["{damaged", #"{"revision":3,"entries":[]}"#] {
             let bytes = Data(contents.utf8)
             try bytes.write(to: url)
             XCTAssertThrowsError(try store.load())
@@ -317,6 +321,56 @@ final class ContractTests: XCTestCase {
             XCTAssertThrowsError(try store.clear())
             XCTAssertEqual(try Data(contentsOf: url), bytes)
         }
+    }
+
+    func testHistoryMigratesLegacyEntriesAndRemovesPreviewWithEntry() throws {
+        let files = FileManager.default
+        let root = files.temporaryDirectory.appending(path: UUID().uuidString)
+        try files.createDirectory(at: root, withIntermediateDirectories: false)
+        defer { try? files.removeItem(at: root) }
+        let url = root.appending(path: "prompt-history.json")
+        let legacyID = UUID()
+        try Data("""
+        {"revision":1,"entries":[{"id":"\(legacyID)","prompt":"Earlier pear","modelID":"example/fixture@sha",
+        "width":512,"height":512,"seed":"0000000000000001","lockSeed":true}]}
+        """.utf8).write(to: url)
+        let store = PromptHistory(directory: root)
+        let before = try XCTUnwrap(store.load().first)
+        XCTAssertNil(before.completedAt)
+        XCTAssertNil(before.preview)
+        let scratch = root.appending(path: ".history-\(UUID().uuidString)")
+        try files.createDirectory(at: scratch, withIntermediateDirectories: false)
+        let data = try fixtureData("capabilities", "minimal")
+        let model = try XCTUnwrap(Wire.decode(Capabilities.self, from: data).models.first)
+        let request = try GenerationRequest(model: model, prompt: "Finished pear", width: 512, height: 512,
+                                            seed: "0000000000000001")
+        let png = try XCTUnwrap(Data(base64Encoded: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGPwmG4PAAJJAR+AOmYmAAAAAElFTkSuQmCC"))
+        let preview = try XCTUnwrap(PromptHistory.preview(from: png))
+        let image = PromptHistoryEntry(request: request, lockSeed: true, jobID: "job-fixture",
+                                       completedAt: Date(timeIntervalSince1970: 42), preview: preview)
+        _ = try store.record(image)
+        let reopened = try store.load()
+        XCTAssertEqual(reopened.map(\.id), [image.id, legacyID])
+        XCTAssertEqual(reopened.first?.preview, preview)
+        XCTAssertEqual(reopened.first?.jobID, "job-fixture")
+        XCTAssertEqual(reopened.last?.prompt, "Earlier pear")
+        XCTAssertFalse(files.fileExists(atPath: scratch.path))
+        let stored = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any])
+        XCTAssertEqual(stored["revision"] as? Int, 2)
+        _ = try store.delete(image.id)
+        XCTAssertEqual(try store.load().map(\.id), [legacyID])
+        XCTAssertFalse(try String(contentsOf: url, encoding: .utf8).contains(preview.base64EncodedString()))
+    }
+
+    func testSelectingHistoryDuringCreationKeepsTheNewImageInHistoryOnly() {
+        var selection = ImageSelection()
+        selection.select(nil)
+        let creating = selection.revision
+        XCTAssertTrue(selection.showsNewImage(createdAt: creating))
+        selection.select(UUID())
+        XCTAssertFalse(selection.showsNewImage(createdAt: creating))
+        selection.select(nil)
+        XCTAssertFalse(selection.showsNewImage(createdAt: creating))
     }
 
     private func fixtureData(_ schema: String, _ label: String) throws -> Data {

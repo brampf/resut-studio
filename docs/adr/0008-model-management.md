@@ -14,12 +14,16 @@ exits. It refreshes installed state from the store. A later attempt can use the
 Engine’s staged data. The operation belongs to the app and stays available
 when the window closes.
 
-When publication or removal reports `daemon_running`, Studio presents one
-choice for the stop, change and restart. Immediately before stopping, Studio
-checks the selected daemon’s status and leaves a busy daemon serving its jobs.
-The public stop command drains any work admitted between that check and the
-stop request. Studio restarts the Engine after the attempt if it stopped it
-for this operation. An installed conversion supplies the request profile,
+Models lists known conversions by precision. A check opens from one row or
+from Add from Link. The confirmation includes any expected stop and restart.
+A download can proceed while the Engine runs. If publication reports
+`daemon_running` after that consent, Studio checks that the Engine is idle,
+stops it and installs the verified files with the offline command. If the
+Engine became active after confirmation, Studio keeps the files and waits
+for a safe, explicit continuation. When a running Engine was unexpected,
+Studio asks before stopping it. The public stop command drains any work
+admitted between the idle check and the stop request. Studio restarts the
+Engine after the attempt if it stopped it for this operation. An installed conversion supplies the request profile,
 precision and advisory limit. The history field is optional for older entries.
 
 Studio scans the selected Hugging Face cache locally and passes that same path

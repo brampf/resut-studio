@@ -38,6 +38,7 @@ final class ModelManager {
     private(set) var progress: Double?
     private(set) var message: String?
     private(set) var error: String?
+    private(set) var errorDetail: String?
     private(set) var unsupported: [CatalogModel] = []
     private(set) var installed: [StoreModel]?
     private(set) var cache: HuggingFaceCache.Snapshot?
@@ -66,12 +67,9 @@ final class ModelManager {
         return models + CatalogModel.supported.filter { !knownNames.contains($0.model) }
     }
 
-    func choose(_ model: CatalogModel, preselectMissing: Bool = false) {
-        source = model.model
-        if preselectMissing {
-            let existing = installed?.first { $0.id == model.id }?.installedPrecisions ?? []
-            precisions = Set(InstalledPrecision.choices).subtracting(existing.filter(\.usable).map(\.precision))
-        }
+    func choose(_ model: CatalogModel?, precision: String = "bf16") {
+        source = model?.model ?? ""
+        precisions = [precision]
         invalidatePlan()
     }
 
@@ -81,6 +79,7 @@ final class ModelManager {
         unsupported = []
         message = nil
         error = nil
+        errorDetail = nil
     }
 
     func reset() {
@@ -113,7 +112,7 @@ final class ModelManager {
                 finishStoreCheck()
             } catch {
                 guard let self, current == inventoryRevision, !Task.isCancelled else { return }
-                inventoryError = error.localizedDescription
+                inventoryError = Self.description(error)
                 finishStoreCheck()
             }
         }
@@ -204,11 +203,12 @@ final class ModelManager {
             }
             plan = prepared
         } catch {
+            errorDetail = Self.structured(error)?.message ?? error.localizedDescription
             if cancellation.isRequested {
                 message = "Link check cancelled."
             } else if let failure = Self.structured(error), failure.code == .unsupportedCapability {
                 unsupported = failure.context.supportedModels ?? CatalogModel.supported
-                self.error = "Resut supports FLUX.2 Klein 4B and Z-Image-Turbo at their pinned revisions. Choose a supported model below."
+                self.error = "Choose \(CatalogModel.supported.map(\.name).joined(separator: " or ")) below."
             } else {
                 self.error = Self.description(error)
             }
@@ -225,8 +225,8 @@ final class ModelManager {
         return Double(done) / Double(total)
     }
 
-    func begin(_ change: Change, using studio: StudioModel, consent: Bool = false) {
-        guard !busy, consent == (awaitingStop != nil), let client = studio.client else { return }
+    func begin(_ change: Change, using studio: StudioModel, consent: Bool = false, resolvingStop: Bool = false) {
+        guard !busy, resolvingStop == (awaitingStop != nil), let client = studio.client else { return }
         revision += 1
         refreshing = false
         cancelStoreCheck()
@@ -234,6 +234,7 @@ final class ModelManager {
         awaitingStop = nil
         message = nil
         error = nil
+        errorDetail = nil
         progress = nil
         activity = "Preparing…"
         cancellation = ModelTransferCancellation()
@@ -241,18 +242,19 @@ final class ModelManager {
             transferProgress = ModelTransferProgress(plan: plan)
         }
         // Owned by the app so closing the window only hides the progress.
-        Task { await perform(change, client: client, studio: studio, consent: consent) }
+        Task { await perform(change, client: client, studio: studio, consent: consent, resolvingStop: resolvingStop) }
     }
 
     func dismissStop() {
         if case .download = awaitingStop {
-            message = "Store change paused. Downloaded files remain staged."
+            message = "Store change paused. Downloaded files are kept."
         } else {
             message = "Removal cancelled."
         }
         awaitingStop = nil
         activity = nil
         error = nil
+        errorDetail = nil
     }
 
     func cancel() {
@@ -266,8 +268,11 @@ final class ModelManager {
         if operation?.isDownload == true { cancel() }
     }
 
-    private func perform(_ change: Change, client: EngineClient, studio: StudioModel, consent: Bool) async {
-        let maintenance = consent && studio.beginModelMaintenance()
+    private func perform(_ change: Change, client: EngineClient, studio: StudioModel,
+                         consent: Bool, resolvingStop: Bool) async {
+        var maintenance = false
+        var restart = false
+        var checkingIdle = false
         defer {
             if maintenance { studio.endModelMaintenance() }
             cancellation = nil
@@ -279,29 +284,44 @@ final class ModelManager {
             operationFinished = nil
             reply?()
         }
-        var restart = false
-        var checkingIdle = consent
-        do {
-            if consent {
-                guard maintenance else { throw EngineFailure.input("Wait for the current Studio job to finish or cancel it first.") }
-                activity = "Stopping the Engine…"
-                if let stopped = try await client.stopForModelChange(expectedBuild: studio.identity, cancellation: cancellation) {
-                    studio.setMaintenanceStatus(stopped)
-                    restart = true
-                }
+
+        func stopIfNeeded() async throws {
+            checkingIdle = true
+            maintenance = studio.beginModelMaintenance()
+            guard maintenance else { throw EngineFailure.input("Wait for the current image to finish or cancel it first.") }
+            activity = "Stopping the Engine…"
+            if let stopped = try await client.stopForModelChange(expectedBuild: studio.identity, cancellation: cancellation) {
+                studio.setMaintenanceStatus(stopped)
+                restart = true
             }
             checkingIdle = false
+        }
+
+        func install(_ plan: ModelDownloadPlan, offline: Bool = false) async throws {
+            guard let cancellation, !cancellation.isRequested else { throw CancellationError() }
+            activity = offline || plan.transferBytes == 0 ? "Preparing installation…" : "Preparing download…"
+            try await client.downloadModel(plan, offline: offline, cancellation: cancellation) { [weak self] event in
+                await self?.receive(event)
+            }
+        }
+
+        do {
             switch change {
             case .download(let plan):
-                guard let cancellation, !cancellation.isRequested else { throw CancellationError() }
-                activity = "Preparing download…"
-                try await client.downloadModel(plan, cancellation: cancellation) { [weak self] event in
-                    await self?.receive(event)
+                if consent && (resolvingStop || plan.transferBytes == 0) { try await stopIfNeeded() }
+                do {
+                    try await install(plan, offline: resolvingStop)
+                } catch where consent && !maintenance && Self.structured(error)?.context.resource == "daemon_running" {
+                    // A transfer can run while the Engine serves images. Publish the verified
+                    // download offline once the user-authorized stop is safe.
+                    try await stopIfNeeded()
+                    try await install(plan, offline: true)
                 }
                 resumePlan = nil
                 self.plan = nil
                 message = "Model installation completed."
             case .remove(let model, let removal):
+                if consent { try await stopIfNeeded() }
                 activity = "Removing model files…"
                 try await client.removeModel(model.catalog, removal: removal, cancellation: cancellation) { [weak self] event in
                     await self?.receive(event)
@@ -309,6 +329,7 @@ final class ModelManager {
                 message = "Model files removed."
             }
         } catch {
+            errorDetail = Self.structured(error)?.message ?? error.localizedDescription
             if case .download(let plan) = change, plan.transferBytes > 0 { resumePlan = plan }
             if case EngineFailure.modelFilesChanged = error {
                 invalidatePlan()
@@ -331,7 +352,8 @@ final class ModelManager {
             do { studio.setMaintenanceStatus(try await client.start()) }
             catch {
                 let previous = self.error.map { $0 + " " } ?? ""
-                self.error = previous + "Studio could not restart the Engine. " + error.localizedDescription
+                self.error = previous + "Studio couldn’t restart the Engine. Check its status in Settings."
+                errorDetail = error.localizedDescription
             }
         }
         await studio.refreshServingModels()
@@ -368,6 +390,7 @@ final class ModelManager {
             let shared = repository.sharedBytes > 0 ? " Shared files remain in the cache." : ""
             message = "Moved \(size) from \(repository.model) to the Trash. Space is freed after emptying the Trash." + shared
             error = nil
+            errorDetail = nil
             await refresh(using: studio)
         } catch {
             self.error = error.localizedDescription
@@ -378,21 +401,27 @@ final class ModelManager {
     private static func structured(_ error: any Error) -> StructuredError? {
         if let failure = error as? StructuredError { return failure }
         switch error as? EngineFailure {
-        case .command(let failure), .resourceRefused(let failure): return failure
+        case .command(let failure), .resourceRefused(let failure), .failed(let failure): return failure
         default: return nil
         }
     }
 
     private static func description(_ error: any Error) -> String {
-        guard let failure = structured(error) else { return error.localizedDescription }
+        guard let failure = structured(error) else {
+            switch error as? EngineFailure {
+            case .protocolError, .timeout, .exitStatus, .unavailable:
+                return "Studio couldn’t get a response from the Engine. Check its status and try again."
+            default: return error.localizedDescription
+            }
+        }
         switch failure.context.resource {
         case "disk_space": return "There is too little free space on the model store volume. Check the download plan."
-        case "download_failed": return "The download stopped. Resume to continue from the staged files."
+        case "download_failed": return "The download stopped. Resume to continue from the files already downloaded."
         case "store_in_use": return "Another Engine is using this model store. Close that Engine’s store access and try again."
-        case "originals_required": return "This conversion needs its original model files. Plan a download to restore them."
+        case "originals_required": return "This conversion needs its original model files. Check the link to download them again."
         default:
             if failure.context.field == "/source" { return "Enter an HTTPS Hugging Face model link or owner/name." }
-            return failure.message
+            return "The Engine couldn’t finish the model change. Check its status and try again."
         }
     }
 }
