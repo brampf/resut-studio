@@ -603,7 +603,7 @@ does not depend on Engine internals for any of them.
 ## S9 — Model manager
 
 - **Status:** review (2026-12-19) · **Role:** Codex implementation session ·
-  **Branch:** `m/s9-models` · **Candidate:** `d9e857d`
+  **Branch:** `m/s9-models` · **Candidate:** `f002eeb`
 - **Outcome:** requested by the user on 2026-12-19. One window lists the models in the
   Engine's store and in the local Hugging Face cache with type, precision and disk use.
   Models Resut can run are highlighted; others appear from their metadata, disabled, with
@@ -629,10 +629,11 @@ does not depend on Engine internals for any of them.
 - **Candidate checks:**
   - **Contract tier:** all 42 vendored schemas and fixtures match the Engine
     release tree and pinned digests. The conformance fixtures passed.
-  - **CPU and mock tier:** 42 passed, one real-Engine opt-in skipped, zero failures.
+  - **CPU and mock tier:** 43 passed, one real-Engine opt-in skipped, zero failures.
     Verified offline installation using only staged files after a deferred
     publication, and mapped `download_required` to a new link check when
-    local files disappear.
+    local files disappear. The follow-up also checks size-step retention and
+    the closest available area after a ratio change.
     The README test command hit the sandbox macro loader restriction. With the
     documented in-process flags, the test build completed and the sandbox denied
     `com.apple.testmanagerd.control`. Ran the resulting bundle with the
@@ -641,9 +642,12 @@ does not depend on Engine internals for any of them.
     documented in-process macro flags.
 - **UI check:** The reviewer ran the suite for `d9e857d` outside the sandbox.
   Five of six journeys passed, including Models. The preset and history journey
-  read the dimensions before the menu action updated them. The follow-up waits
-  for the expected field values and passed `build-for-testing`. The updated
-  journey awaits a UI rerun.
+  failed at the first width assertion, with 257 instead of 1152. The focused
+  rerun on `98680a7` waited ten seconds for both dimensions and failed. The
+  recording showed the nested submenu closing while its parent stayed open and
+  the preset action did not run. The new journey selects the ratio and then
+  the size in separate pop-up pickers. It compiled and awaits a live rerun,
+  including the focused-field behavior and minimum-width layout.
 - **Release gate:** finish independent S9 review before the first public release.
 - **Known facts:** the Engine runs two pinned models, so most links are unsupported.
   Nothing is downloaded before an explicit click (NFR-005, MOD-007). The Hugging Face
