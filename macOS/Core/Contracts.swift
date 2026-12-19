@@ -144,7 +144,7 @@ public struct ModelCapability: Codable, Identifiable, Sendable {
     public let installedPrecisions: [InstalledPrecision]?
 
     public var id: String { "\(model)@\(revision)" }
-    public var name: String { model.split(separator: "/").last.map(String.init) ?? model }
+    public var name: String { CatalogModel.displayName(of: model) }
 
     public static func whileStopped(_ model: StoreModel) -> Self {
         let rows = model.installedPrecisions ?? []

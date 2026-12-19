@@ -9,13 +9,14 @@ struct StudioWindow: View {
     @Environment(\.openSettings) private var openSettings
     @State private var columns: NavigationSplitViewVisibility = .all
     @State private var details = false
+    @State private var compact = false
 
     var body: some View {
         NavigationSplitView(columnVisibility: $columns) {
             HistorySidebar(studio: studio)
                 .navigationSplitViewColumnWidth(min: 200, ideal: 248, max: 300)
         } detail: {
-            StudioCanvas(studio: studio)
+            StudioCanvas(studio: studio, compact: compact)
                 .safeAreaBar(edge: .bottom, spacing: 0) {
                     if !studio.needsEngine && (!studio.needsModel || studio.generating || studio.selectedHistory != nil) {
                         PromptBar(studio: studio)
@@ -30,11 +31,12 @@ struct StudioWindow: View {
                 .inspectorColumnWidth(min: 245, ideal: 270, max: 340)
         }
         .onGeometryChange(for: Bool.self, of: { $0.size.width <= 810 }) { compact in
+            self.compact = compact
             if compact { columns = .detailOnly }
         }
-        .onAppear { if studio.reviewSmallWindow { columns = .detailOnly } }
+        .onAppear { if studio.reviewSmallWindow { compact = true; columns = .detailOnly } }
         .onChange(of: studio.daemon?.state) { _, state in
-            if state == .ready, studio.historyImageNotice == "Start the Engine to open the full image.",
+            if state == .ready, studio.historyImageState == .engineStopped, !studio.openingHistory,
                let id = studio.imageSelection.historyID {
                 Task { await studio.selectHistory(id, reopen: true) }
             }
@@ -78,14 +80,14 @@ struct StudioWindow: View {
         if studio.generating, studio.imageSelection.historyID == nil { return "Creating image" }
         if studio.generating { return "Creating another image" }
         if studio.openingHistory { return "Opening image…" }
-        if studio.historyImageNotice == "Creation cancelled." { return "Creation cancelled" }
+        if studio.creationCancelled { return "Creation cancelled" }
         if studio.daemon?.maintenanceLocked == true { return "Engine maintenance" }
         if let status = studio.daemon, let identity = studio.identity, status.isDifferentBuild(from: identity) {
             return "A different Engine build is running"
         }
         if studio.daemon?.hasWork == true && !studio.generating { return "The Engine is working on another image" }
         if let result = studio.effective {
-            let model = result.model.split(separator: "/").last ?? ""
+            let model = CatalogModel.displayName(of: result.model)
             return "\(model) · \(result.width) × \(result.height)"
         }
         if studio.needsModel { return "No model installed" }

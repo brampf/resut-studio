@@ -20,7 +20,24 @@ final class StudioModel {
     private(set) var historyRestoreNotice: String?
     private(set) var imageSelection = ImageSelection()
     private(set) var openingHistory = false
-    private(set) var historyImageNotice: String?
+    enum HistoryImageState {
+        case engineStopped, pruned, failed
+
+        var notice: String {
+            switch self {
+            case .engineStopped: "Start the Engine to open the full image."
+            case .pruned: "The full image is no longer available. Create it again."
+            case .failed: "Studio couldn’t open the full image. Try again or create it again."
+            }
+        }
+    }
+
+    private(set) var historyImageState: HistoryImageState?
+    private(set) var creationCancelled = false
+    private var startingForCreation = false
+    enum IssueAction { case smallerImage(width: String, height: String), engineSettings }
+    private(set) var issueAction: IssueAction?
+    private(set) var issueDetail: String?
     private var generationLaunch: GenerationLaunch?
     private var cancelOnAcknowledgement = false
     private var queuedAtMilliseconds: UInt64?
@@ -34,6 +51,15 @@ final class StudioModel {
     var canCancel: Bool { generating && !cancelling && jobState?.isTerminal != true }
     private var imagePrecision: String?
     private(set) var displayedDuration: Duration?
+    var reviewWindowSize: CGSize? {
+        #if DEBUG
+        guard reviewRoot != nil else { return nil }
+        return reviewSmallWindow ? CGSize(width: 780, height: 560) : CGSize(width: 1180, height: 760)
+        #else
+        return nil
+        #endif
+    }
+
     var reviewSmallWindow: Bool {
         #if DEBUG
         reviewRoot != nil && ProcessInfo.processInfo.environment["RESUT_STUDIO_REVIEW_FRAME"] == "small"
@@ -456,7 +482,8 @@ final class StudioModel {
         imageSelection.select(nil)
         let revision = imageSelection.revision
         openingHistory = false
-        historyImageNotice = nil
+        historyImageState = nil
+        creationCancelled = false
         historyRestoreNotice = nil
         clearError()
         startedAt = .now
@@ -466,6 +493,7 @@ final class StudioModel {
         message = "Getting ready…"
         defer {
             generating = false
+            startingForCreation = false
             cancelling = false
             generationLaunch = nil
             jobID = nil
@@ -475,6 +503,7 @@ final class StudioModel {
 
         do {
             let live = try await client.prepareGeneration(launch) { [weak self] in await self?.showStarting() }
+            startingForCreation = false
             updateCapabilities(live)
             guard let serving = live.models.first(where: { $0.id == model.id && $0.canGenerate }) else {
                 throw EngineFailure.input("This model is no longer available. Choose an installed model.")
@@ -497,25 +526,32 @@ final class StudioModel {
                 message = "Finishing image…"
                 await stage(result, request: request, locked: locked, reproduction: reproduction, client: client, revision: revision)
             } else if let failure = result.outcome.error, result.outcome.state != .cancelled {
-                report(failure)
+                report(failure, requestedSize: (inputWidth, inputHeight))
             }
         } catch is CancellationError {
             jobState = .cancelled
         } catch {
             if cancelling && jobID == nil { jobState = .cancelled }
-            else if message == "Starting the Engine…" {
+            else if startingForCreation, (error as? EngineFailure).map({ failure in
+                if case .buildChanged = failure { return false }
+                if case .unavailable = failure { return false }
+                return true
+            }) ?? true {
                 self.error = "The Engine couldn’t start. Check Engine Settings and try again."
+                issueAction = .engineSettings
+                issueDetail = error.localizedDescription
             } else {
-                report(error)
+                report(error, requestedSize: (inputWidth, inputHeight))
             }
         }
         if jobState == .cancelled, imageSelection.showsNewImage(createdAt: revision) {
-            historyImageNotice = "Creation cancelled."
+            creationCancelled = true
         }
         daemon = (try? await client.status()) ?? daemon
     }
 
     private func showStarting() {
+        startingForCreation = true
         if !cancelling { message = "Starting the Engine…" }
     }
 
@@ -572,7 +608,8 @@ final class StudioModel {
 
     private func clearOutput() {
         openingHistory = false
-        historyImageNotice = nil
+        historyImageState = nil
+        creationCancelled = false
         historyRestoreNotice = nil
         output = nil
         image = nil
@@ -596,7 +633,7 @@ final class StudioModel {
         restore(entry)
         guard entry.jobID != nil else { return }
         guard let client, daemon?.state == .ready else {
-            historyImageNotice = "Start the Engine to open the full image."
+            historyImageState = .engineStopped
             return
         }
         openingHistory = true
@@ -610,7 +647,7 @@ final class StudioModel {
                 reproduction = try client.reproduction(of: job.request)
             }
             guard let restoredOutput = restored?.output else {
-                historyImageNotice = "The full image is no longer available. Create it again."
+                historyImageState = .pruned
                 return
             }
             let bytes = try await Task.detached { try restoredOutput.verifiedBytes() }.value
@@ -623,9 +660,22 @@ final class StudioModel {
             image = bitmap
         } catch {
             if imageSelection.revision == revision {
-                historyImageNotice = "Studio couldn’t open the full image. Try again or create it again."
+                historyImageState = .failed
             }
         }
+    }
+
+    func openFullHistoryImage() async {
+        guard let id = imageSelection.historyID, !openingHistory else { return }
+        let revision = imageSelection.revision
+        if daemon?.state == .stopped {
+            openingHistory = true
+            await start()
+            guard imageSelection.revision == revision else { return }
+            openingHistory = false
+        }
+        guard daemon?.state == .ready else { return }
+        await selectHistory(id, reopen: true)
     }
 
     func useDisplayedSettings() {
@@ -654,15 +704,37 @@ final class StudioModel {
 
     func clearError() {
         error = nil
+        issueAction = nil
+        issueDetail = nil
         retryAction = nil
     }
 
-    private func report(_ error: any Error, retry: (@MainActor () async -> Void)? = nil) {
+    private func report(_ error: any Error, requestedSize: (String, String)? = nil, retry: (@MainActor () async -> Void)? = nil) {
         if let failure = error as? StructuredError {
-            report(EngineFailure(engine: failure), retry: retry)
+            report(EngineFailure(engine: failure), requestedSize: requestedSize, retry: retry)
             return
         }
+        issueAction = nil
+        issueDetail = error.localizedDescription
         switch error as? EngineFailure {
+        case .resourceRefused(let failure) where requestedSize != nil && failure.context.resource != "disk_space":
+            if let (width, height) = requestedSize {
+                self.error = "This image is too large right now."
+                issueAction = .smallerImage(width: width, height: height)
+                issueDetail = failure.message
+            }
+        case .failed(let failure), .command(let failure), .resourceRefused(let failure):
+            issueDetail = failure.message
+            switch failure.code {
+            case .queueFull: self.error = "The Engine is busy. Wait for the other images to finish and try again."
+            case .sizeLimitExceeded: self.error = "This size is outside the model’s limits. Choose a smaller image."
+            case .permissionDenied, .unsafePath: self.error = "The Engine couldn’t access a file. Check its location in Settings."
+            case .cancelled, .interrupted: self.error = "Creation stopped. Try again when ready."
+            case .deadlineExceeded: self.error = "The Engine took too long to reply. Check its status and try again."
+            default: self.error = "The Engine couldn’t finish the request. Check its status and try again."
+            }
+        case .protocolError, .timeout, .exitStatus:
+            self.error = "Studio couldn’t get a response from the Engine. Check its status and try again."
         case .artifactIntegrity, .exportRefused:
             self.error = "Studio couldn’t verify the image. Try creating it again."
         case .streamLost:

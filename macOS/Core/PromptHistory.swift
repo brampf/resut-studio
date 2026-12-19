@@ -36,7 +36,7 @@ public struct PromptHistoryEntry: Codable, Identifiable, Sendable {
     }
 
     public var modelName: String {
-        modelID.split(separator: "@", maxSplits: 1).first?.split(separator: "/").last.map(String.init) ?? modelID
+        CatalogModel.displayName(of: modelID.split(separator: "@", maxSplits: 1).first.map(String.init) ?? modelID)
     }
 
 }

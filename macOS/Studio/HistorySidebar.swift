@@ -55,7 +55,7 @@ struct HistorySidebar: View {
             query.isEmpty || $0.prompt.localizedStandardContains(query) || $0.modelName.localizedStandardContains(query)
         }
         let byDay = Dictionary(grouping: hits) {
-            $0.preview == nil ? nil : $0.completedAt.map { calendar.startOfDay(for: $0) }
+            $0.completedAt.map { calendar.startOfDay(for: $0) }
         }
         var result = byDay.keys.compactMap { $0 }.sorted(by: >).map { DayGroup(day: $0, entries: byDay[$0] ?? []) }
         if let earlier = byDay[nil] { result.append(DayGroup(day: nil, entries: earlier)) }
@@ -81,7 +81,7 @@ private struct HistoryRow: View {
             .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
                 Text(entry.prompt).lineLimit(2)
-                Text("\(entry.modelName) · \(entry.width) × \(entry.height)")
+                Text(verbatim: "\(entry.modelName) · \(entry.width) × \(entry.height)")
                     .font(.caption).foregroundStyle(.secondary).lineLimit(1)
             }
         }

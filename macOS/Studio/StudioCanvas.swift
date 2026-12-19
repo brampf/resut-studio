@@ -3,6 +3,7 @@ import SwiftUI
 
 struct StudioCanvas: View {
     let studio: StudioModel
+    let compact: Bool
     @Environment(\.openWindow) private var openWindow
     @Environment(\.openSettings) private var openSettings
 
@@ -38,15 +39,19 @@ struct StudioCanvas: View {
                             .accessibilityHidden(true)
                     }
                     if studio.openingHistory { ProgressView("Opening image…") }
-                    if let notice = studio.historyImageNotice {
-                        Text(notice).foregroundStyle(.secondary)
+                    if let state = studio.historyImageState {
+                        Text(state.notice).foregroundStyle(.secondary)
+                        if state == .engineStopped {
+                            Button("Open Full Image") { Task { await studio.openFullHistoryImage() } }
+                                .disabled(studio.busy || studio.openingHistory)
+                        }
                     } else if selected.jobID == nil {
                         Text("This prompt has no saved image. Create it again.").foregroundStyle(.secondary)
                     }
                 }
             } else if studio.needsEngine {
                 VStack(spacing: 8) {
-                    StudioEye(progress: 0)
+                    StudioEye(progress: 0, compact: compact)
                     Text("Connect the Resut Engine").font(.title2.weight(.semibold))
                     Text("The Engine creates images on this Mac.").foregroundStyle(.secondary)
                     VStack(alignment: .leading, spacing: 5) {
@@ -62,14 +67,14 @@ struct StudioCanvas: View {
                 }
             } else if studio.needsModel {
                 VStack(spacing: 8) {
-                    StudioEye(progress: 0)
+                    StudioEye(progress: 0, compact: compact)
                     Text("Add your first model").font(.title2.weight(.semibold))
                     Text("Choose a model to create images on this Mac.").foregroundStyle(.secondary)
                     Button("Choose a Model…") { openWindow(id: "models") }
                 }
             } else {
                 VStack(spacing: 8) {
-                    StudioEye(progress: 0)
+                    StudioEye(progress: 0, compact: compact)
                     Text("What would you like to see?").font(.title2.weight(.semibold))
                     if let error = studio.selectionError {
                         Text(error).foregroundStyle(.secondary)
@@ -95,7 +100,7 @@ struct StudioCanvas: View {
 
     private var working: some View {
         VStack(spacing: 8) {
-            StudioEye(progress: fraction ?? (studio.jobState == .running ? 0.18 : 0))
+            StudioEye(progress: fraction ?? 0, compact: compact)
             Text(studio.message ?? "Creating image…").font(.title2.weight(.semibold))
             if studio.jobState == .queued, let status = studio.daemon, studio.jobID != status.activeJob, status.waitingJobs > 0 {
                 Text("In line · \(status.waitingJobs) waiting").foregroundStyle(.secondary)
@@ -108,7 +113,7 @@ struct StudioCanvas: View {
             }
             if let fraction, let finished = studio.progress?.completed, let total = studio.progress?.total {
                 ProgressView(value: fraction) {
-                    Text("Step \(finished) of \(total)").font(.caption)
+                    Text("Step \(min(finished + 1, total)) of \(total)").font(.caption)
                 }
                 .frame(width: 210)
             } else {

@@ -2,102 +2,119 @@ import SwiftUI
 
 struct StudioEye: View {
     var progress: Double
+    var compact = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        ZStack {
-            EyeOpening(amount: 1)
-                .fill(Color(red: 1, green: 0.86, blue: 0.65))
-            ZStack {
-                Circle().fill(Color(red: 0.88, green: 0.45, blue: 0.37)).frame(width: 45)
-                Circle().fill(Color(red: 0.12, green: 0.11, blue: 0.29)).frame(width: 22)
+        PaperEye(opening: min(1, max(0, progress)))
+            .frame(width: compact ? 170 : 220, height: compact ? 112 : 150)
+            .animation(reduceMotion ? nil : .easeInOut(duration: 0.38), value: progress)
+            .accessibilityHidden(true)
+    }
+}
+
+private struct PaperEye: View, @MainActor Animatable {
+    var opening: Double
+    @Environment(\.colorScheme) private var appearance
+
+    var animatableData: Double {
+        get { opening }
+        set { opening = newValue }
+    }
+
+    var body: some View {
+        Canvas { context, size in
+            var paper = context
+            paper.scaleBy(x: size.width / 320, y: size.height / 216)
+            let ink = color(appearance == .dark ? 0x8F8CF0 : 0x1B1C4C)
+            let y = 205 - 235 * opening
+            let almond = Path { path in
+                path = lidEdge(-30)
+                path.addQuadCurve(to: point(28, 100), control: point(160, 205))
+                path.closeSubpath()
             }
-            .clipShape(EyeOpening(amount: 1))
-            EyeLid(amount: progress, crease: false)
-                .fill(Color(red: 0.32, green: 0.30, blue: 0.66))
-            EyeLid(amount: progress, crease: true)
-                .fill(Color(red: 0.20, green: 0.21, blue: 0.50))
-            EyeLine(amount: progress)
-                .stroke(Color(red: 0.12, green: 0.11, blue: 0.29),
-                        style: StrokeStyle(lineWidth: 5, lineCap: .round, lineJoin: .round))
-        }
-        .frame(width: 174, height: 106)
-        .animation(reduceMotion ? nil : .easeInOut(duration: 0.32), value: progress)
-        .accessibilityHidden(true)
-    }
-}
-
-private struct EyeOpening: Shape {
-    var amount: Double
-    var animatableData: Double {
-        get { amount }
-        set { amount = newValue }
-    }
-
-    func path(in rect: CGRect) -> Path {
-        let start = CGPoint(x: rect.width * 0.05, y: rect.height * 0.49)
-        let end = CGPoint(x: rect.width * 0.95, y: start.y)
-        return Path { p in
-            p.move(to: start)
-            p.addQuadCurve(to: end, control: CGPoint(x: rect.midX, y: rect.height * (1.01 - 1.03 * amount)))
-            p.addQuadCurve(to: start, control: CGPoint(x: rect.midX, y: rect.height * 1.01))
-        }
-    }
-}
-
-private struct EyeLid: Shape {
-    var amount: Double
-    var crease: Bool
-    var animatableData: Double {
-        get { amount }
-        set { amount = newValue }
-    }
-
-    func path(in rect: CGRect) -> Path {
-        let x = rect.width, y = rect.height
-        let lift = crease ? 0.15 : 0
-        return Path { p in
-            p.move(to: CGPoint(x: 0.05 * x, y: (0.49 - lift) * y))
-            p.addQuadCurve(to: CGPoint(x: 0.95 * x, y: (0.49 - lift) * y),
-                           control: CGPoint(x: 0.5 * x, y: (1.01 - 1.03 * amount - lift) * y))
-            p.addQuadCurve(to: CGPoint(x: 0.05 * x, y: (0.49 - lift) * y),
-                           control: CGPoint(x: 0.5 * x, y: -0.07 * y))
-        }
-    }
-}
-
-private struct EyeLine: Shape {
-    var amount: Double
-    var animatableData: Double {
-        get { amount }
-        set { amount = newValue }
-    }
-
-    func path(in rect: CGRect) -> Path {
-        let x = rect.width, y = rect.height
-        let control = (1.01 - 1.03 * amount) * y
-        func point(_ t: Double) -> CGPoint {
-            CGPoint(x: (0.05 + 0.90 * t) * x, y: (1 - 2 * t * (1 - t)) * 0.49 * y + 2 * t * (1 - t) * control)
-        }
-        return Path { p in
-            p.move(to: point(0))
-            p.addQuadCurve(to: point(1), control: CGPoint(x: x / 2, y: control))
-            for (position, length) in [(0.23, 0.11), (0.34, 0.13)] {
-                let origin = point(position)
-                p.move(to: origin)
-                p.addLine(to: CGPoint(x: origin.x - x * 0.04, y: origin.y + y * length * (1 - 2 * amount)))
+            paper.drawLayer { clipped in
+                clipped.clip(to: almond)
+                clipped.fill(almond, with: gradient(0xFFE7BC, 0xFBC98A))
+                cut(in: clipped) { layer in
+                    layer.fill(Path(ellipseIn: CGRect(x: 116, y: 48, width: 88, height: 88)), with: .color(color(0xE58672)))
+                }
+                clipped.fill(Path(ellipseIn: CGRect(x: 140, y: 72, width: 40, height: 40)), with: .color(color(0x1B1C4C)))
+                cut(in: clipped) { layer in
+                    let lower = Path { p in
+                        p.move(to: point(0, 108))
+                        p.addQuadCurve(to: point(320, 108), control: point(160, 205))
+                        p.addLine(to: point(320, 216))
+                        p.addLine(to: point(0, 216))
+                        p.closeSubpath()
+                    }
+                    layer.fill(lower, with: .color(color(0xF3A978)))
+                }
+                cut(in: clipped) { $0.fill(sheet(y, edge: 100), with: gradient(0x33357F, 0x5E5BBE)) }
+                cut(in: clipped) { $0.fill(sheet(y - 72, edge: 60), with: .color(color(0x282A6E))) }
             }
-            let drop = point(0.47)
-            p.move(to: drop)
-            p.addQuadCurve(to: CGPoint(x: x * 0.46, y: y * 0.91),
-                           control: CGPoint(x: x * 0.43, y: y * 0.86))
-            let curl = point(0.60)
-            p.move(to: curl)
-            p.addCurve(to: CGPoint(x: x * 0.79, y: y * 0.82),
-                       control1: CGPoint(x: x * 0.64, y: y * 0.88),
-                       control2: CGPoint(x: x * 0.81, y: y * 0.99))
-            p.addQuadCurve(to: CGPoint(x: x * 0.73, y: y * 0.83),
-                           control: CGPoint(x: x * 0.76, y: y * 0.74))
+            cut(in: paper) { layer in
+                func stroke(_ path: Path, _ width: CGFloat, _ opacity: Double = 1) {
+                    layer.stroke(path, with: .color(ink.opacity(opacity)),
+                                 style: StrokeStyle(lineWidth: width, lineCap: .round, lineJoin: .round))
+                }
+                for (t, angle, length) in [(0.2, -0.62, 34.0), (0.33, -0.36, 36.0)] {
+                    let x = 28 + 264 * t
+                    let edge = 100 + 2 * t * (1 - t) * (y - 100)
+                    stroke(Path { p in
+                        p.move(to: point(x, edge))
+                        p.addLine(to: point(x + sin(angle) * length, edge + cos(angle) * length * (1 - 2 * opening)))
+                    }, 10)
+                }
+                stroke(lidEdge(205), 8, opening)
+                stroke(lidEdge(y), 10)
+                let drop = Path { p in
+                    p.move(to: point(150, 150))
+                    p.addQuadCurve(to: point(146, 206), control: point(144, 184))
+                    p.addQuadCurve(to: point(168, 150), control: point(158, 182))
+                    p.closeSubpath()
+                }
+                layer.fill(drop, with: .color(ink))
+                stroke(drop, 3)
+                stroke(Path { p in
+                    p.move(to: point(196, 146))
+                    p.addCurve(to: point(248, 202), control1: point(206, 180), control2: point(226, 202))
+                    p.addCurve(to: point(258, 168), control1: point(272, 202), control2: point(278, 172))
+                    p.addCurve(to: point(252, 186), control1: point(244, 166), control2: point(240, 184))
+                }, 9)
+            }
         }
+    }
+
+    private func point(_ x: Double, _ y: Double) -> CGPoint { CGPoint(x: x, y: y) }
+
+    private func lidEdge(_ control: Double, edge: Double = 100) -> Path {
+        Path { p in
+            p.move(to: point(28, edge))
+            p.addQuadCurve(to: point(292, edge), control: point(160, control))
+        }
+    }
+
+    private func sheet(_ control: Double, edge: Double) -> Path {
+        var path = lidEdge(control, edge: edge)
+        path.addLine(to: point(292, -60))
+        path.addLine(to: point(28, -60))
+        path.closeSubpath()
+        return path
+    }
+
+    private func cut(in context: GraphicsContext, _ draw: (GraphicsContext) -> Void) {
+        var shadow = context
+        shadow.addFilter(.shadow(color: color(0x0A0820).opacity(0.38), radius: 5, y: 4))
+        shadow.drawLayer { draw($0) }
+    }
+
+    private func gradient(_ top: UInt32, _ bottom: UInt32) -> GraphicsContext.Shading {
+        .linearGradient(Gradient(colors: [color(top), color(bottom)]),
+                        startPoint: point(0, 0), endPoint: point(0, 216))
+    }
+
+    private func color(_ rgb: UInt32) -> Color {
+        Color(red: Double(rgb >> 16) / 255, green: Double((rgb >> 8) & 255) / 255, blue: Double(rgb & 255) / 255)
     }
 }

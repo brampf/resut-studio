@@ -33,6 +33,7 @@ struct PromptBar: View {
                     } else {
                         Button("Create") { Task { await studio.generate() } }
                             .buttonStyle(.glassProminent)
+                            .controlSize(.regular)
                             .disabled(!studio.canGenerate || studio.validationMessage != nil)
                             .help("Create Image (Return or Command-Return)")
                     }
@@ -54,20 +55,34 @@ struct PromptBar: View {
         let issue = studio.error ?? studio.validationMessage ?? studio.historyRestoreNotice ?? studio.historyError
         if let issue {
             HStack(spacing: 9) {
-                Label(issue, systemImage: "exclamationmark.triangle")
-                    .font(.callout)
-                    .accessibilityElement(children: .combine)
+                Image(systemName: "exclamationmark.triangle").foregroundStyle(.secondary)
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(issue).font(.callout.weight(.medium))
+                    if case .smallerImage(let width, let height) = studio.issueAction {
+                        Text(verbatim: "\(width) × \(height) needs more free memory.")
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+                .help(studio.issueDetail ?? issue)
                 Spacer(minLength: 0)
                 if let retry = studio.retryAction {
                     Button("Try Again") { Task { await retry() } }.disabled(studio.busy)
-                } else if issue.contains("couldn’t start") {
+                } else if case .engineSettings = studio.issueAction {
                     Button("Engine Settings…") { openSettings() }
-                } else if issue.contains("smaller image"), let smaller = smallerSize {
-                    Button("Use \(smaller.width) × \(smaller.height)") { apply(smaller); studio.clearError() }
+                } else if case .smallerImage(let width, let height) = studio.issueAction,
+                          studio.imageSelection.historyID == nil, let smaller = smallerSize(width, height) {
+                    Button {
+                        apply(smaller)
+                        studio.clearError()
+                        Task { await studio.generate() }
+                    } label: { Text(verbatim: "Use \(smaller.width) × \(smaller.height)") }
+                    .disabled(!studio.canGenerate)
                 }
             }
-            .padding(9)
-            .background(.background, in: .rect(cornerRadius: 10))
+            .padding(12)
+            .background(.regularMaterial, in: .rect(cornerRadius: 12))
+            .overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(.separator, lineWidth: 1) }
         }
     }
 
@@ -79,13 +94,14 @@ struct PromptBar: View {
                                                             precision: studio.selectedPrecision) == true
     }
 
-    private var smallerSize: SizePreset? {
-        let width = Double(studio.width) ?? 0, height = Double(studio.height) ?? 0
+    private func smallerSize(_ requestedWidth: String, _ requestedHeight: String) -> SizePreset? {
+        let width = Double(requestedWidth) ?? 0, height = Double(requestedHeight) ?? 0
+        let ratio = presets.first { Double($0.width) == width && Double($0.height) == height }?.ratio
         return presets.filter { candidate in
             Double(candidate.width) * Double(candidate.height) < width * height &&
                 studio.selectedModel?.exceedsAdmissibleSquare(width: candidate.width, height: candidate.height,
                                                               precision: studio.selectedPrecision) == false &&
-                (preset == nil || candidate.ratio == preset?.ratio)
+                (ratio == nil || candidate.ratio == ratio)
         }.max { Double($0.width) * Double($0.height) < Double($1.width) * Double($1.height) }
     }
 
@@ -94,18 +110,21 @@ struct PromptBar: View {
             ModelChoices(studio: studio)
             Button("Manage Models…") { openWindow(id: "models") }
         } label: {
-            ViewThatFits(in: .horizontal) {
-                Label(modelLabel, systemImage: "cube").lineLimit(1).fixedSize()
-                Image(systemName: "cube")
-            }
+            Label {
+                Text(modelLabel).lineLimit(1).truncationMode(.tail)
+            } icon: { Image(systemName: "cube") }
+            .foregroundStyle(.secondary)
         }
-        .accessibilityLabel("Model and precision")
+        .menuStyle(.borderlessButton)
+        .modifier(PromptControlHover())
+        .layoutPriority(1)
+        .accessibilityLabel("Model")
         .accessibilityValue(modelLabel)
     }
 
     private var modelLabel: String {
         guard let model = studio.selectedModel else { return "Models" }
-        return [model.name, studio.selectedPrecision.map(precisionLabel)].compactMap { $0 }.joined(separator: " · ")
+        return [model.name, studio.selectedPrecision.map(InstalledPrecision.label)].compactMap { $0 }.joined(separator: " · ")
     }
 
     private var sizeButton: some View {
@@ -119,10 +138,12 @@ struct PromptBar: View {
                 Image(systemName: tooLarge ? "exclamationmark.triangle" : "rectangle")
             }
         }
+        .buttonStyle(.borderless)
+        .modifier(PromptControlHover())
         .accessibilityLabel("Aspect ratio and size")
         .accessibilityValue(title)
         .disabled(presets.isEmpty)
-        .popover(isPresented: shown(.size), arrowEdge: .bottom) { sizePanel }
+        .popover(isPresented: shown(.size), arrowEdge: .top) { sizePanel }
     }
 
     private var optionsButton: some View {
@@ -131,9 +152,11 @@ struct PromptBar: View {
         } label: {
             Label("More Options", systemImage: "slider.horizontal.3").labelStyle(.iconOnly)
         }
+        .buttonStyle(.borderless)
+        .modifier(PromptControlHover())
         .accessibilityLabel("More options")
         .help(studio.lockSeed ? "Options · Seed kept" : "More Options")
-        .popover(isPresented: shown(.options), arrowEdge: .bottom) { optionsPanel }
+        .popover(isPresented: shown(.options), arrowEdge: .top) { optionsPanel }
     }
 
     private func shown(_ item: StudioModel.PromptControls) -> Binding<Bool> {
@@ -192,7 +215,7 @@ struct PromptBar: View {
                 .accessibilityLabel("Swap width and height")
             }
             if let model = studio.selectedModel, preset == nil {
-                Text("Width \(model.width.min)–\(model.width.max), height \(model.height.min)–\(model.height.max). Use increments of \(model.width.multipleOf) × \(model.height.multipleOf).")
+                Text(verbatim: "Width \(model.width.min)–\(model.width.max), height \(model.height.min)–\(model.height.max). Use increments of \(model.width.multipleOf) × \(model.height.multipleOf).")
                     .font(.caption).foregroundStyle(.secondary)
             }
             if tooLarge {
@@ -247,8 +270,16 @@ struct PromptBar: View {
     }
 }
 
-func precisionLabel(_ value: String) -> String {
-    value == "bf16" ? "Full quality" : InstalledPrecision.label(value)
+private struct PromptControlHover: ViewModifier {
+    @State private var hovered = false
+
+    func body(content: Content) -> some View {
+        content.foregroundStyle(.secondary)
+            .padding(.horizontal, 4)
+            .padding(.vertical, 3)
+            .background(hovered ? Color.primary.opacity(0.08) : .clear, in: .rect(cornerRadius: 6))
+            .onHover { hovered = $0 }
+    }
 }
 
 struct ModelChoices: View {
@@ -263,9 +294,9 @@ struct ModelChoices: View {
                         studio.selectedPrecision = conversion.precision
                     } label: {
                         if model.id == studio.selectedModel?.id && conversion.precision == studio.selectedPrecision {
-                            Label(precisionLabel(conversion.precision), systemImage: "checkmark")
+                            Label(InstalledPrecision.label(conversion.precision), systemImage: "checkmark")
                         } else {
-                            Text(precisionLabel(conversion.precision))
+                            Text(InstalledPrecision.label(conversion.precision))
                         }
                     }
                 }
@@ -298,8 +329,8 @@ private struct PromptReturnKey: NSViewRepresentable {
             monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
                 guard let self, self.active, event.window === self.window,
                       [36, 76].contains(event.keyCode) else { return event }
+                guard let editor = self.window?.firstResponder as? NSTextView, !editor.hasMarkedText() else { return event }
                 if event.modifierFlags.contains(.option) {
-                    guard let editor = self.window?.firstResponder as? NSTextView else { return event }
                     editor.insertNewlineIgnoringFieldEditor(nil)
                 } else {
                     self.create?()

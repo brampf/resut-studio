@@ -10,10 +10,10 @@ struct ResutStudioApp: App {
         let studio = appDelegate.studio
         Window("Resut Studio", id: "studio") {
             StudioWindow(studio: studio)
-                .frame(minWidth: 780, minHeight: 560)
+                .background(StudioWindowSizing(reviewSize: studio.reviewWindowSize))
                 .preferredColorScheme(studio.reviewAppearance)
         }
-        .defaultSize(width: studio.reviewSmallWindow ? 780 : 1180, height: studio.reviewSmallWindow ? 560 : 760)
+        .defaultSize(width: 1180, height: 760)
         .windowToolbarStyle(.unified)
         .commands { StudioCommands(studio: studio) }
 
@@ -22,6 +22,40 @@ struct ResutStudioApp: App {
 
         Settings {
             EngineSettings(studio: studio).preferredColorScheme(studio.reviewAppearance)
+        }
+    }
+}
+
+private struct StudioWindowSizing: NSViewRepresentable {
+    let reviewSize: CGSize?
+
+    func makeNSView(context: Context) -> SizingView { SizingView() }
+
+    func updateNSView(_ view: SizingView, context: Context) {
+        view.reviewSize = reviewSize
+        view.configure()
+    }
+
+    final class SizingView: NSView {
+        var reviewSize: CGSize?
+        private weak var configuredWindow: NSWindow?
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            configure()
+        }
+
+        func configure() {
+            guard let window, configuredWindow !== window else { return }
+            configuredWindow = window
+            // Run after SwiftUI has applied the window's restored frame.
+            DispatchQueue.main.async { [weak self, weak window] in
+                guard let self, let window, self.window === window else { return }
+                window.minSize = CGSize(width: 780, height: 560)
+                if let size = self.reviewSize {
+                    window.setFrame(CGRect(origin: window.frame.origin, size: size), display: true)
+                }
+            }
         }
     }
 }
