@@ -364,7 +364,7 @@ private struct StudioView: View {
         .pickerStyle(.menu)
         .labelsHidden()
         .accessibilityLabel("Size")
-        .frame(maxWidth: 180)
+        .frame(maxWidth: 180, alignment: .trailing)
         .disabled(selected == nil)
     }
 
