@@ -603,7 +603,7 @@ does not depend on Engine internals for any of them.
 ## S9 — Model manager
 
 - **Status:** review (2026-12-19) · **Role:** Codex implementation session ·
-  **Branch:** `m/s9-models` · **Candidate:** `62aede7`
+  **Branch:** `m/s9-models` · **Candidate:** `589aa57`
 - **Outcome:** requested by the user on 2026-12-19. One window lists the models in the
   Engine's store and in the local Hugging Face cache with type, precision and disk use.
   Models Resut can run are highlighted; others appear from their metadata, disabled, with
@@ -614,14 +614,20 @@ does not depend on Engine internals for any of them.
   model operations, multiple installed precisions and targeted removal through
   the public Engine CLI.
 - **Design:** [model management](docs/adr/0008-model-management.md).
+- **Review of `62aede7` (2026-12-19):** The reviewer accepted the structure,
+  cache scan, Trash safety, Engine stop consent and CLI use. All builds and
+  39 enabled core and mock tests passed outside the sandbox. A live run with
+  a cloned store and real cache verified disk sizes and install from cache
+  with stop and restart. The reviewer found that hashing at first inventory
+  could exceed the client timeout and requested the follow-up wording,
+  cache classification and volume display changes.
 - **Candidate checks:**
-  - **Contract tier:** all 42 schemas and fixtures matched the pinned Engine release
-    and recorded digests.
-  - **CPU and mock tier:** 39 passed, one real-Engine opt-in skipped, zero failures.
-    Verified offline planning, SIGINT cancellation, staged transfer failure and
-    resume, idle checks before stop, targeted removal, precision and history
-    compatibility, and both cache layouts with synthetic files and an injected
-    Trash operation.
+  - **Contract tier:** all pinned conformance fixtures passed. The 42 vendored
+    schema and fixture files are unchanged from the prior candidate.
+  - **CPU and mock tier:** 42 passed, one real-Engine opt-in skipped, zero failures.
+    Added coverage for cancellable inventory with rehash progress, cache loss
+    before offline installation, already-installed and mixed precision checks,
+    and cache classification and ordering.
     The README test command hit the sandbox macro loader restriction. With the
     documented in-process flags, the test build completed and the sandbox denied
     `com.apple.testmanagerd.control`. Ran the resulting bundle with the
@@ -629,11 +635,11 @@ does not depend on Engine internals for any of them.
   - **Build tier:** Debug, Release and UI `build-for-testing` passed using the
     documented in-process macro flags.
 - **Known limits:** UI tests compiled and await execution in a logged-in review
-  session. Check the Models journey, accessible controls, window close and quit
-  behavior, and the stop and restart consent flow with the isolated mock profile.
-  Real Engine execution, transfers, GPU checks and system Trash actions were
-  outside this run. Studio tracks its own model operations and leaves common
-  cache blobs in place.
+  session. The follow-up’s event-based inventory and local import and conversion
+  flow await live Engine review. This run used synthetic folders and a mock CLI.
+  A local-only install needs a complete Hugging Face snapshot or stored originals.
+  The Engine exposes publication from its private staging area through the download
+  command used for an explicitly authorized transfer or resume.
 - **Release gate:** finish independent S9 review before the first public release.
 - **Known facts:** the Engine runs two pinned models, so most links are unsupported.
   Nothing is downloaded before an explicit click (NFR-005, MOD-007). The Hugging Face
