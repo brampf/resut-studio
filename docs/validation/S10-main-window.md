@@ -189,3 +189,12 @@ The follow-up passed 48 core and mock tests via direct XCTest after the
 sandbox blocked Xcode’s test service. The real-Engine opt-in test was
 skipped. UI build-for-testing passed with no new warnings. The UI suite
 was compiled only.
+
+## Interface run on `fc95273`
+
+All six UI journeys passed on the reference Mac, with the mock Engine. The
+model menu showed its checkmark, and the size popover highlighted the selected
+ratio and size. Before the run the reviewer followed the Models flow by hand
+on `ab78bb0`: link, check, install, cancel, resume and removal. That pass led
+to the aligned install summary and the clearer accessibility labels.
+48 core and mock tests passed; the real-Engine test was skipped.
