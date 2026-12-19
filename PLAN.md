@@ -639,9 +639,11 @@ does not depend on Engine internals for any of them.
     [direct XCTest fallback](docs/validation/S6-qualification.md#checks-run).
   - **Build tier:** Debug, Release and UI `build-for-testing` passed using the
     documented in-process macro flags.
-- **Known limits:** UI tests compiled and await execution in a logged-in review
-  session. This candidate’s staged-only installation and inventory states await
-  live review. This run used synthetic folders and a mock CLI.
+- **UI check:** The reviewer ran the suite for `d9e857d` outside the sandbox.
+  Five of six journeys passed, including Models. The preset and history journey
+  read the dimensions before the menu action updated them. The follow-up waits
+  for the expected field values and passed `build-for-testing`. The updated
+  journey awaits a UI rerun.
 - **Release gate:** finish independent S9 review before the first public release.
 - **Known facts:** the Engine runs two pinned models, so most links are unsupported.
   Nothing is downloaded before an explicit click (NFR-005, MOD-007). The Hugging Face

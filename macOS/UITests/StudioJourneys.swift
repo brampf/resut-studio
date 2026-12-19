@@ -137,8 +137,9 @@ final class StudioJourneys: XCTestCase {
         let medium = app.menuItems["Medium · 1152 × 768"]
         try wait("The 3:2 preset is available") { medium.exists && medium.isHittable }
         medium.click()
-        XCTAssertEqual(width.value as? String, "1152")
-        XCTAssertEqual(height.value as? String, "768")
+        try wait("The 3:2 preset sets both dimensions") {
+            width.value as? String == "1152" && height.value as? String == "768"
+        }
         generate.click()
         try wait("The mock job is acknowledged and produces a preview") {
             self.files.fileExists(atPath: history.path) && self.mainWindow.images["Generated image"].exists && generate.isEnabled
@@ -148,7 +149,9 @@ final class StudioJourneys: XCTestCase {
         let submitted = try Data(contentsOf: request)
         replace(prompt, with: "A different prompt")
         mainWindow.buttons["Swap width and height"].click()
-        XCTAssertEqual(width.value as? String, "768")
+        try wait("Swap reverses both dimensions") {
+            width.value as? String == "768" && height.value as? String == "1152"
+        }
         mainWindow.buttons["Prompt History"].click()
         let search = app.textFields["Search History"]
         try wait("The history popover opens") { search.exists }
@@ -156,9 +159,10 @@ final class StudioJourneys: XCTestCase {
         let restore = app.buttons.matching(identifier: "Restore history entry").firstMatch
         try wait("The saved prompt can be restored") { restore.exists && restore.isHittable }
         restore.click()
-        XCTAssertEqual(prompt.value as? String, "A pear")
-        XCTAssertEqual(width.value as? String, "1152")
-        XCTAssertEqual(height.value as? String, "768")
+        try wait("History restores the prompt and both dimensions") {
+            self.prompt.value as? String == "A pear" &&
+                width.value as? String == "1152" && height.value as? String == "768"
+        }
         XCTAssertEqual(try Data(contentsOf: request), submitted)
     }
 
