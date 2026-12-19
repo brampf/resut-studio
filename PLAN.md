@@ -48,7 +48,7 @@ build the app with Xcode. There is no app download, updater or signing key.
 | S6 | Qualification and source release: the single final UI-test and accessibility pass, clean source build, hardware/OS matrix, notices, docs, CI (G9, G10) | S2, S4 | `done` (2026-12-18) |
 | S7 | P1 capability controls (editing, multi-reference, LoRA) | Engine advertises them; approved P0 | `blocked` (Engine) |
 | S8 | Everyday use: prompt history, size presets, dragging the image out | S6 | `done` (2026-12-19) |
-| S9 | Model manager: disk use, supported models, download by link, precision, removal | S8; Engine E4 | `in-progress` (approved 2026-12-19) |
+| S9 | Model manager: disk use, supported models, download by link, precision, removal | S8; Engine E4 | `review` (2026-12-19) |
 
 Each milestone is implemented by a Codex **implementation** session on its own branch
 and closed by a Claude review before merge (AGENTS.md). The implementer makes the
@@ -602,8 +602,8 @@ does not depend on Engine internals for any of them.
 
 ## S9 — Model manager
 
-- **Status:** in-progress (approved 2026-12-19) · **Role:** Codex implementation session ·
-  **Branch:** `m/s9-models`
+- **Status:** review (2026-12-19) · **Role:** Codex implementation session ·
+  **Branch:** `m/s9-models` · **Candidate:** `62aede7`
 - **Outcome:** requested by the user on 2026-12-19. One window lists the models in the
   Engine's store and in the local Hugging Face cache with type, precision and disk use.
   Models Resut can run are highlighted; others appear from their metadata, disabled, with
@@ -614,6 +614,27 @@ does not depend on Engine internals for any of them.
   model operations, multiple installed precisions and targeted removal through
   the public Engine CLI.
 - **Design:** [model management](docs/adr/0008-model-management.md).
+- **Candidate checks:**
+  - **Contract tier:** all 42 schemas and fixtures matched the pinned Engine release
+    and recorded digests.
+  - **CPU and mock tier:** 39 passed, one real-Engine opt-in skipped, zero failures.
+    Verified offline planning, SIGINT cancellation, staged transfer failure and
+    resume, idle checks before stop, targeted removal, precision and history
+    compatibility, and both cache layouts with synthetic files and an injected
+    Trash operation.
+    The README test command hit the sandbox macro loader restriction. With the
+    documented in-process flags, the test build completed and the sandbox denied
+    `com.apple.testmanagerd.control`. Ran the resulting bundle with the
+    [direct XCTest fallback](docs/validation/S6-qualification.md#checks-run).
+  - **Build tier:** Debug, Release and UI `build-for-testing` passed using the
+    documented in-process macro flags.
+- **Known limits:** UI tests compiled and await execution in a logged-in review
+  session. Check the Models journey, accessible controls, window close and quit
+  behavior, and the stop and restart consent flow with the isolated mock profile.
+  Real Engine execution, transfers, GPU checks and system Trash actions were
+  outside this run. Studio tracks its own model operations and leaves common
+  cache blobs in place.
+- **Release gate:** finish independent S9 review before the first public release.
 - **Known facts:** the Engine runs two pinned models, so most links are unsupported.
   Nothing is downloaded before an explicit click (NFR-005, MOD-007). The Hugging Face
   cache is shared with other apps, and its repositories can share files through a common
