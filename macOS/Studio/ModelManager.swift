@@ -14,6 +14,11 @@ final class ModelManager {
             case .remove(let model, _): model.model
             }
         }
+
+        var isDownload: Bool {
+            if case .download = self { return true }
+            return false
+        }
     }
 
     var source = "" {
@@ -37,11 +42,18 @@ final class ModelManager {
     private(set) var installed: [StoreModel]?
     private(set) var cache: HuggingFaceCache.Snapshot?
     private(set) var cacheReady = Set<String>()
-    private(set) var storeFreeBytes: UInt64?
+    private(set) var storeSpace: ModelVolumeSpace?
+    private(set) var cacheSpace: ModelVolumeSpace?
+    private(set) var checkingStore = false
+    private(set) var inventoryProgress: Double?
+    private(set) var planProgress: Double?
     private(set) var inventoryError: String?
     private(set) var cacheError: String?
     private(set) var refreshing = false
     private var revision = 0
+    private var inventoryRevision = 0
+    @ObservationIgnored private var inventoryTask: Task<Void, Never>?
+    private var checkCancellation: ModelTransferCancellation?
     private var operationFinished: (() -> Void)?
 
     var busy: Bool { planning || operation != nil || trashing }
@@ -54,8 +66,12 @@ final class ModelManager {
         return models + CatalogModel.supported.filter { !knownNames.contains($0.model) }
     }
 
-    func choose(_ model: CatalogModel) {
+    func choose(_ model: CatalogModel, preselectMissing: Bool = false) {
         source = model.model
+        if preselectMissing {
+            let existing = installed?.first { $0.id == model.id }?.installedPrecisions ?? []
+            precisions = Set(InstalledPrecision.choices).subtracting(existing.filter(\.usable).map(\.precision))
+        }
         invalidatePlan()
     }
 
@@ -68,28 +84,55 @@ final class ModelManager {
     }
 
     func reset() {
+        cancelStoreCheck()
         revision += 1
         installed = nil
         cache = nil
         cacheReady = []
-        storeFreeBytes = nil
+        storeSpace = nil
+        cacheSpace = nil
         inventoryError = nil
         cacheError = nil
         refreshing = false
         invalidatePlan()
     }
 
-    func readStore(_ client: EngineClient) async {
-        let current = revision
-        do {
-            let rows = try await client.models()
-            guard current == revision, !Task.isCancelled else { return }
-            installed = rows
-            inventoryError = nil
-        } catch {
-            guard current == revision, !Task.isCancelled else { return }
-            inventoryError = error.localizedDescription
+    func checkStore(_ client: EngineClient) {
+        guard inventoryTask == nil else { return }
+        let current = inventoryRevision
+        checkingStore = true
+        inventoryProgress = nil
+        inventoryError = nil
+        inventoryTask = Task { [weak self] in
+            do {
+                let rows = try await client.models { [weak self] event in
+                    await self?.receiveInventory(event, revision: current)
+                }
+                guard let self, current == inventoryRevision, !Task.isCancelled else { return }
+                installed = rows
+                finishStoreCheck()
+            } catch {
+                guard let self, current == inventoryRevision, !Task.isCancelled else { return }
+                inventoryError = error.localizedDescription
+                finishStoreCheck()
+            }
         }
+    }
+
+    func cancelStoreCheck() {
+        inventoryRevision += 1
+        inventoryTask?.cancel()
+        finishStoreCheck()
+    }
+
+    private func finishStoreCheck() {
+        inventoryTask = nil
+        checkingStore = false
+        inventoryProgress = nil
+    }
+
+    private func receiveInventory(_ event: ModelOperationEvent.Event, revision: Int) {
+        if revision == inventoryRevision { inventoryProgress = Self.fraction(event) }
     }
 
     func refresh(using studio: StudioModel) async {
@@ -99,7 +142,8 @@ final class ModelManager {
         let cacheRoot = studio.configuration.huggingFaceCache
         refreshing = true
         defer { if current == revision { refreshing = false } }
-        if let client { await readStore(client) }
+        if let client { checkStore(client) }
+        await refreshSpace(using: studio)
         guard current == revision, !Task.isCancelled else { return }
         do {
             let snapshot = try await HuggingFaceCache(root: cacheRoot).scan()
@@ -111,26 +155,34 @@ final class ModelManager {
             cache = nil
             cacheError = error.localizedDescription
         }
-        if let client { await refreshPlans(client, revision: current) }
+        await inventoryTask?.value
+        if let client { await refreshCacheAvailability(client, revision: current) }
     }
 
-    private func refreshPlans(_ client: EngineClient, revision current: Int) async {
+    private func refreshCacheAvailability(_ client: EngineClient, revision current: Int) async {
         let cachedNames = Set((cache?.repositories ?? []).map { $0.model.lowercased() })
         let readyNames = Set((installed ?? []).filter(\.ready).map(\.model))
         let candidates = catalog.filter { cachedNames.contains($0.model.lowercased()) && !readyNames.contains($0.model) }
-        let probe = candidates.isEmpty ? Array(catalog.prefix(1)) : candidates
         var cached = Set<String>()
-        var free: UInt64?
-        for model in probe {
+        for model in candidates {
             guard current == revision, !Task.isCancelled else { return }
             if let plan = try? await client.modelDownloadPlan(source: model.model, precisions: ["bf16"]) {
-                free = plan.freeBytes
                 if plan.canInstallFromCache { cached.insert(model.id) }
             }
         }
         guard current == revision, !Task.isCancelled else { return }
         cacheReady = cached
-        storeFreeBytes = free
+    }
+
+    private func refreshSpace(using studio: StudioModel) async {
+        let configuration = studio.configuration
+        let measurements = await Task.detached(priority: .utility) {
+            (ModelVolumeSpace.read(at: configuration.modelStoreVolumeLocation),
+             ModelVolumeSpace.read(at: configuration.huggingFaceCache))
+        }.value
+        guard configuration == studio.configuration, !Task.isCancelled else { return }
+        storeSpace = measurements.0
+        cacheSpace = measurements.1
     }
 
     func prepare(using studio: StudioModel) async {
@@ -139,33 +191,53 @@ final class ModelManager {
         let input = source.trimmingCharacters(in: .whitespacesAndNewlines)
         invalidatePlan()
         planning = true
-        defer { planning = false }
+        planProgress = nil
+        let cancellation = ModelTransferCancellation()
+        checkCancellation = cancellation
+        defer { planning = false; checkCancellation = nil; planProgress = nil }
         do {
-            let prepared = try await client.modelDownloadPlan(source: input, precisions: requested)
-            storeFreeBytes = prepared.freeBytes
+            let prepared = try await client.modelDownloadPlan(source: input, precisions: requested, cancellation: cancellation) { [weak self] event in
+                await self?.receivePlan(event)
+            }
+            if !prepared.alreadyInstalled, installed == nil {
+                installed = try await client.models(cancellation: cancellation)
+            }
             plan = prepared
         } catch {
-            if let failure = Self.structured(error), failure.code == .unsupportedCapability {
+            if cancellation.isRequested {
+                message = "Link check cancelled."
+            } else if let failure = Self.structured(error), failure.code == .unsupportedCapability {
                 unsupported = failure.context.supportedModels ?? CatalogModel.supported
                 self.error = "Resut supports FLUX.2 Klein 4B and Z-Image-Turbo at their pinned revisions. Choose a supported model below."
             } else {
                 self.error = Self.description(error)
             }
         }
+        await refreshSpace(using: studio)
+    }
+
+    func cancelPlanCheck() { checkCancellation?.interrupt() }
+
+    private func receivePlan(_ event: ModelOperationEvent.Event) { planProgress = Self.fraction(event) }
+
+    private static func fraction(_ event: ModelOperationEvent.Event) -> Double? {
+        guard let done = event.completedBytes, let total = event.totalBytes, total > 0 else { return nil }
+        return Double(done) / Double(total)
     }
 
     func begin(_ change: Change, using studio: StudioModel, consent: Bool = false) {
         guard !busy, consent == (awaitingStop != nil), let client = studio.client else { return }
         revision += 1
         refreshing = false
+        cancelStoreCheck()
         operation = change
         awaitingStop = nil
         message = nil
         error = nil
         progress = nil
         activity = "Preparing…"
+        cancellation = ModelTransferCancellation()
         if case .download(let plan) = change {
-            cancellation = ModelTransferCancellation()
             transferProgress = ModelTransferProgress(plan: plan)
         }
         // Owned by the app so closing the window only hides the progress.
@@ -191,7 +263,7 @@ final class ModelManager {
 
     func finishBeforeQuitting(_ reply: @escaping () -> Void) {
         operationFinished = reply
-        cancel()
+        if operation?.isDownload == true { cancel() }
     }
 
     private func perform(_ change: Change, client: EngineClient, studio: StudioModel, consent: Bool) async {
@@ -231,19 +303,24 @@ final class ModelManager {
                 message = "Model installation completed."
             case .remove(let model, let removal):
                 activity = "Removing model files…"
-                try await client.removeModel(model.catalog, removal: removal)
+                try await client.removeModel(model.catalog, removal: removal, cancellation: cancellation) { [weak self] event in
+                    await self?.receive(event)
+                }
                 message = "Model files removed."
             }
         } catch {
-            if case .download(let plan) = change { resumePlan = plan }
-            if Self.structured(error)?.context.resource == "daemon_running" {
+            if case .download(let plan) = change, plan.transferBytes > 0 { resumePlan = plan }
+            if case EngineFailure.modelFilesChanged = error {
+                invalidatePlan()
+                self.error = error.localizedDescription
+            } else if Self.structured(error)?.context.resource == "daemon_running" {
                 awaitingStop = change
                 self.error = nil
             } else if checkingIdle, !restart, !(error is CancellationError) {
                 awaitingStop = change
                 self.error = Self.description(error)
             } else if error is CancellationError || Self.structured(error)?.code == .cancelled {
-                message = "Download cancelled. You can resume from the staged files."
+                message = change.isDownload ? "Installation cancelled." : "Removal cancelled."
             } else {
                 self.error = Self.description(error)
             }
@@ -257,9 +334,9 @@ final class ModelManager {
                 self.error = previous + "Studio could not restart the Engine. " + error.localizedDescription
             }
         }
-        await readStore(client)
-        await refreshPlans(client, revision: revision)
         await studio.refreshServingModels()
+        await refreshSpace(using: studio)
+        checkStore(client)
     }
 
     private var transferProgress: ModelTransferProgress?
@@ -271,7 +348,7 @@ final class ModelManager {
             let bytes = transferProgress?.update(event) ?? 0
             progress = Double(bytes) / Double(transferred)
         } else {
-            progress = nil
+            progress = Self.fraction(event)
         }
     }
 
@@ -289,11 +366,12 @@ final class ModelManager {
             try await Task.detached(priority: .utility) { try cache.trash(repository, activeModel: active, move: move) }.value
             let size = ByteCountFormatter.string(fromByteCount: Int64(clamping: repository.removableBytes), countStyle: .file)
             let shared = repository.sharedBytes > 0 ? " Shared files remain in the cache." : ""
-            message = "Moved up to \(size) from \(repository.model) to the Trash. Space is freed after emptying the Trash." + shared
+            message = "Moved \(size) from \(repository.model) to the Trash. Space is freed after emptying the Trash." + shared
             error = nil
             await refresh(using: studio)
         } catch {
             self.error = error.localizedDescription
+            await refreshSpace(using: studio)
         }
     }
 

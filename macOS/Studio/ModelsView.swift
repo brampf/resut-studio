@@ -40,7 +40,14 @@ struct ModelsView: View {
             Divider()
             List {
                 Section("Resut models") {
-                    ForEach(manager.catalog) { model in storeRow(model) }
+                    if manager.checkingStore {
+                        HStack {
+                            if let progress = manager.inventoryProgress { ProgressView("Checking installed models…", value: progress) }
+                            else { ProgressView("Checking installed models…").controlSize(.small) }
+                            Button("Cancel Model Check") { manager.cancelStoreCheck() }
+                        }
+                    }
+                    ForEach(sortedCatalog) { model in storeRow(model) }
                 }
                 Section("Also in your Hugging Face cache") {
                     if otherRepositories.isEmpty {
@@ -81,6 +88,24 @@ struct ModelsView: View {
         return (manager.cache?.repositories ?? []).filter { !supported.contains($0.model.lowercased()) }
     }
 
+    private var sortedCatalog: [CatalogModel] {
+        let installed = Dictionary((manager.installed ?? []).map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let cached = Dictionary((manager.cache?.repositories ?? []).map { ($0.model.lowercased(), $0.bytes) },
+                                uniquingKeysWith: max)
+        func priority(_ model: CatalogModel) -> Int {
+            if installed[model.id]?.ready == true { return 2 }
+            return manager.cacheReady.contains(model.id) ? 1 : 0
+        }
+        return manager.catalog.sorted {
+            let first = priority($0)
+            let second = priority($1)
+            if first != second { return first > second }
+            let left = max(installed[$0.id]?.totalBytes ?? 0, cached[$0.model.lowercased()] ?? 0)
+            let right = max(installed[$1.id]?.totalBytes ?? 0, cached[$1.model.lowercased()] ?? 0)
+            return left == right ? $0.model < $1.model : left > right
+        }
+    }
+
     private var downloadPanel: some View {
         @Bindable var manager = manager
         return VStack(alignment: .leading, spacing: 8) {
@@ -88,7 +113,7 @@ struct ModelsView: View {
                 TextField("Hugging Face link or owner/name", text: $manager.source)
                     .accessibilityLabel("Hugging Face link or owner/name")
                     .disabled(manager.locksConfiguration)
-                Button("Plan Download") { Task { await manager.prepare(using: studio) } }
+                Button("Check Link") { Task { await manager.prepare(using: studio) } }
                     .disabled(studio.client == nil || manager.locksConfiguration || manager.precisions.isEmpty ||
                               manager.source.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             }
@@ -115,6 +140,10 @@ struct ModelsView: View {
             }
             if let change = manager.awaitingStop {
                 Text("The Engine must be stopped to change \(change.model). Studio can stop it once idle and restart it after the change.")
+                if case .download(let plan) = change, plan.transferBytes == 0 {
+                    Text("Studio will install from local files. If those files change, check the link again.")
+                        .font(.callout).foregroundStyle(.secondary)
+                }
                 if studio.daemon?.hasWork == true || studio.generating {
                     Text("Wait for the running and queued jobs to finish, or cancel the current job.")
                         .font(.callout).foregroundStyle(.secondary)
@@ -133,11 +162,18 @@ struct ModelsView: View {
                     else { ProgressView(activity).controlSize(.small) }
                     Spacer()
                     if let cancellation = manager.cancellation {
-                        Button("Cancel Download") { manager.cancel() }.disabled(cancellation.isRequested)
+                        Button(manager.operation?.isDownload == true ? "Cancel Installation" : "Cancel Removal") { manager.cancel() }
+                            .disabled(cancellation.isRequested)
                     }
                 }
+            } else if manager.planning {
+                HStack {
+                    if let progress = manager.planProgress { ProgressView("Checking link…", value: progress) }
+                    else { ProgressView("Checking link…").controlSize(.small) }
+                    Button("Cancel Link Check") { manager.cancelPlanCheck() }
+                }
             } else if let resume = manager.resumePlan {
-                Button("Resume Download") { manager.begin(.download(resume), using: studio) }
+                Button("Resume Download and Install") { manager.begin(.download(resume), using: studio) }
                     .disabled(studio.client == nil || manager.busy)
             } else if let plan = manager.plan {
                 planSummary(plan)
@@ -146,36 +182,47 @@ struct ModelsView: View {
     }
 
     private func planSummary(_ plan: ModelDownloadPlan) -> some View {
-        VStack(alignment: .leading, spacing: 5) {
+        let additions = plan.precisionsToAdd(inventory: manager.installed ?? [])
+        return VStack(alignment: .leading, spacing: 5) {
             Text("\(plan.model) · License \(plan.license)")
-            Text("From cache \(Self.bytes(plan.cacheBytes)) · Staged \(Self.bytes(plan.stagedBytes))")
-            Text("Download \(Self.bytes(plan.transferBytes)) · Space needed \(Self.bytes(plan.requiredFreeBytes)) · Free \(Self.bytes(plan.freeBytes))")
-            DisclosureGroup("Files in the plan") {
-                ScrollView {
-                    LazyVStack(alignment: .leading, spacing: 5) {
-                        ForEach(plan.files.indices, id: \.self) { index in
-                            let file = plan.files[index]
-                            Text(file.file).lineLimit(1)
-                            Text("Cache \(Self.bytes(file.cacheBytes)) · Staged \(Self.bytes(file.stagedBytes)) · Download \(Self.bytes(file.transferBytes))")
-                                .foregroundStyle(.secondary)
-                        }
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
+            if plan.alreadyInstalled {
+                Text("Already installed")
+            } else {
+                Text("Will add \(additions.map(InstalledPrecision.label).joined(separator: ", ")).")
+                Text((Self.storageDetails(cache: plan.cacheBytes, staged: plan.stagedBytes, download: plan.transferBytes) +
+                      ["Space needed \(Self.bytes(plan.requiredFreeBytes))", "Free \(Self.bytes(plan.freeBytes))"]).joined(separator: " · "))
+                planFiles(plan)
+                if plan.transferBytes == 0 {
+                    Text("Nothing needs to be downloaded.").foregroundStyle(.secondary)
                 }
-                .frame(maxHeight: 94)
-            }
-            if plan.transferBytes == 0 {
-                Text("No download is needed with the files available now. Download also authorizes fetching any files that become unavailable.")
-                    .foregroundStyle(.secondary)
-            }
-            HStack {
-                Button(plan.stagedBytes > 0 ? "Resume Download" : "Download") { manager.begin(.download(plan), using: studio) }
+                HStack {
+                    Button(plan.transferBytes == 0 ? "Install" : "Download and Install (\(Self.bytes(plan.transferBytes)))") {
+                        manager.begin(.download(plan), using: studio)
+                    }
                     .buttonStyle(.borderedProminent)
                     .disabled(studio.client == nil || plan.requiredFreeBytes > plan.freeBytes)
-                if plan.requiredFreeBytes > plan.freeBytes { Text("Free more space on the model store volume.") }
+                    if plan.requiredFreeBytes > plan.freeBytes { Text("Free more space on the model store volume.") }
+                }
             }
         }
         .font(.callout)
+    }
+
+    private func planFiles(_ plan: ModelDownloadPlan) -> some View {
+        DisclosureGroup("Files") {
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 5) {
+                    ForEach(plan.files.indices, id: \.self) { index in
+                        let file = plan.files[index]
+                        Text(file.file).lineLimit(1)
+                        let details = Self.storageDetails(cache: file.cacheBytes, staged: file.stagedBytes, download: file.transferBytes)
+                        if !details.isEmpty { Text(details.joined(separator: " · ")).foregroundStyle(.secondary) }
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .frame(maxHeight: 94)
+        }
     }
 
     private func storeRow(_ model: CatalogModel) -> some View {
@@ -197,20 +244,22 @@ struct ModelsView: View {
                     .foregroundStyle(.secondary)
             }
             if manager.installed != nil {
-                let originals = Self.reportedBytes(stored == nil ? 0 : stored?.originalBytes)
-                let partial = Self.reportedBytes(stored == nil ? 0 : stored?.partialBytes)
-                Text("Originals \(originals) · Partial \(partial) · Total up to \(Self.bytes(stored?.totalBytes ?? 0))")
-                    .font(.caption).foregroundStyle(.secondary)
+                let sizes = [Self.size("Originals", stored?.originalBytes), Self.size("Partial", stored?.partialBytes),
+                             Self.size("Total", stored?.totalBytes)].compactMap { $0 }
+                if !sizes.isEmpty { Text(sizes.joined(separator: " · ")).font(.caption).foregroundStyle(.secondary) }
             }
             ForEach(stored?.installedPrecisions ?? []) { precision in
-                Text("\(InstalledPrecision.label(precision.precision)) · Up to \(Self.bytes(precision.storeBytes))" +
+                Text("\(InstalledPrecision.label(precision.precision)) · \(Self.bytes(precision.storeBytes))" +
                      (precision.usable ? "" : " · Unavailable"))
                     .font(.caption)
             }
             HStack {
-                Button(fromCache ? "Install from cache" : partial ? "Plan Resume" : "Plan Installation") { choose(model) }
-                    .disabled(studio.client == nil || manager.locksConfiguration)
-                if fromCache { Text("No download needed").font(.caption).foregroundStyle(.secondary) }
+                let available = (stored?.installedPrecisions ?? []).filter(\.usable).map(\.precision)
+                if !ready || !Set(InstalledPrecision.choices).isSubset(of: available) {
+                    Button(ready ? "Add Precision…" : "Install…") { choose(model, preselectMissing: ready) }
+                        .disabled(studio.client == nil || manager.locksConfiguration)
+                }
+                if fromCache { Text("Nothing needs to be downloaded.").font(.caption).foregroundStyle(.secondary) }
                 Spacer()
                 if stored?.totalBytes ?? 0 > 0 || cached != nil {
                     Menu("Manage") {
@@ -256,11 +305,10 @@ struct ModelsView: View {
         HStack {
             VStack(alignment: .leading, spacing: 4) {
                 Text(repository.model).font(.headline)
-                Text([repository.type, repository.format, repository.precision, repository.license,
-                      "Up to \(Self.bytes(repository.bytes))"].compactMap { $0 }.joined(separator: " · "))
+                Text([repository.format, repository.precision, repository.license,
+                      Self.bytes(repository.bytes)].compactMap { $0 }.joined(separator: " · "))
                     .font(.caption)
-                Text(repository.type == "Image model" || repository.type == "Unknown type"
-                     ? "Outside Resut’s supported catalog" : "Resut generates images with its two supported models.")
+                Text(cacheReason(repository))
                     .font(.caption)
             }
             .foregroundStyle(.secondary)
@@ -273,28 +321,42 @@ struct ModelsView: View {
         .padding(.vertical, 4)
     }
 
+    private func cacheReason(_ repository: HuggingFaceCache.Repository) -> String {
+        guard repository.hasModelFiles else { return "Incomplete, no model files" }
+        switch repository.type {
+        case "Image model": return "Image model that Resut doesn’t support yet."
+        case "Unknown type": return "Unknown type. Resut doesn’t recognize this model."
+        default: return "\(repository.type). Resut only generates images."
+        }
+    }
+
     private var storageSummary: some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack {
-                Text("Engine store \(manager.installed == nil ? "unavailable" : "up to \(Self.bytes(manager.storeBytes))")")
-                if let free = manager.storeFreeBytes { Text("· \(Self.bytes(free)) free") }
+                Text("Engine store \(manager.installed == nil ? "—" : Self.bytes(manager.storeBytes))")
+                if let store = manager.storeSpace, store.volume != manager.cacheSpace?.volume {
+                    Text("· \(Self.bytes(store.freeBytes)) free")
+                }
                 Spacer()
                 if let cache = manager.cache {
-                    Text("Cache up to \(Self.bytes(cache.bytes))")
-                    if let free = cache.freeBytes { Text("· \(Self.bytes(free)) free") }
+                    Text("Cache \(Self.bytes(cache.bytes))")
+                }
+                if let disk = manager.cacheSpace {
+                    let label = disk.volume == manager.storeSpace?.volume ? "free on shared volume" : "free"
+                    Text("· \(Self.bytes(disk.freeBytes)) \(label)")
                 }
                 Button("Refresh") { Task { await manager.refresh(using: studio) } }
                     .disabled(manager.busy || manager.refreshing)
             }
-            .help("Sizes are upper bounds. APFS clones and shared cache files can use the same disk space.")
+            .help("Sizes show up to the amount of disk space used. APFS clones and shared cache files can use the same disk space.")
             if manager.cache?.truncated == true { Text("The cache scan reached its limit. Cache sizes are incomplete.") }
             if let error = manager.inventoryError ?? manager.cacheError { Text(error).foregroundStyle(.red) }
         }
         .font(.caption)
     }
 
-    private func choose(_ model: CatalogModel) {
-        manager.choose(model)
+    private func choose(_ model: CatalogModel, preselectMissing: Bool = false) {
+        manager.choose(model, preselectMissing: preselectMissing)
         Task { await manager.prepare(using: studio) }
     }
 
@@ -302,7 +364,12 @@ struct ModelsView: View {
         ByteCountFormatter.string(fromByteCount: Int64(clamping: count), countStyle: .file)
     }
 
-    private static func reportedBytes(_ count: UInt64?) -> String {
-        count.map { "up to \(bytes($0))" } ?? "unavailable"
+    private static func size(_ label: String, _ count: UInt64?) -> String? {
+        guard let count, count > 0 else { return nil }
+        return "\(label) \(bytes(count))"
+    }
+
+    private static func storageDetails(cache: UInt64, staged: UInt64, download: UInt64) -> [String] {
+        [size("From cache", cache), size("Staged", staged), size("Download", download)].compactMap { $0 }
     }
 }

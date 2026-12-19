@@ -22,6 +22,7 @@ public enum EngineFailure: LocalizedError, Sendable {
     case streamLost(String?)
     case exportRefused(StructuredError)
     case artifactIntegrity
+    case modelFilesChanged
     case timeout
 
     case exitStatus(Int32, submissionUnconfirmed: Bool)
@@ -77,6 +78,8 @@ public enum EngineFailure: LocalizedError, Sendable {
             }
         case .artifactIntegrity:
             "The exported PNG did not match the Engine’s artifact metadata. Keep the previous image and check the Engine’s stored artifact."
+        case .modelFilesChanged:
+            "The local model files changed. Check the link again before installing."
         case .timeout:
             "The Engine CLI stopped responding. Check Engine status and any admitted job."
         case .exitStatus(let code, let unconfirmed):
@@ -187,6 +190,14 @@ public struct EngineConfiguration: Codable, Equatable, Sendable {
     public var huggingFaceCache: URL {
         let configured = overrides[Override.huggingFaceCache.rawValue]
         return HuggingFaceCache.root(override: configured)
+    }
+
+    public var modelStoreVolumeLocation: URL {
+        for key in [Override.modelStore, .dataRoot] {
+            if let path = overrides[key.rawValue], !path.isEmpty { return URL(fileURLWithPath: path) }
+        }
+        return FileManager.default.homeDirectoryForCurrentUser
+            .appending(path: "Library/Application Support/de.brampf.resut.engine")
     }
 }
 

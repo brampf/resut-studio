@@ -46,9 +46,9 @@ private final class StudioAppDelegate: NSObject, NSApplicationDelegate {
         guard studio.models.operation != nil else { return .terminateNow }
         let alert = NSAlert()
         alert.messageText = "A model operation is still running."
-        if studio.models.cancellation != nil {
-            alert.informativeText = "Studio will stop the download safely. You can resume from staged files later."
-            alert.addButton(withTitle: "Cancel Download and Quit")
+        if studio.models.operation?.isDownload == true {
+            alert.informativeText = "Studio will stop the installation safely. Downloaded files remain staged."
+            alert.addButton(withTitle: "Cancel Installation and Quit")
         } else {
             alert.informativeText = "Studio will finish the store change before quitting."
             alert.addButton(withTitle: "Finish and Quit")

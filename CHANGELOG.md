@@ -14,7 +14,7 @@ First source release. Build it with Xcode; there are no binaries and no updater.
 - Explicit Start and Stop of the Engine's daemon, with a confirmation while work is
   queued or running, and a notice when the running Engine is a different build.
 - Models, precision and sizes come from the running Engine.
-- A Models window with offline download plans, resumable downloads, disk use,
+- A Models window with Check Link, offline installation, resumable downloads, disk use,
   targeted store removal, and read-only Hugging Face cache inventory with a
   separate Move to Trash action.
 - Generation remembers each model’s selected installed precision and uses its

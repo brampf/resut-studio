@@ -187,34 +187,101 @@ public struct EngineClient: Sendable {
         try await command(["status", "--json"])
     }
 
-    public func models() async throws -> [StoreModel] {
-        let reply = try await ipc(["model", "list", "--json"])
-        guard reply.kind == .models, let models = reply.models else {
+    public func models(cancellation: ModelTransferCancellation? = nil,
+                       onProgress: @Sendable (ModelOperationEvent.Event) async -> Void = { _ in }) async throws -> [StoreModel] {
+        let output = try await modelOperation(["model", "list"], cancellation: cancellation, onProgress: onProgress)
+        guard case .reply(let response) = output, response.reply.kind == .models, let models = response.reply.models else {
             throw EngineFailure.protocolError("Expected the Engine model list.")
         }
         return models
     }
 
-    public func removeModel(_ model: CatalogModel, removal: ModelRemoval) async throws {
-        let reply = try await ipc(["model", "remove", model.model, "--revision", model.revision] + removal.arguments + ["--json"])
-        guard reply.kind == .model, reply.model?.id == model.id else {
-            throw EngineFailure.protocolError("Expected the removed model’s updated state.")
-        }
+    public func removeModel(_ model: CatalogModel, removal: ModelRemoval, cancellation: ModelTransferCancellation? = nil,
+                            onProgress: @Sendable (ModelOperationEvent.Event) async -> Void = { _ in }) async throws {
+        try await changeModel(["model", "remove", model.model, "--revision", model.revision] + removal.arguments,
+                              model: model, cancellation: cancellation, onProgress: onProgress)
     }
 
-    public func modelDownloadPlan(source: String, precisions: [String]) async throws -> ModelDownloadPlan {
+    public func modelDownloadPlan(source: String, precisions: [String], cancellation: ModelTransferCancellation? = nil,
+                                  onProgress: @Sendable (ModelOperationEvent.Event) async -> Void = { _ in }) async throws -> ModelDownloadPlan {
         let arguments = try downloadArguments(source: source, precisions: precisions)
-        let plan: ModelDownloadPlan = try await command(arguments + ["--plan", "--json"])
-        guard plan.matches(precisions) else { throw EngineFailure.protocolError("The Engine returned an unexpected download plan.") }
+        let output = try await modelOperation(arguments + ["--plan"], cancellation: cancellation, onProgress: onProgress)
+        guard case .plan(let plan) = output, plan.matches(precisions) else {
+            throw EngineFailure.protocolError("The Engine returned an unexpected download plan.")
+        }
         return plan
     }
 
     public func downloadModel(_ plan: ModelDownloadPlan, cancellation: ModelTransferCancellation,
                               onProgress: @Sendable (ModelOperationEvent.Event) async -> Void) async throws {
-        try await checkSelection()
-        // Use the canonical pinned revision approved in the plan for every attempt.
         let source = "https://huggingface.co/\(plan.model)/tree/\(plan.revision)"
+        let model = CatalogModel(model: plan.model, revision: plan.revision)
+        if plan.transferBytes == 0 {
+            try await installOffline(plan, model: model, source: source, cancellation: cancellation, onProgress: onProgress)
+            return
+        }
         let arguments = try downloadArguments(source: source, precisions: plan.precisions)
+        let output = try await modelOperation(arguments, cancellation: cancellation, onProgress: onProgress)
+        guard case .download(let finished, let response) = output,
+              finished.model == plan.model, finished.revision == plan.revision, finished.matches(plan.precisions),
+              response.reply.kind == .model, response.reply.model?.catalog == model else {
+            throw EngineFailure.protocolError("The Engine did not confirm the requested model installation.")
+        }
+    }
+
+    private func installOffline(_ plan: ModelDownloadPlan, model: CatalogModel, source: String,
+                                cancellation: ModelTransferCancellation,
+                                onProgress: @Sendable (ModelOperationEvent.Event) async -> Void) async throws {
+        let current = try await modelDownloadPlan(source: source, precisions: plan.precisions,
+                                                  cancellation: cancellation, onProgress: onProgress)
+        guard current.model == plan.model, current.revision == plan.revision, current.transferBytes == 0 else {
+            throw EngineFailure.modelFilesChanged
+        }
+        guard !current.alreadyInstalled else { return }
+        let target = [model.model, "--revision", model.revision]
+        if current.originalBytesNeeded > 0 {
+            // The release CLI has no offline download switch. Import the pinned
+            // cache snapshot through its local-only CLI, then convert in the store.
+            guard current.canInstallFromCache, let cache = cli.environment[EngineConfiguration.Override.huggingFaceCache.rawValue] else {
+                throw EngineFailure.input("This installation needs a complete local snapshot. Check the link after restoring the cache files.")
+            }
+            let folder = "models--" + model.model.replacingOccurrences(of: "/", with: "--")
+            let snapshot = URL(fileURLWithPath: cache).appending(path: "\(folder)/snapshots/\(model.revision)")
+            do {
+                try await changeModel(["model", "import"] + target + ["--directory", snapshot.path], model: model,
+                                      cancellation: cancellation, onProgress: onProgress)
+            } catch let failure as EngineFailure {
+                if case .command(let error) = failure,
+                   [.invalidInput, .unsafePath, .notFound, .integrityFailed].contains(error.code) {
+                    throw EngineFailure.modelFilesChanged
+                }
+                throw failure
+            }
+        }
+        for precision in current.precisions {
+          do {
+              try await changeModel(["model", "convert"] + target + ["--precision", precision], model: model,
+                                    cancellation: cancellation, onProgress: onProgress)
+          } catch EngineFailure.command(let error) where error.context.resource == "originals_required" {
+              throw EngineFailure.modelFilesChanged
+          }
+        }
+    }
+
+    private func changeModel(_ arguments: [String], model: CatalogModel, cancellation: ModelTransferCancellation?,
+                             onProgress: @Sendable (ModelOperationEvent.Event) async -> Void) async throws {
+        let output = try await modelOperation(arguments, cancellation: cancellation, onProgress: onProgress)
+        guard case .reply(let response) = output, response.reply.kind == .model, response.reply.model?.catalog == model else {
+            throw EngineFailure.protocolError("The Engine did not confirm the requested model change.")
+        }
+    }
+
+    private func modelOperation(_ arguments: [String], cancellation: ModelTransferCancellation? = nil,
+                                onProgress: @Sendable (ModelOperationEvent.Event) async -> Void) async throws
+        -> ModelOperationEvent.Result.Output {
+        try await checkSelection()
+        try Task.checkCancellation()
+        if cancellation?.isRequested == true { throw CancellationError() }
         var terminal: ModelOperationEvent.Result?
         var standalone: StructuredError?
         var exit: Int32?
@@ -239,25 +306,30 @@ public struct EngineClient: Sendable {
                     terminal = event.result
                 } else {
                     guard let completed = event.completedBytes, let total = event.totalBytes, completed <= total else {
-                        throw EngineFailure.protocolError("Invalid Engine transfer progress.")
+                        throw EngineFailure.protocolError("Invalid Engine model progress.")
                     }
                     sawProgress = true
                     await onProgress(event)
                 }
             }
         }
+        try Task.checkCancellation()
         if let failure = terminal?.error ?? standalone {
             try Wire.requireRevision(failure.errorRevision)
-            throw failure
+            // Preserve existing download callers’ access to the terminal structured failure.
+            if arguments.prefix(2) == ["model", "download"], !arguments.contains("--plan") { throw failure }
+            throw EngineFailure(engine: failure)
         }
-        guard exit == 0, terminal?.status == "succeeded", let output = terminal?.output,
-              let finished = output.download, finished.model == plan.model, finished.revision == plan.revision,
-              finished.matches(plan.precisions), let response = output.response, response.ipcRevision == 1,
-              response.reply.kind == .model, response.reply.model?.catalog ==
-                CatalogModel(model: plan.model, revision: plan.revision) else {
-            if terminal == nil, cancellation.isRequested, exit == SIGINT { throw CancellationError() }
-            throw EngineFailure.protocolError("The Engine closed without a confirmed model installation. Refresh Models before resuming.")
+        guard exit == 0, terminal?.status == "succeeded", let output = terminal?.output else {
+            if terminal == nil, cancellation?.isRequested == true, exit == SIGINT { throw CancellationError() }
+            throw EngineFailure.protocolError("The Engine closed without confirming the model operation. Refresh Models before trying again.")
         }
+        let response: IPCResponse? = switch output {
+        case .reply(let value), .download(_, let value): value
+        case .plan: nil
+        }
+        if let response { try Wire.requireRevision(response.ipcRevision) }
+        return output
     }
 
     private func downloadArguments(source: String, precisions: [String]) throws -> [String] {

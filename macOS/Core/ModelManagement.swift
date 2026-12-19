@@ -82,11 +82,20 @@ public struct ModelDownloadPlan: Decodable, Sendable, ContractDocument {
     public let transferBytes: UInt64
     public let cacheBytes: UInt64
     public let stagedBytes: UInt64
+    public let originalBytesNeeded: UInt64
     public let conversionBytesNeeded: UInt64
     public let requiredFreeBytes: UInt64
     public let freeBytes: UInt64
 
     public var canInstallFromCache: Bool { transferBytes == 0 && cacheBytes > 0 }
+    public var alreadyInstalled: Bool { transferBytes == 0 && originalBytesNeeded == 0 && conversionBytesNeeded == 0 }
+
+    public func precisionsToAdd(inventory: [StoreModel]) -> [String] {
+        guard !alreadyInstalled else { return [] }
+        let installed = inventory.first { $0.model == model && $0.revision == revision }?.installedPrecisions ?? []
+        let missing = precisions.filter { value in !installed.contains { $0.precision == value && $0.usable } }
+        return missing.isEmpty ? precisions : missing
+    }
 
     public func matches(_ requestedPrecisions: [String]) -> Bool {
         supported && Set(precisions) == Set(requestedPrecisions)
@@ -124,9 +133,24 @@ public struct ModelOperationEvent: Decodable, Sendable, ContractDocument {
     }
 
     struct Result: Decodable, Sendable {
-        struct Output: Decodable, Sendable {
-            let download: ModelDownloadPlan?
-            let response: IPCResponse?
+        enum Output: Decodable, Sendable {
+            case download(ModelDownloadPlan, IPCResponse)
+            case plan(ModelDownloadPlan)
+            case reply(IPCResponse)
+
+            private enum CodingKeys: String, CodingKey { case download, response, ipcRevision }
+
+            init(from decoder: Decoder) throws {
+                let values = try decoder.container(keyedBy: CodingKeys.self)
+                if values.contains(.download) {
+                    self = .download(try values.decode(ModelDownloadPlan.self, forKey: .download),
+                                     try values.decode(IPCResponse.self, forKey: .response))
+                } else if values.contains(.ipcRevision) {
+                    self = .reply(try IPCResponse(from: decoder))
+                } else {
+                    self = .plan(try ModelDownloadPlan(from: decoder))
+                }
+            }
         }
         let status: String
         let error: StructuredError?

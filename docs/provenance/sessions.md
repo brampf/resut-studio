@@ -122,3 +122,12 @@
 - Inputs for execution were the mock CLI and synthetic cache and store folders.
   No research handoff or exposure to Engine implementation, private stores,
   real caches or the research corpus occurred.
+
+## 2026-12-19 · S9 review follow-up
+
+- Role: IMPLEMENTATION. Continued from `62aede7` using the Studio source,
+  tests, and the reviewer’s findings. Consulted the pinned Engine release’s
+  public model command, offline import, event and store documentation.
+  The pinned schemas and fixtures are unchanged.
+- Verification used the mock CLI and synthetic cache and store folders.
+  The reviewer’s prior live checks are recorded in the milestone plan.

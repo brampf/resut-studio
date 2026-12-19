@@ -70,16 +70,21 @@ private struct MockCLI {
 
     private func modelCommand() throws -> Int32 {
         let managing = scenario.hasPrefix("models")
-        if arguments == ["model", "list", "--json"] {
+        let events = arguments.suffix(2) == ["--events", "jsonl"]
+        if arguments.prefix(2) == ["model", "list"] {
+            if events {
+                try modelProgress("rehash")
+                if scenario == "models-list-wait" { sleep(20) }
+            }
             if managing {
-                try emit(reply(kind: "models", values: ["models": [storeModel()]]))
+                try modelResult(reply(kind: "models", values: ["models": [storeModel()]]), events: events)
             } else {
                 let rows = try require(capabilities()["models"] as? [Object])
                 let summaries = rows.map { row in
                     ["model": row["model"]!, "revision": row["revision"]!, "state": "available",
                      "store_bytes": 64, "referenced": false]
                 }
-                try emit(reply(kind: "models", values: ["models": summaries]))
+                try modelResult(reply(kind: "models", values: ["models": summaries]), events: events)
             }
             return 0
         }
@@ -106,13 +111,45 @@ private struct MockCLI {
                 plan["staged_bytes"] = 0
                 plan["transfer_bytes"] = file["size_bytes"]
             }
-            if arguments.contains("--plan") { try emit(plan); return 0 }
-            guard arguments.suffix(2) == ["--events", "jsonl"] else { return try failure("invalid_input") }
+            let installed = try installedPrecisions()
+            let hasOriginals = files.fileExists(atPath: store.appending(path: "originals").path)
+            let fromCache = try files.fileExists(atPath: cachedModelFile().path)
+            if selected.allSatisfy(installed.contains) || hasOriginals || fromCache {
+                plan["transfer_bytes"] = 0
+                plan["staged_bytes"] = 0
+                plan["original_bytes_needed"] = hasOriginals || selected.allSatisfy(installed.contains) ? 0 : 32
+                plan["conversion_bytes_needed"] = selected.allSatisfy(installed.contains) ? 0 : 128
+                plan["cache_bytes"] = fromCache && !hasOriginals ? 32 : 0
+                plan["files"] = []
+            }
+            if arguments.contains("--plan") {
+                if events { try modelProgress("rehash") }
+                try modelResult(plan, events: events)
+                return 0
+            }
+            guard events else { return try failure("invalid_input") }
             return try transfer(plan: plan, selected: selected)
         }
+        if ["import", "convert"].contains(arguments[1]), arguments[2] == managedModel {
+            if exists("running") { return try modelFailure("daemon-running-during-publication", events: events) }
+            let store = try modelStore()
+            try files.createDirectory(at: store, withIntermediateDirectories: true)
+            if arguments[1] == "import" {
+                guard try files.fileExists(atPath: cachedModelFile().path) else { return try modelFailure("not_found", events: events) }
+                try Data().write(to: store.appending(path: "originals"))
+            } else {
+                guard let index = arguments.firstIndex(of: "--precision"), index + 1 < arguments.count else {
+                    return try failure("invalid_input")
+                }
+                let selected = Set(try installedPrecisions() + [arguments[index + 1]]).sorted()
+                try selected.joined(separator: ",").write(to: store.appending(path: "installed"), atomically: true, encoding: .utf8)
+            }
+            try modelResult(reply(kind: "model", values: ["model": storeModel(), "manifest": NSNull()]), events: events)
+            return 0
+        }
         if arguments.count >= 6, arguments[1] == "remove", arguments[2] == managedModel,
-           arguments[3...4] == ["--revision", managedRevision], arguments.last == "--json" {
-            if exists("running") { return try modelFailure("daemon-running-during-publication", events: false) }
+           arguments[3...4] == ["--revision", managedRevision] {
+            if exists("running") { return try modelFailure("daemon-running-during-publication", events: events) }
             let store = try modelStore()
             var installed = try installedPrecisions()
             if let index = arguments.firstIndex(of: "--precision"), index + 1 < arguments.count {
@@ -126,10 +163,30 @@ private struct MockCLI {
                     if files.fileExists(atPath: url.path) { try files.removeItem(at: url) }
                 }
             }
-            try emit(reply(kind: "model", values: ["model": storeModel(), "manifest": NSNull()]))
+            try modelResult(reply(kind: "model", values: ["model": storeModel(), "manifest": NSNull()]), events: events)
             return 0
         }
         return try failure("invalid_input")
+    }
+
+    private func cachedModelFile() throws -> URL {
+        _ = try modelStore() // Verify that both mock roots are in the test workspace.
+        let cache = URL(fileURLWithPath: try require(ProcessInfo.processInfo.environment["HF_HUB_CACHE"]))
+        return cache.appending(path: "models--black-forest-labs--FLUX.2-klein-4B/snapshots/\(managedRevision)/tokenizer/tokenizer.json")
+    }
+
+    private func modelProgress(_ phase: String) throws {
+        var fixture = try fixture("model-operation-event", "resumed-file-progress")
+        var event = try object(fixture["event"])
+        event["phase"] = phase
+        fixture["event"] = event
+        try emit(fixture)
+    }
+
+    private func modelResult(_ document: Object, events: Bool) throws {
+        try emit(events ? ["event_revision": 1, "event": ["type": "result", "result": [
+            "status": "succeeded", "output": document
+        ]]] : document)
     }
 
     private func transfer(plan: Object, selected: [String]) throws -> Int32 {

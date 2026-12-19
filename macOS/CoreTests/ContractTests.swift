@@ -195,11 +195,11 @@ final class ContractTests: XCTestCase {
         XCTAssertEqual(language.format, "Safetensors")
         XCTAssertEqual(language.precision, "4-bit")
         let shared = try XCTUnwrap(summaries["fixture/first"])
-        XCTAssertEqual(shared.type, "Unknown type")
+        XCTAssertEqual(shared.type, "Language model (GGUF)")
         XCTAssertEqual(shared.format, "GGUF")
         XCTAssertEqual(shared.sharedBytes, 23)
         XCTAssertEqual(shared.removableBytes, UInt64(broken.count))
-        XCTAssertEqual(summaries["fixture/second"]?.type, "Unknown type")
+        XCTAssertEqual(summaries["fixture/second"]?.type, "Language model (GGUF)")
 
         let trash = workspace.appending(path: "trash")
         XCTAssertThrowsError(try cache.trash(shared, activeModel: "fixture/first") { _ in
@@ -213,6 +213,36 @@ final class ContractTests: XCTestCase {
             XCTFail("A symlink substituted after scanning must not be moved.")
         })
         XCTAssertTrue(files.fileExists(atPath: second.path))
+    }
+
+    func testCacheClassifiesVersionedFamiliesAndShowsRepositoriesWithModelFilesFirst() async throws {
+        let files = FileManager.default
+        let root = files.temporaryDirectory.appending(path: UUID().uuidString)
+        defer { try? files.removeItem(at: root) }
+        func write(_ repository: String, _ path: String, _ bytes: Data) throws {
+            let url = root.appending(path: "models--fixture--\(repository)/snapshots/revision/\(path)")
+            try files.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try bytes.write(to: url)
+        }
+        try write("qwen", "config.json", Data(#"{"model_type":"qwen3_5","architectures":["Qwen3_5ForConditionalGeneration"]}"#.utf8))
+        try write("qwen", "weights.safetensors", Data(repeating: 0, count: 120))
+        try write("metadata", "README.md", Data("---\npipeline_tag: text-to-image\n---\n".utf8))
+        try write("metadata", "tokenizer.json", Data(repeating: 0, count: 2000))
+        try write("audio", "whisper.gguf", Data([0, 0]))
+        try write("image", "model.gguf", Data([0]))
+        try write("image", "README.md", Data("---\npipeline_tag: image-to-image\n---\n".utf8))
+        try write("unknown", "model.safetensors", Data([0]))
+
+        let rows = try await HuggingFaceCache(root: root).scan().repositories
+        XCTAssertEqual(rows.first?.model, "fixture/qwen")
+        XCTAssertEqual(rows.first?.type, "Language model")
+        XCTAssertEqual(rows.last?.model, "fixture/metadata")
+        XCTAssertEqual(rows.last?.hasModelFiles, false)
+        XCTAssertEqual(rows.first { $0.model == "fixture/audio" }?.type, "Audio model")
+        XCTAssertEqual(rows.first { $0.model == "fixture/image" }?.type, "Image model")
+        XCTAssertEqual(rows.first { $0.model == "fixture/unknown" }?.type, "Unknown type")
+        XCTAssertEqual(try XCTUnwrap(ModelVolumeSpace.read(at: root)).volume,
+                       ModelVolumeSpace.read(at: root.appending(path: "not-created"))?.volume)
     }
 
     func testPromptHistoryPersistsDeduplicatesAndCapsEntries() throws {

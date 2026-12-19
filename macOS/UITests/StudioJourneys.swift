@@ -172,20 +172,20 @@ final class StudioJourneys: XCTestCase {
         let source = models.textFields["Hugging Face link or owner/name"]
         try wait("Models opens") { source.exists && source.isHittable }
         replace(source, with: "black-forest-labs/FLUX.2-klein-4B")
-        models.buttons["Plan Download"].click()
-        let download = models.buttons["Download"]
+        models.buttons["Check Link"].click()
+        let download = models.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Download and Install (")).firstMatch
         try wait("The download plan displays the license") {
             self.staticText(in: models, containing: "Apache-2.0").exists && download.isEnabled
         }
         let store = profile.appending(path: "store")
         XCTAssertFalse(files.fileExists(atPath: store.path))
         download.click()
-        let cancel = models.buttons["Cancel Download"]
+        let cancel = models.buttons["Cancel Installation"]
         try wait("The Engine reports download progress") {
             cancel.exists && cancel.isEnabled && self.files.fileExists(atPath: store.appending(path: "partial").path)
         }
         cancel.click()
-        let resume = models.buttons["Resume Download"]
+        let resume = models.buttons["Resume Download and Install"]
         try wait("The download can be resumed") { resume.exists && resume.isEnabled }
         XCTAssertFalse(files.fileExists(atPath: store.appending(path: "installed").path))
         resume.click()
@@ -197,6 +197,10 @@ final class StudioJourneys: XCTestCase {
             self.staticText(in: models, containing: "Model installation completed").exists &&
                 self.files.fileExists(atPath: store.appending(path: "installed").path) &&
                 self.files.fileExists(atPath: self.mockData.appending(path: "running").path)
+        }
+        models.buttons["Check Link"].click()
+        try wait("An installed precision has no download action") {
+            self.staticText(in: models, containing: "Already installed").exists && !download.exists
         }
         models.descendants(matching: .any)["Manage FLUX.2-klein-4B"].firstMatch.click()
         let removeItem = app.menuItems["Remove Entire Model…"]

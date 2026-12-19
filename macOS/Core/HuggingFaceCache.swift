@@ -9,6 +9,7 @@ public struct HuggingFaceCache: Sendable {
         public let format: String?
         public let precision: String?
         public let license: String?
+        public let hasModelFiles: Bool
         public let bytes: UInt64
         public let removableBytes: UInt64
         public var sharedBytes: UInt64 { bytes - removableBytes }
@@ -20,7 +21,6 @@ public struct HuggingFaceCache: Sendable {
     public struct Snapshot: Sendable {
         public let repositories: [Repository]
         public let bytes: UInt64
-        public let freeBytes: UInt64?
         public let truncated: Bool
     }
 
@@ -64,7 +64,7 @@ public struct HuggingFaceCache: Sendable {
         try Task.checkCancellation()
         guard let physical = Self.physicalPath(root.path) else {
             if errno == ENOENT {
-                return Snapshot(repositories: [], bytes: 0, freeBytes: Self.freeSpace(at: root), truncated: false)
+                return Snapshot(repositories: [], bytes: 0, truncated: false)
             }
             throw EngineFailure.input("Studio could not open the Hugging Face cache folder.")
         }
@@ -94,13 +94,17 @@ public struct HuggingFaceCache: Sendable {
                 repositories.append(Repository(
                     id: name, model: model, type: scanned.metadata.type, format: scanned.metadata.format,
                     precision: scanned.metadata.precision, license: scanned.metadata.license,
+                    hasModelFiles: scanned.metadata.hasModelFiles,
                     bytes: scanned.sizes.total, removableBytes: scanned.sizes.removable,
                     root: physical, rootIdentity: Identity(rootInfo), identity: Identity(info)
                 ))
             }
         }
-        return Snapshot(repositories: repositories.sorted { $0.model.localizedStandardCompare($1.model) == .orderedAscending },
-                        bytes: all.total, freeBytes: Self.freeSpace(at: directory), truncated: limited)
+        return Snapshot(repositories: repositories.sorted {
+            if $0.hasModelFiles != $1.hasModelFiles { return $0.hasModelFiles }
+            if $0.bytes != $1.bytes { return $0.bytes > $1.bytes }
+            return $0.model.localizedStandardCompare($1.model) == .orderedAscending
+        }, bytes: all.total, truncated: limited)
     }
 
     public func trash(_ repository: Repository, activeModel: String?,
@@ -217,17 +221,6 @@ public struct HuggingFaceCache: Sendable {
         return String(cString: resolved)
     }
 
-    private static func freeSpace(at url: URL) -> UInt64? {
-        var directory = url
-        while true {
-            if let attributes = try? FileManager.default.attributesOfFileSystem(forPath: directory.path),
-               let size = attributes[.systemFreeSize] as? NSNumber { return size.uint64Value }
-            let parent = directory.deletingLastPathComponent()
-            if parent.path == directory.path || parent.path.isEmpty { return nil }
-            directory = parent
-        }
-    }
-
     private struct FileSizes {
         private struct Size {
             let bytes: UInt64
@@ -252,7 +245,9 @@ public struct HuggingFaceCache: Sendable {
     }
 
     private struct Metadata {
-        var type = "Unknown type"
+        private var inferredType: String?
+        var type: String { inferredType ?? (formats.contains("GGUF") ? "Language model (GGUF)" : "Unknown type") }
+        var hasModelFiles = false
         var formats = Set<String>()
         var format: String? { formats.isEmpty ? nil : formats.sorted().joined(separator: ", ") }
         var precision: String?
@@ -260,12 +255,22 @@ public struct HuggingFaceCache: Sendable {
 
         mutating func observe(filename: String) {
             if filename.hasSuffix(".gguf") {
+                hasModelFiles = true
                 formats.insert("GGUF")
+                classify(filename)
                 if precision == nil, let range = filename.range(of: #"(?:^|[_.-])q[2-8](?=[_.-])"#, options: .regularExpression) {
                     precision = "\(filename[range].last ?? "?")-bit"
                 }
             }
-            if filename.hasSuffix(".safetensors") { formats.insert("Safetensors") }
+            if filename.hasSuffix(".safetensors") {
+                hasModelFiles = true
+                formats.insert("Safetensors")
+            }
+            if ["pytorch_model", "model", "consolidated", "diffusion_pytorch_model"].contains(where: filename.hasPrefix),
+               [".bin", ".pt", ".pth", ".ckpt", ".onnx", ".h5"].contains(where: filename.hasSuffix) {
+                hasModelFiles = true
+            }
+            if [".onnx", ".ckpt"].contains(where: filename.hasSuffix) { hasModelFiles = true }
         }
 
         mutating func observe(_ data: Data, filename: String) {
@@ -282,6 +287,7 @@ public struct HuggingFaceCache: Sendable {
             }
             guard let json = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else { return }
             if let kind = json["model_type"] as? String { classify(kind) }
+            if let tag = json["pipeline_tag"] as? String { classify(tag) }
             if let names = json["architectures"] as? [String] {
                 for name in names.prefix(8) { classify(name) }
             }
@@ -299,17 +305,20 @@ public struct HuggingFaceCache: Sendable {
 
         private mutating func classify(_ raw: String) {
             let value = raw.lowercased()
-            if value.contains("diffusion") || value.contains("text-to-image") || value.contains("image-to-image") ||
-                value.contains("flux") || value.contains("zimage") {
-                type = "Image model"
-            } else if type == "Unknown type" {
-                if value.contains("causallm") || value.contains("text-generation") ||
-                    ["llama", "mistral", "qwen2", "qwen3", "gemma", "gpt2"].contains(value) {
-                    type = "Language model"
-                } else if value.contains("whisper") || value.contains("audio") || value.contains("speech") {
-                    type = "Audio model"
+            if ["diffusion", "text-to-image", "image-to-image", "flux", "zimage", "z-image", "sdxl"]
+                .contains(where: value.contains) {
+                inferredType = "Image model"
+            } else if inferredType != "Image model",
+                      ["whisper", "audio", "speech", "musicgen"].contains(where: value.contains) {
+                inferredType = "Audio model"
+            } else if inferredType == nil {
+                let families = ["llama", "mistral", "mixtral", "qwen", "gemma", "gpt", "phi", "deepseek", "falcon",
+                                "olmo", "granite", "cohere", "starcoder", "smollm", "glm", "minicpm", "t5", "bart", "mamba"]
+                if ["causallm", "text-generation", "text2text-generation", "image-text-to-text"].contains(where: value.contains) ||
+                    families.contains(where: value.hasPrefix) {
+                    inferredType = "Language model"
                 } else if value.contains("feature-extraction") || value.contains("sentence-similarity") {
-                    type = "Embedding model"
+                    inferredType = "Embedding model"
                 }
             }
         }
@@ -319,6 +328,25 @@ public struct HuggingFaceCache: Sendable {
                 CharacterSet(charactersIn: "\"'")
             ))
             return value.isEmpty || value.rangeOfCharacter(from: .controlCharacters) != nil ? nil : value
+        }
+    }
+}
+
+public struct ModelVolumeSpace: Equatable, Sendable {
+    public let volume: UInt64
+    public let freeBytes: UInt64
+
+    public static func read(at url: URL) -> Self? {
+        var directory = url
+        while true {
+            if let attributes = try? FileManager.default.attributesOfFileSystem(forPath: directory.path),
+               let volume = attributes[.systemNumber] as? NSNumber,
+               let bytes = attributes[.systemFreeSize] as? NSNumber {
+                return Self(volume: volume.uint64Value, freeBytes: bytes.uint64Value)
+            }
+            let parent = directory.deletingLastPathComponent()
+            if parent.path == directory.path || parent.path.isEmpty { return nil }
+            directory = parent
         }
     }
 }

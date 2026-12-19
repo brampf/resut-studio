@@ -160,6 +160,7 @@ final class StudioModel {
         confirmStop = false
         connectionError = nil
         connectionRevision += 1
+        models.cancelStoreCheck()
         externalJob = nil
         externalJobID = nil
         daemon = nil
@@ -176,7 +177,7 @@ final class StudioModel {
                 }
             }
             selection = checked
-            if let client = checked.client { await models.readStore(client) }
+            if let client = checked.client { models.checkStore(client) }
         } catch {
             if !Task.isCancelled {
                 selection = .unavailable(.unavailable(error.localizedDescription))

@@ -81,6 +81,52 @@ final class MockCLITests: XCTestCase {
         XCTAssertEqual(removed?.totalBytes, 0)
     }
 
+    func testOfflineInstallationChecksAgainAndNeverStartsDownload() async throws {
+        let harness = try Harness("models")
+        defer { harness.remove() }
+        let model = try XCTUnwrap(CatalogModel.supported.first)
+        let client = harness.client
+        let files = FileManager.default
+        let snapshot = harness.root.appending(path: "hub/models--black-forest-labs--FLUX.2-klein-4B/snapshots/\(model.revision)")
+        let asset = snapshot.appending(path: "tokenizer/tokenizer.json")
+        try files.createDirectory(at: asset.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data().write(to: asset)
+        try Data().write(to: harness.data.appending(path: "record-commands"))
+        let plan = try await client.modelDownloadPlan(source: model.model, precisions: ["bf16"])
+        XCTAssertTrue(plan.canInstallFromCache)
+        try files.removeItem(at: asset)
+        do {
+            try await client.downloadModel(plan, cancellation: ModelTransferCancellation()) { _ in }
+            XCTFail("An offline installation requires another check if a cached file disappears.")
+        } catch EngineFailure.modelFilesChanged {}
+        XCTAssertFalse(files.fileExists(atPath: harness.root.appending(path: "store").path))
+
+        try Data().write(to: asset)
+        try await client.downloadModel(plan, cancellation: ModelTransferCancellation()) { _ in }
+        let installed = try await client.models()
+        let repeatPlan = try await client.modelDownloadPlan(source: model.model, precisions: ["bf16"])
+        XCTAssertTrue(repeatPlan.alreadyInstalled)
+        let mixed = try await client.modelDownloadPlan(source: model.model, precisions: ["bf16", "u8"])
+        XCTAssertEqual(mixed.precisionsToAdd(inventory: installed), ["u8"])
+        let log = try String(contentsOf: harness.data.appending(path: "commands"), encoding: .utf8)
+        XCTAssertTrue(log.contains("model import"))
+        XCTAssertTrue(log.contains("model convert"))
+        XCTAssertTrue(log.split(separator: "\n").filter { $0.hasPrefix("model download") }.allSatisfy { $0.contains("--plan") })
+    }
+
+    func testModelInventoryReportsRehashAndCanBeCancelled() async throws {
+        let harness = try Harness("models-list-wait")
+        defer { harness.remove() }
+        let cancellation = ModelTransferCancellation()
+        do {
+            _ = try await harness.client.models(cancellation: cancellation) { event in
+                XCTAssertEqual(event.phase, .rehash)
+                cancellation.interrupt()
+            }
+            XCTFail("Expected cancellation while checking model files.")
+        } catch is CancellationError {}
+    }
+
     func testSourceEngineFirstRunAndUnusableSelections() async throws {
         let harness = try Harness()
         defer { harness.remove() }

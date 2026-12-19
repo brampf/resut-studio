@@ -68,11 +68,13 @@ Optimized precision, OS and hardware coverage are listed in the
 
 Open **Models** beside the model picker or press Command-Shift-M. Studio supports
 the pinned FLUX.2 Klein 4B and Z-Image-Turbo bundles. Paste a Hugging Face link or
-enter an `owner/name`, choose one or more precisions, and click **Plan Download**.
-The offline plan shows the license, local cache reuse, transfer and free space.
-Click **Download** to proceed. If the files are in the cache, the plan shows
-that a transfer is unnecessary. Cancel a transfer to keep the staged files for
-**Resume Download**. Closing Models leaves the operation running.
+enter an `owner/name`, choose one or more precisions, and click **Check Link**.
+The check shows the license, local cache reuse, transfer and free space. On an
+installed model, **Add Precision…** preselects the missing precisions.
+Choose **Install** to use local files or **Download and Install** to transfer
+the displayed amount. If local files disappear before installation, check the
+link again. Cancel a transfer to keep staged files for **Resume Download and
+Install**. Closing Models leaves the operation running.
 
 The Engine can download while it runs. If publication or removal needs a
 stopped daemon, Studio asks before stopping the idle Engine and restarts it
