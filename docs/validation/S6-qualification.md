@@ -98,7 +98,7 @@ from source and are not byte-identical across directories.
 | Mac mini M5 Pro, 64 GB, macOS 27.3 | [Final review result](#final-review-result): core, UI and real-Engine checks with FLUX.2 Klein 4B and Z-Image-Turbo in BF16, Standard and Minimal Engine builds, and a second account. | VoiceOver listening and system accessibility settings. |
 | Mac mini M5 Pro, 64 GB, macOS 27.2.1 | S2 generated both models with BF16. [S2 GPU evidence](S2-generation-client.md#gpu-core). | S6 candidate runtime. |
 | macOS 27.0, other macOS 27 builds and earlier Apple Silicon chips | Deployment target is 27.0. | Physical support unverified. Hosted macOS 27 is documented by GitHub and has no run result. |
-| Other configurations | The mock exercises optimized U4 capabilities. | U4, U8, Observable and Research Engines remain unverified for Studio. Intel and macOS earlier than 27 are outside the build target. |
+| Other configurations | FLUX.2 Klein 4B in U8 and U4 on the reference Mac, in the [S9 review](../../PLAN.md#s9--model-manager). | Z-Image-Turbo in U8 and U4, and Observable and Research Engines, remain unverified for Studio. Intel and macOS earlier than 27 are outside the build target. |
 
 ## Reviewer checks
 

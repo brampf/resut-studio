@@ -60,7 +60,7 @@ changes bump the minor version and document migration, and compatible fixes
 bump the patch version.
 
 FLUX.2 Klein 4B and Z-Image-Turbo were exercised with BF16 on the reference
-Mac. Available models, precision and sizes come from the running Engine.
+Mac, and FLUX.2 Klein 4B also in 8-bit and 4-bit. Available models, precision and sizes come from the running Engine.
 Optimized precision, OS and hardware coverage are listed in the
 [qualification matrix](docs/validation/S6-qualification.md#support-matrix).
 
