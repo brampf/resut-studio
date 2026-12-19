@@ -673,6 +673,18 @@ does not depend on Engine internals for any of them.
 - **Outcome:** requested by the user on 2026-12-19 before the first public release: a lean,
   native macOS 27 app with a light touch of the icon's style.
 - **Design:** [DESIGN.md](DESIGN.md) with a runnable reference, selected by the user.
+- **Part 1 candidate:** `46f34c2` implements the native main window, Create
+  lifecycle, image history and inspector. The
+  [mock launch commands and native choices](docs/validation/S10-main-window.md)
+  cover the eight design scenes.
+- **Part 1 checks:** 48 core and mock tests passed with one real-Engine opt-in
+  skip through the documented direct XCTest fallback. Debug, Release and UI
+  `build-for-testing` passed. No UI suite, real Engine or GPU run was performed.
+  The isolated S10 launch and an isolated S9 baseline both aborted at launch
+  in this execution environment. Running-app layout, keyboard focus, sharing
+  and VoiceOver still need reviewer confirmation.
+- **Part 2 remaining:** redesign Models and Settings, update README and
+  CHANGELOG, and run independent review of the complete milestone.
 - **Release gate:** publication waits for this milestone.
 
 ## Decisions for the user
