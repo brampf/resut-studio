@@ -105,6 +105,8 @@ struct PromptBar: View {
         }.max { Double($0.width) * Double($0.height) < Double($1.width) * Double($1.height) }
     }
 
+    private var promptControlColor: Color { Color(nsColor: .secondaryLabelColor) }
+
     private var modelMenu: some View {
         Menu {
             ModelChoices(studio: studio)
@@ -113,9 +115,10 @@ struct PromptBar: View {
             Label {
                 Text(modelLabel).lineLimit(1).truncationMode(.tail)
             } icon: { Image(systemName: "cube") }
-            .foregroundStyle(.secondary)
+            .foregroundStyle(promptControlColor)
         }
         .menuStyle(.borderlessButton)
+        .tint(promptControlColor)
         .modifier(PromptControlHover())
         .layoutPriority(1)
         .accessibilityLabel("Model")
@@ -137,6 +140,7 @@ struct PromptBar: View {
                     .lineLimit(1).fixedSize()
                 Image(systemName: tooLarge ? "exclamationmark.triangle" : "rectangle")
             }
+            .foregroundStyle(promptControlColor)
         }
         .buttonStyle(.borderless)
         .modifier(PromptControlHover())
@@ -151,6 +155,7 @@ struct PromptBar: View {
             studio.promptControls = studio.promptControls == .options ? nil : .options
         } label: {
             Label("More Options", systemImage: "slider.horizontal.3").labelStyle(.iconOnly)
+                .foregroundStyle(promptControlColor)
         }
         .buttonStyle(.borderless)
         .modifier(PromptControlHover())
@@ -274,8 +279,7 @@ private struct PromptControlHover: ViewModifier {
     @State private var hovered = false
 
     func body(content: Content) -> some View {
-        content.foregroundStyle(.secondary)
-            .padding(.horizontal, 4)
+        content.padding(.horizontal, 4)
             .padding(.vertical, 3)
             .background(hovered ? Color.primary.opacity(0.08) : .clear, in: .rect(cornerRadius: 6))
             .onHover { hovered = $0 }

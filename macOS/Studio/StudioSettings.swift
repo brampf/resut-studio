@@ -6,6 +6,7 @@ struct StudioSettings: View {
     private enum Pane: Hashable { case engine, storage }
     @Bindable var studio: StudioModel
     @State private var pane = Pane.engine
+    @State private var paneHeights: [Pane: CGFloat] = [:]
     @State private var advanced = false
     @State private var editing: EngineConfiguration.Override?
     @State private var draft = ""
@@ -16,10 +17,13 @@ struct StudioSettings: View {
 
     var body: some View {
         TabView(selection: $pane) {
-            engine.tabItem { Label("Engine", systemImage: "gearshape") }.tag(Pane.engine)
-            storage.tabItem { Label("Storage", systemImage: "internaldrive") }.tag(Pane.storage)
+            sizedPane(.engine) { engine }
+                .tabItem { Label("Engine", systemImage: "gearshape") }.tag(Pane.engine)
+            sizedPane(.storage) { storage }
+                .tabItem { Label("Storage", systemImage: "internaldrive") }.tag(Pane.storage)
         }
-        .frame(width: 540, height: 390)
+        .frame(width: 540, height: paneHeights[pane] ?? 270)
+        .fixedSize(horizontal: false, vertical: true)
         .disabled(applying)
         .onAppear {
             #if DEBUG
@@ -42,83 +46,102 @@ struct StudioSettings: View {
         }
     }
 
+    private func sizedPane<Content: View>(_ pane: Pane, @ViewBuilder content: () -> Content) -> some View {
+        content()
+            .padding(16)
+            .frame(maxWidth: .infinity, alignment: .topLeading)
+            .fixedSize(horizontal: false, vertical: true)
+            .onGeometryChange(for: CGFloat.self, of: { ceil($0.size.height) }) { height in
+                paneHeights[pane] = height
+            }
+    }
+
     private var engine: some View {
-        Form {
-            Section {
-                LabeledContent("Status") {
-                    HStack {
-                        Text(engineStatus).foregroundStyle(.secondary)
-                        if let current = studio.daemon {
-                            if current.state == .stopped {
-                                Button("Start") { Task { await studio.start() } }
+        VStack(spacing: 12) {
+            GroupBox {
+                VStack(alignment: .leading, spacing: 6) {
+                    LabeledContent("Status") {
+                        HStack {
+                            Text(engineStatus).foregroundStyle(.secondary)
+                            if let current = studio.daemon {
+                                if current.state == .stopped {
+                                    Button("Start") { Task { await studio.start() } }
+                                        .disabled(studio.busy)
+                                } else if current.state == .ready {
+                                    Button("Stop") {
+                                        if current.hasWork { confirmStop = true }
+                                        else { Task { await studio.requestStop() } }
+                                    }
                                     .disabled(studio.busy)
-                            } else if current.state == .ready {
-                                Button("Stop") {
-                                    if current.hasWork { confirmStop = true }
-                                    else { Task { await studio.requestStop() } }
                                 }
-                                .disabled(studio.busy)
                             }
                         }
                     }
-                }
-                Text("Starts when you create an image and stays on after you quit Studio.")
-                    .font(.caption).foregroundStyle(.secondary)
-            }
-            Section("Connected Engine") {
-                if let identity = studio.identity {
-                    LabeledContent("Version", value: identity.engineVersion)
-                    LabeledContent("Build", value: identity.variant.capitalized)
-                        .help(identity.displayName)
-                }
-                LabeledContent("Location") {
-                    Text(studio.configuration.cliPath.isEmpty ? "No Engine selected" : studio.configuration.cliPath)
-                        .lineLimit(1).truncationMode(.middle)
-                        .foregroundStyle(.secondary)
-                        .help(studio.configuration.cliPath)
-                    Button("Change…") { Task { await studio.chooseEngine() } }
-                        .accessibilityLabel("Change Engine Location")
-                        .disabled(locked)
-                }
-                if let issue = studio.selectionError ?? studio.error {
-                    Text(issue).foregroundStyle(.secondary)
-                        .help(studio.issueDetail ?? issue)
-                }
-            }
-            Section {
-                DisclosureGroup("Advanced", isExpanded: $advanced) {
-                    setting(.dataRoot)
-                    setting(.runtimeRoot)
-                    setting(.memoryBudget)
-                    Text("Restart the Engine after changing these options.")
+                    Text("Starts when you create an image and stays on after you quit Studio.")
                         .font(.caption).foregroundStyle(.secondary)
                 }
             }
+            GroupBox("Connected Engine") {
+                VStack(alignment: .leading, spacing: 8) {
+                    if let identity = studio.identity {
+                        LabeledContent("Version", value: identity.engineVersion)
+                        LabeledContent("Build", value: identity.variant.capitalized)
+                            .help(identity.displayName)
+                    }
+                    let path = studio.configuration.cliPath
+                    locationRow("Location", path: path, display: path.isEmpty ? "No Engine selected" : path) {
+                        Button("Change…") { Task { await studio.chooseEngine() } }
+                            .accessibilityLabel("Change Engine Location")
+                    }
+                    if let issue = studio.selectionError ?? studio.error {
+                        Text(issue).foregroundStyle(.secondary).help(studio.issueDetail ?? issue)
+                    }
+                }
+            }
+            GroupBox {
+                DisclosureGroup("Advanced", isExpanded: $advanced) {
+                    VStack(alignment: .leading, spacing: 8) {
+                        setting(.dataRoot)
+                        setting(.runtimeRoot)
+                        setting(.memoryBudget)
+                        Text("Restart the Engine after changing these options.")
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                    .padding(.top, 8)
+                }
+            }
         }
-        .formStyle(.grouped)
     }
 
     private var storage: some View {
-        Form {
-            Section {
-                setting(.modelStore, location: studio.configuration.modelStoreVolumeLocation.path,
-                        size: studio.models.installed.map { _ in ModelStorageText.bytes(studio.models.storeBytes) })
-                setting(.huggingFaceCache, location: studio.configuration.huggingFaceCache.path,
-                        size: studio.models.cache.map { ModelStorageText.bytes($0.bytes) })
-                Text("Other apps may use the Hugging Face cache. Studio and the Engine use the same folder.")
-                    .font(.caption).foregroundStyle(.secondary)
-            }
-            Section("History") {
-                LabeledContent("Saved prompts and previews") {
-                    Text(studio.history.count.formatted()).foregroundStyle(.secondary)
-                    Button("Clear…", role: .destructive) { clearHistory = true }
-                        .accessibilityLabel("Clear History")
-                        .disabled(studio.history.isEmpty)
+        let store = studio.configuration.modelStoreVolumeLocation
+        let cache = studio.configuration.huggingFaceCache
+        return VStack(spacing: 12) {
+            GroupBox {
+                VStack(alignment: .leading, spacing: 8) {
+                    setting(.modelStore, location: store,
+                            standard: EngineConfiguration().modelStoreVolumeLocation,
+                            size: studio.models.installed.map { _ in ModelStorageText.bytes(studio.models.storeBytes) })
+                    Divider()
+                    setting(.huggingFaceCache, location: cache,
+                            standard: HuggingFaceCache.root(environment: [:]),
+                            size: studio.models.cache.map { ModelStorageText.bytes($0.bytes) })
+                    Text("Other apps may use the Hugging Face cache. Studio and the Engine use the same folder.")
+                        .font(.caption).foregroundStyle(.secondary)
                 }
-                if let error = studio.historyError { Text(error).foregroundStyle(.secondary) }
+            }
+            GroupBox("History") {
+                VStack(alignment: .leading, spacing: 6) {
+                    LabeledContent("Saved prompts and previews") {
+                        Text(studio.history.count.formatted()).foregroundStyle(.secondary)
+                        Button("Clear…", role: .destructive) { clearHistory = true }
+                            .accessibilityLabel("Clear History")
+                            .disabled(studio.history.isEmpty)
+                    }
+                    if let error = studio.historyError { Text(error).foregroundStyle(.secondary) }
+                }
             }
         }
-        .formStyle(.grouped)
         .task(id: studio.configuration) { await studio.models.refresh(using: studio) }
     }
 
@@ -136,23 +159,38 @@ struct StudioSettings: View {
 
     private var locked: Bool { studio.busy || studio.models.locksConfiguration }
 
-    private func setting(_ setting: EngineConfiguration.Override, location: String? = nil, size: String? = nil) -> some View {
-        let path = studio.configuration.overrides[setting.rawValue]
-        let value = location ?? (path?.isEmpty == false ? path : nil)
-        return LabeledContent(title(setting)) {
-            VStack(alignment: .trailing, spacing: 3) {
-                if let size { Text(size).foregroundStyle(.secondary) }
-                Text(value ?? "Engine default").lineLimit(1).truncationMode(.middle).foregroundStyle(.secondary)
-                    .help(value ?? setting.rawValue)
-            }
+    private func setting(_ setting: EngineConfiguration.Override, location: URL? = nil,
+                         standard: URL? = nil, size: String? = nil) -> some View {
+        let value = studio.configuration.overrides[setting.rawValue, default: ""]
+        let path = location?.path ?? value
+        let isStandard = standard != nil && location?.standardizedFileURL == standard?.standardizedFileURL
+        let display = isStandard ? "Standard location" : path.isEmpty ? "Engine default" : path
+        return locationRow(title(setting), path: path, display: display, size: size) {
             Button("Change…") {
-                draft = path ?? ""
+                draft = value
                 error = nil
                 editing = setting
             }
             .accessibilityLabel("Change \(title(setting))")
             .help(setting.rawValue)
-            .disabled(locked)
+        }
+    }
+
+    private func locationRow<Action: View>(_ title: String, path: String, display: String, size: String? = nil,
+                                           @ViewBuilder action: () -> Action) -> some View {
+        HStack(spacing: 12) {
+            VStack(alignment: .leading, spacing: 3) {
+                Text(title)
+                Text(display)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                    .help(path)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            if let size { Text(size).foregroundStyle(.secondary).fixedSize() }
+            action().fixedSize().disabled(locked)
         }
     }
 

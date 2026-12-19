@@ -4,6 +4,8 @@
   classes = {};
   objectVersion = 56;
   objects = {
+		000000000000000000000084 = {isa = PBXFileReference; lastKnownFileType = image.jpeg; path = "../design/ui/samples/pear-1.jpg"; sourceTree = SOURCE_ROOT; };
+		000000000000000000000085 = {isa = PBXBuildFile; fileRef = 000000000000000000000084; };
 		000000000000000000000082 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StudioSettings.swift; sourceTree = "<group>"; };
 		000000000000000000000083 = {isa = PBXBuildFile; fileRef = 000000000000000000000082; };
 		000000000000000000000080 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StudioEye.swift; sourceTree = "<group>"; };
@@ -41,11 +43,11 @@
 		000000000000000000000054 = {isa = XCBuildConfiguration; buildSettings = { PRODUCT_NAME = "$(TARGET_NAME)"; GENERATE_INFOPLIST_FILE = YES; PRODUCT_BUNDLE_IDENTIFIER = "$(STUDIO_BUNDLE_IDENTIFIER).core-tests"; LD_RUNPATH_SEARCH_PATHS = "$(inherited) @loader_path/../../.."; SWIFT_OPTIMIZATION_LEVEL = "-Onone"; DEBUG_INFORMATION_FORMAT = dwarf; ENABLE_TESTABILITY = YES; }; name = "UI Testing"; };
 		000000000000000000000055 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StudioJourneys.swift; sourceTree = "<group>"; };
 		000000000000000000000056 = {isa = PBXBuildFile; fileRef = 000000000000000000000055; };
-		000000000000000000000057 = {isa = PBXGroup; children = (000000000000000000000055,); path = UITests; sourceTree = "<group>"; };
+		000000000000000000000057 = {isa = PBXGroup; children = (000000000000000000000055, 000000000000000000000084,); path = UITests; sourceTree = "<group>"; };
 		000000000000000000000058 = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; path = ResutStudioUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; includeInIndex = 0; };
 		000000000000000000000059 = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (000000000000000000000056,); runOnlyForDeploymentPostprocessing = 0; };
 		00000000000000000000005A = {isa = PBXBuildFile; fileRef = 000000000000000000000035; };
-		00000000000000000000005B = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (00000000000000000000005A,); runOnlyForDeploymentPostprocessing = 0; };
+		00000000000000000000005B = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (00000000000000000000005A, 000000000000000000000085,); runOnlyForDeploymentPostprocessing = 0; };
 		00000000000000000000005D = {isa = PBXShellScriptBuildPhase; buildActionMask = 2147483647; files = (); inputPaths = ("$(BUILT_PRODUCTS_DIR)/ResutStudioMockCLI",); outputPaths = ("$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/mock-engine/resut", "$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/mock-engine/resutd", "$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/mock-engine/mlx.metallib",); name = "Assemble Mock Engine"; runOnlyForDeploymentPostprocessing = 0; shellPath = /bin/sh; shellScript = "set -e\nmkdir -p \"$(dirname \"$SCRIPT_OUTPUT_FILE_0\")\"\ncp \"$SCRIPT_INPUT_FILE_0\" \"$SCRIPT_OUTPUT_FILE_0\"\ncp \"$SCRIPT_INPUT_FILE_0\" \"$SCRIPT_OUTPUT_FILE_1\"\n: > \"$SCRIPT_OUTPUT_FILE_2\"\n"; };
 		00000000000000000000005E = {isa = PBXContainerItemProxy; containerPortal = 00000000000000000000000D; proxyType = 1; remoteGlobalIDString = 000000000000000000000012; remoteInfo = "Resut Studio"; };
 		00000000000000000000005F = {isa = PBXTargetDependency; target = 000000000000000000000012; targetProxy = 00000000000000000000005E; };

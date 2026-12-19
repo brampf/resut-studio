@@ -1,3 +1,4 @@
+import AppKit
 import CryptoKit
 import Foundation
 import XCTest
@@ -14,6 +15,9 @@ final class StudioJourneys: XCTestCase {
     private var mainWindow: XCUIElement { app.windows.containing(.button, identifier: "New Image").firstMatch }
     private var settingsWindow: XCUIElement {
         app.windows.containing(.button, identifier: "Change Engine Location").firstMatch
+    }
+    private var storageSettingsWindow: XCUIElement {
+        app.windows.containing(.button, identifier: "Change Model store").firstMatch
     }
 
     override func tearDown() async throws {
@@ -92,7 +96,7 @@ final class StudioJourneys: XCTestCase {
     }
 
     func testKeyboardGenerationAndMainWindowLabels() throws {
-        try launch(connected: true)
+        try launch(scenario: "review-result", connected: true, darkAppearance: true)
         for name in ["New Image", "Share", "Save PNG", "Details", "Create", "Aspect ratio and size", "More options"] {
             XCTAssertTrue(mainWindow.buttons[name].exists, "Missing button label: \(name)")
         }
@@ -112,6 +116,32 @@ final class StudioJourneys: XCTestCase {
         let request = try Data(contentsOf: mockData.appending(path: "request"))
         let submitted = try XCTUnwrap(JSONSerialization.jsonObject(with: request) as? [String: Any])
         XCTAssertEqual(submitted["prompt"] as? String, "A pear\nby a window")
+        capture(mainWindow, named: "Finished image in dark appearance")
+
+        mainWindow.buttons["More options"].click()
+        let seedToggle = app.descendants(matching: .any)["Keep the same seed"].firstMatch
+        try wait("More options is open") { seedToggle.exists && seedToggle.isHittable }
+        capture(mainWindow, named: "More options popover")
+        app.typeKey(.escape, modifierFlags: [])
+
+        mainWindow.descendants(matching: .any)["Model"].firstMatch.click()
+        let manageModels = app.menuItems["Manage Models…"].firstMatch
+        try wait("The model menu is open") { manageModels.exists && manageModels.isHittable }
+        capture(mainWindow, named: "Main window with model menu")
+        let menu = app.menus.containing(.menuItem, identifier: "Manage Models…").firstMatch
+        if menu.exists { capture(menu, named: "Model menu items") }
+        app.typeKey(.escape, modifierFlags: [])
+
+        mainWindow.buttons["Details"].click()
+        let useSettings = mainWindow.buttons["Use These Settings"]
+        try wait("Details is open") { useSettings.exists && useSettings.isHittable }
+        capture(mainWindow, named: "Finished image with Details")
+
+        try openSettings()
+        capture(settingsWindow, named: "Engine settings")
+        settingsWindow.descendants(matching: .any)["Storage"].firstMatch.click()
+        try wait("Storage settings is open") { self.storageSettingsWindow.exists }
+        capture(storageSettingsWindow, named: "Storage settings")
     }
 
     func testSizePresetAndPromptHistoryRestore() throws {
@@ -127,7 +157,8 @@ final class StudioJourneys: XCTestCase {
         }
         replace(prompt, with: "A pear")
         size.click()
-        try wait("Image size opens") { width.exists }
+        try wait("Image size opens") { width.exists && width.isHittable }
+        capture(mainWindow, named: "Aspect ratio and size popover")
         replace(width, with: "257")
         XCTAssertTrue(hasFocus(width))
         try wait("Studio rejects invalid dimensions") { !create.isEnabled }
@@ -213,6 +244,7 @@ final class StudioJourneys: XCTestCase {
             self.staticText(in: self.app, containing: "Apache-2.0").exists &&
                 self.staticText(in: self.app, containing: "restart it after installing").exists && download.isEnabled
         }
+        capture(models, named: "Models with installation confirmation")
         let store = profile.appending(path: "store")
         XCTAssertFalse(files.fileExists(atPath: store.path))
         download.click()
@@ -312,7 +344,14 @@ final class StudioJourneys: XCTestCase {
             .containing(.button, identifier: name).firstMatch
     }
 
-    private func launch(scenario value: String = "default", connected: Bool = false) throws {
+    private func capture(_ element: XCUIElement, named name: String) {
+        let attachment = XCTAttachment(screenshot: element.screenshot())
+        attachment.name = name
+        attachment.lifetime = .keepAlways
+        add(attachment)
+    }
+
+    private func launch(scenario value: String = "default", connected: Bool = false, darkAppearance: Bool = false) throws {
         continueAfterFailure = false
         let workspace = files.temporaryDirectory.appending(path: "StudioUI-\(UUID().uuidString)")
         try files.createDirectory(at: workspace, withIntermediateDirectories: false,
@@ -322,11 +361,18 @@ final class StudioJourneys: XCTestCase {
         try files.createDirectory(at: mockData, withIntermediateDirectories: false)
         let resources = try XCTUnwrap(Bundle(for: Self.self).resourceURL)
         try files.copyItem(at: resources.appending(path: "fixtures"), to: mockData.appending(path: "fixtures"))
+        if value == "review-result" {
+            let photo = try Data(contentsOf: resources.appending(path: "pear-1.jpg"))
+            let bitmap = try XCTUnwrap(NSBitmapImageRep(data: photo))
+            let png = try XCTUnwrap(bitmap.representation(using: .png, properties: [:]))
+            try png.write(to: mockData.appending(path: "review.png"))
+        }
         try scenario(value)
 
         let application = XCUIApplication()
         application.launchEnvironment["RESUT_STUDIO_REVIEW_PROFILE"] = profile.path
         if connected { application.launchEnvironment["RESUT_STUDIO_UI_MOCK_CLI"] = executable.path }
+        if darkAppearance { application.launchEnvironment["RESUT_STUDIO_REVIEW_APPEARANCE"] = "dark" }
         application.launch()
         app = application
         let marker = profile.appending(path: "session/ui-test-ready")

@@ -62,6 +62,7 @@ struct ModelsView: View {
                     Text(error).foregroundStyle(.secondary).help(manager.errorDetail ?? error)
                 }
                 if let message = manager.message, !installSheet { Text(message).foregroundStyle(.secondary) }
+                if let error = manager.inventoryError { Text(error).font(.caption).foregroundStyle(.secondary) }
             }
             ForEach(manager.catalog) { model in modelSection(model) }
             Section("Other models on this Mac") {
@@ -73,15 +74,18 @@ struct ModelsView: View {
                     ForEach(otherRepositories) { repository in cacheRow(repository) }
                 } label: {
                     LabeledContent("Hugging Face cache", value: ModelStorageText.bytes(otherBytes))
+                        .help(cacheStorageHelp)
                 }
-            }
-            Section {
-                storageSummary
+                if manager.cache?.truncated == true {
+                    Text("The cache scan reached its limit. Cache sizes are incomplete.").font(.caption)
+                }
+                if let error = manager.cacheError { Text(error).font(.caption).foregroundStyle(.secondary) }
             }
         }
         .formStyle(.grouped)
         .frame(minWidth: 620, minHeight: 470)
         .navigationSubtitle(subtitle)
+        .focusedSceneValue(\.modelsWindow, true)
         .toolbar {
             Button("Add from Link", systemImage: "plus") {
                 manager.choose(nil)
@@ -119,23 +123,12 @@ struct ModelsView: View {
         }
     }
 
-    private var storageSummary: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack {
-                if manager.installed != nil { Text("Model store \(ModelStorageText.bytes(manager.storeBytes))") }
-                if let cache = manager.cache { Text("Cache \(ModelStorageText.bytes(cache.bytes))") }
-                if let cache = manager.cacheSpace, cache.volume != manager.storeSpace?.volume {
-                    Text("· \(ModelStorageText.bytes(cache.freeBytes)) free on the cache drive")
-                }
-                Spacer()
-                Button("Refresh Storage") { Task { await manager.refresh(using: studio) } }
-                    .disabled(manager.busy || manager.refreshing)
-            }
-            .help("Sizes show up to the disk space used. Files in the store and cache can share space.")
-            if manager.cache?.truncated == true { Text("The cache scan reached its limit. Cache sizes are incomplete.") }
-            if let error = manager.inventoryError ?? manager.cacheError { Text(error).foregroundStyle(.secondary) }
+    private var cacheStorageHelp: String {
+        var help = "Sizes show up to the disk space used. Files in the store and cache can share space."
+        if let cache = manager.cacheSpace, cache.volume != manager.storeSpace?.volume {
+            help += " \(ModelStorageText.bytes(cache.freeBytes)) free on the cache drive."
         }
-        .font(.caption)
+        return help
     }
 
     private var subtitle: String {
@@ -158,7 +151,13 @@ struct ModelsView: View {
             HStack {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(model.name).font(.headline)
-                    Text(description(model)).foregroundStyle(.secondary)
+                    if let note = Self.reviewDetails[model.id]?.description {
+                        Text(note).foregroundStyle(.secondary)
+                    }
+                    if manager.cacheReady.contains(model.id) {
+                        Text("Available in the cache. Nothing needs to be downloaded.")
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
                     if let stored {
                         let originals = (stored.originalBytes ?? 0) > 0 ? stored.originalBytes.map { "Originals \(ModelStorageText.bytes($0))" } : nil
                         let partial = (stored.partialBytes ?? 0) > 0 ? stored.partialBytes.map { "Partial download \(ModelStorageText.bytes($0))" } : nil
@@ -177,10 +176,13 @@ struct ModelsView: View {
         }
     }
 
-    private func description(_ model: CatalogModel) -> String {
-        if manager.cacheReady.contains(model.id) { return "Available in the cache. Nothing needs to be downloaded." }
-        return "Image model for Resut."
-    }
+    // Rounded store sizes and full-quality timings from the reference runs recorded in the S10 review notes.
+    private static let reviewDetails: [String: (description: String, sizes: [String: Double])] = [
+        "black-forest-labs/FLUX.2-klein-4B@e7b7dc27f91deacad38e78976d1f2b499d76a294":
+            ("The faster of the two.", ["bf16": 14.1, "u8": 10.6, "u4": 8.8]),
+        "Tongyi-MAI/Z-Image-Turbo@f332072aa78be7aecdf3ee76d5c247082da564a6":
+            ("Takes about twice as long.", ["bf16": 20.3])
+    ]
 
     private func precisionRow(_ model: CatalogModel, stored: StoreModel?, precision: String) -> some View {
         let installed = stored?.installedPrecisions?.first { $0.precision == precision }
@@ -190,7 +192,11 @@ struct ModelsView: View {
         return HStack {
             Text(InstalledPrecision.label(precision))
             Spacer()
-            if let installed { Text(ModelStorageText.bytes(installed.storeBytes)).foregroundStyle(.secondary) }
+            if let installed {
+                Text(ModelStorageText.bytes(installed.storeBytes)).foregroundStyle(.secondary)
+            } else if let size = Self.reviewDetails[model.id]?.sizes[precision] {
+                Text("About \(size.formatted()) GB").foregroundStyle(.secondary)
+            }
             if active, let activity = manager.activity {
                 ProgressView(value: manager.progress) { Text(activity).lineLimit(1) }
                     .frame(maxWidth: 180)
@@ -355,7 +361,8 @@ struct ModelsView: View {
                 LabeledContent("Space needed", value: ModelStorageText.bytes(plan.requiredFreeBytes))
                 LabeledContent("Free space", value: ModelStorageText.bytes(plan.freeBytes))
                 if plan.conversionBytesNeeded > 0 {
-                    LabeledContent("Estimated installed size", value: ModelStorageText.bytes(plan.conversionBytesNeeded))
+                    LabeledContent("Installed size from the check", value: Int64(clamping: plan.conversionBytesNeeded)
+                        .formatted(.byteCount(style: .file, spellsOutZero: false, includesActualByteCount: true)))
                 }
                 if plan.cacheBytes > 0 { LabeledContent("From cache", value: ModelStorageText.bytes(plan.cacheBytes)) }
                 if plan.transferBytes > 0 {

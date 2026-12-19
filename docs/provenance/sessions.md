@@ -162,3 +162,12 @@
   vendored contract and tests. The Engine contract and fixture pins are unchanged.
 - Verification used the mock CLI, synthetic folders and an offscreen render of
   the eye. The reviewer’s reference-Mac evidence covers the part 1 candidate.
+
+
+## 2026-12-19 · S10 final polish
+
+- Role: IMPLEMENTATION. Continued from `39360ae` with the reviewer’s timing
+  and store-size observations, Studio source, public Engine documentation
+  and existing mock tests. The Engine contract and fixture pins are unchanged.
+- The retained UI attachments use the existing design pear image and mock
+  Engine state. This session compiled the UI journeys.

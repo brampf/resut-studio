@@ -117,3 +117,26 @@ reference shadows were checked against the reference’s filter settings.
   separate choice before Studio stops it.
 - The high-contrast accent variants are `#39368B` in light appearance and
   `#4D47AD` in dark appearance. Both exceed 4.5:1 against a white label.
+
+
+## Models comparison and installed sizes
+
+The review of `39360ae` supplied the comparison for the pinned models.
+On the reference Mac, one 768 × 512 full-quality image including model
+loading took 16 s with FLUX.2 klein and 30 s with Z-Image Turbo. These
+are single-run observations.
+
+The reviewer supplied these rounded installed conversion sizes from the
+[S9 live run](../../PLAN.md#s9--model-manager). The Models rows show them
+as approximate values. Installation confirmation shows the byte count in
+the current Engine check.
+
+| Model | Full quality | 8-bit | 4-bit |
+| --- | ---: | ---: | ---: |
+| FLUX.2 klein | 14.1 GB | 10.6 GB | 8.8 GB |
+| Z-Image Turbo | 20.3 GB | | |
+
+Press Command-R to refresh the inventory when Models is active. The UI
+journeys retain window screenshots in the test result bundle, including
+the open controls, installation confirmation and both Settings panes.
+The dark appearance journey uses the design’s pear image as mock output.

@@ -122,6 +122,8 @@ private struct DetailsFocusKey: FocusedValueKey {
 }
 
 extension FocusedValues {
+    @Entry var modelsWindow: Bool?
+
     fileprivate var studioDetails: Binding<Bool>? {
         get { self[DetailsFocusKey.self] }
         set { self[DetailsFocusKey.self] = newValue }
@@ -133,6 +135,7 @@ struct StudioCommands: Commands {
     @Environment(\.openWindow) private var openWindow
     @Environment(\.openSettings) private var openSettings
     @FocusedValue(\.studioDetails) private var details
+    @FocusedValue(\.modelsWindow) private var modelsWindow
 
     var body: some Commands {
         CommandGroup(replacing: .newItem) {
@@ -183,6 +186,9 @@ struct StudioCommands: Commands {
         CommandGroup(after: .sidebar) {
             Button("Details") { details?.wrappedValue.toggle() }
                 .disabled(details == nil)
+            Button("Refresh Models") { Task { await studio.models.refresh(using: studio) } }
+                .keyboardShortcut("r")
+                .disabled(modelsWindow != true || studio.models.busy || studio.models.refreshing)
         }
         CommandGroup(after: .windowArrangement) {
             Button("Models") { openWindow(id: "models") }
