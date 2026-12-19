@@ -4,6 +4,142 @@ import XCTest
 @testable import ResutStudioCore
 
 final class MockCLITests: XCTestCase {
+    func testModelPlanCancelResumeFailureStagedOfflineInstallAndTargetedRemoval() async throws {
+        let harness = try Harness("models")
+        defer { harness.remove() }
+        let client = harness.client
+        let model = try XCTUnwrap(CatalogModel.supported.first)
+        let plan = try await client.modelDownloadPlan(source: model.model, precisions: ["bf16", "u8"])
+        XCTAssertEqual(plan.license, "Apache-2.0")
+        XCTAssertEqual(plan.precisions, ["bf16", "u8"])
+        XCTAssertFalse(FileManager.default.fileExists(atPath: harness.root.appending(path: "store").path))
+        do {
+            _ = try await client.modelDownloadPlan(source: "example/unsupported", precisions: ["bf16"])
+            XCTFail("Expected the Engine to offer its supported model catalog.")
+        } catch EngineFailure.command(let failure) {
+            XCTAssertEqual(failure.context.supportedModels, CatalogModel.supported)
+        }
+
+        let identity = try await client.version()
+        _ = try await client.start()
+        let interrupt = ModelTransferCancellation()
+        do {
+            try await client.downloadModel(plan, cancellation: interrupt) { event in
+                XCTAssertEqual(event.phase, .download)
+                XCTAssertEqual(event.completedBytes, 24)
+                interrupt.interrupt()
+            }
+            XCTFail("Expected the Engine to report cancellation.")
+        } catch let failure as StructuredError {
+            XCTAssertEqual(failure.code, .cancelled)
+        }
+        let partial = try await client.models().first
+        XCTAssertEqual(partial?.ready, false)
+        XCTAssertEqual(partial?.partialBytes, 16)
+
+        try harness.scenario("models-failure")
+        do {
+            try await client.downloadModel(plan, cancellation: ModelTransferCancellation()) { _ in }
+            XCTFail("Expected a resumable transfer failure.")
+        } catch let failure as StructuredError {
+            XCTAssertEqual(failure.context.resource, "download_failed")
+        }
+        try harness.scenario("models")
+        do {
+            try await client.downloadModel(plan, cancellation: ModelTransferCancellation()) { _ in }
+            XCTFail("Expected publication to require a stopped Engine.")
+        } catch let failure as StructuredError {
+            XCTAssertEqual(failure.context.resource, "daemon_running")
+        }
+        let deferred = try await client.models().first
+        XCTAssertEqual(deferred?.ready, false)
+        XCTAssertEqual(deferred?.partialBytes, 32)
+        XCTAssertEqual(deferred?.originalBytes, 0)
+        let staged = try await client.modelDownloadPlan(source: model.model, precisions: plan.precisions)
+        XCTAssertEqual(staged.transferBytes, 0)
+        XCTAssertEqual(staged.cacheBytes, 0)
+        XCTAssertEqual(staged.stagedBytes, 32)
+        XCTAssertFalse(staged.alreadyInstalled)
+        let queued = harness.data.appending(path: "queued")
+        try Data().write(to: queued)
+        do {
+            _ = try await client.stopForModelChange(expectedBuild: identity)
+            XCTFail("Store changes must leave queued Engine work alone.")
+        } catch EngineFailure.input(let guidance) {
+            XCTAssertTrue(guidance.contains("idle"))
+        }
+        XCTAssertTrue(FileManager.default.fileExists(atPath: harness.data.appending(path: "running").path))
+        try FileManager.default.removeItem(at: queued)
+        let stopped = try await client.stopForModelChange(expectedBuild: identity)
+        XCTAssertEqual(stopped?.state, .stopped)
+        try Data().write(to: harness.data.appending(path: "record-commands"))
+        try await client.downloadModel(staged, cancellation: ModelTransferCancellation()) { event in
+            XCTAssertNotEqual(event.phase, .download)
+        }
+        let offlineCommands = try String(contentsOf: harness.data.appending(path: "commands"), encoding: .utf8)
+            .split(separator: "\n").filter { $0.hasPrefix("model ") }
+        XCTAssertEqual(offlineCommands.count, 1)
+        XCTAssertTrue(offlineCommands.first?.contains("--offline") == true)
+        let installed = try await client.models().first
+        XCTAssertEqual(installed?.installedPrecisions?.map(\.precision), ["bf16", "u8"])
+        XCTAssertEqual(installed?.partialBytes, 0)
+        try await client.removeModel(model, removal: .precision("u8"))
+        try await client.removeModel(model, removal: .originals)
+        let remaining = try await client.models().first
+        XCTAssertEqual(remaining?.installedPrecisions?.map(\.precision), ["bf16"])
+        XCTAssertEqual(remaining?.originalBytes, 0)
+        try await client.removeModel(model, removal: .everything)
+        let removed = try await client.models().first
+        XCTAssertEqual(removed?.ready, false)
+        XCTAssertEqual(removed?.totalBytes, 0)
+    }
+
+    func testOfflineInstallationChecksAgainAndNeverStartsDownload() async throws {
+        let harness = try Harness("models")
+        defer { harness.remove() }
+        let model = try XCTUnwrap(CatalogModel.supported.first)
+        let client = harness.client
+        let files = FileManager.default
+        let snapshot = harness.root.appending(path: "hub/models--black-forest-labs--FLUX.2-klein-4B/snapshots/\(model.revision)")
+        let asset = snapshot.appending(path: "tokenizer/tokenizer.json")
+        try files.createDirectory(at: asset.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data().write(to: asset)
+        try Data().write(to: harness.data.appending(path: "record-commands"))
+        let plan = try await client.modelDownloadPlan(source: model.model, precisions: ["bf16"])
+        XCTAssertTrue(plan.canInstallFromCache)
+        try files.removeItem(at: asset)
+        do {
+            try await client.downloadModel(plan, cancellation: ModelTransferCancellation()) { _ in }
+            XCTFail("An offline installation requires another check if a cached file disappears.")
+        } catch EngineFailure.modelFilesChanged {}
+        XCTAssertFalse(files.fileExists(atPath: harness.root.appending(path: "store").path))
+
+        try Data().write(to: asset)
+        try await client.downloadModel(plan, cancellation: ModelTransferCancellation()) { _ in }
+        let installed = try await client.models()
+        let repeatPlan = try await client.modelDownloadPlan(source: model.model, precisions: ["bf16"])
+        XCTAssertTrue(repeatPlan.alreadyInstalled)
+        let mixed = try await client.modelDownloadPlan(source: model.model, precisions: ["bf16", "u8"])
+        XCTAssertEqual(mixed.precisionsToAdd(inventory: installed), ["u8"])
+        let log = try String(contentsOf: harness.data.appending(path: "commands"), encoding: .utf8)
+        let installCommands = log.split(separator: "\n").filter { $0.hasPrefix("model download") && !$0.contains("--plan") }
+        XCTAssertEqual(installCommands.count, 2)
+        XCTAssertTrue(installCommands.allSatisfy { $0.contains("--offline") })
+    }
+
+    func testModelInventoryReportsRehashAndCanBeCancelled() async throws {
+        let harness = try Harness("models-list-wait")
+        defer { harness.remove() }
+        let cancellation = ModelTransferCancellation()
+        do {
+            _ = try await harness.client.models(cancellation: cancellation) { event in
+                XCTAssertEqual(event.phase, .rehash)
+                cancellation.interrupt()
+            }
+            XCTFail("Expected cancellation while checking model files.")
+        } catch is CancellationError {}
+    }
+
     func testSourceEngineFirstRunAndUnusableSelections() async throws {
         let harness = try Harness()
         defer { harness.remove() }
@@ -713,7 +849,11 @@ private struct Harness {
             try scenario.write(to: data.appending(path: "scenario"), atomically: true, encoding: .utf8)
             try manager.createDirectory(at: binaryDirectory, withIntermediateDirectories: true)
             try Self.installMock(at: binaryDirectory)
-            configuration = EngineConfiguration(cliPath: executable.path, overrides: ["RESUT_DATA_ROOT": data.path])
+            configuration = EngineConfiguration(cliPath: executable.path, overrides: [
+                "RESUT_DATA_ROOT": data.path,
+                "RESUT_MODEL_STORE_ROOT": root.appending(path: "store").path,
+                "HF_HUB_CACHE": root.appending(path: "hub").path
+            ])
             let session = try Session(directory: root.appending(path: "session ; literal"))
             client = try EngineClient(configuration: configuration, session: session)
         } catch {

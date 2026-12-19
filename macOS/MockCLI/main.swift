@@ -1,5 +1,6 @@
 import Darwin
 import Foundation
+import os
 
 private typealias Object = [String: Any]
 
@@ -9,6 +10,8 @@ private struct MockCLI {
     private let scenario: String
     private let files = FileManager.default
     private let job = "job-fixture"
+    private let managedModel = "black-forest-labs/FLUX.2-klein-4B"
+    private let managedRevision = "e7b7dc27f91deacad38e78976d1f2b499d76a294"
     private let png = Data(base64Encoded: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGPwmG4PAAJJAR+AOmYmAAAAAElFTkSuQmCC")!
 
     init(arguments: [String], root: URL) throws {
@@ -58,10 +61,220 @@ private struct MockCLI {
             guard exists("running") else { return try failure("unavailable") }
             try emit(capabilities())
         default:
+            if arguments.first == "model" { return try modelCommand() }
             guard exists("running") else { return try failure("unavailable") }
             return try jobOrArtifactCommand()
         }
         return 0
+    }
+
+    private func modelCommand() throws -> Int32 {
+        let managing = scenario.hasPrefix("models")
+        let events = arguments.suffix(2) == ["--events", "jsonl"]
+        if arguments.prefix(2) == ["model", "list"] {
+            if events {
+                try modelProgress("rehash")
+                if scenario == "models-list-wait" { sleep(20) }
+            }
+            if managing {
+                try modelResult(reply(kind: "models", values: ["models": [storeModel()]]), events: events)
+            } else {
+                let rows = try require(capabilities()["models"] as? [Object])
+                let summaries = rows.map { row in
+                    ["model": row["model"]!, "revision": row["revision"]!, "state": "available",
+                     "store_bytes": 64, "referenced": false]
+                }
+                try modelResult(reply(kind: "models", values: ["models": summaries]), events: events)
+            }
+            return 0
+        }
+        guard managing, arguments.count > 3 else { return try failure("invalid_input") }
+        if arguments[1] == "download" {
+            let source = arguments[2]
+            guard source == managedModel || source == "https://huggingface.co/\(managedModel)/tree/\(managedRevision)" else {
+                return try modelFailure("unsupported-download-source", events: false)
+            }
+            var selected: [String] = []
+            for index in arguments.indices where arguments[index] == "--precision" && index + 1 < arguments.count {
+                selected.append(arguments[index + 1])
+            }
+            var plan = try fixture("model-download-plan", "resume-with-same-volume-clone")
+            plan["model"] = managedModel
+            plan["revision"] = managedRevision
+            plan["precisions"] = selected
+            let store = try modelStore()
+            if !files.fileExists(atPath: store.appending(path: "partial").path) {
+                var file = try require((plan["files"] as? [Object])?.first)
+                file["staged_bytes"] = 0
+                file["transfer_bytes"] = file["size_bytes"]
+                plan["files"] = [file]
+                plan["staged_bytes"] = 0
+                plan["transfer_bytes"] = file["size_bytes"]
+            }
+            let installed = try installedPrecisions()
+            let hasOriginals = files.fileExists(atPath: store.appending(path: "originals").path)
+            let fromCache = try files.fileExists(atPath: cachedModelFile().path)
+            let stagedComplete = files.fileExists(atPath: store.appending(path: "staged-complete").path)
+            let alreadyInstalled = selected.allSatisfy(installed.contains)
+            let local = alreadyInstalled || hasOriginals || fromCache || stagedComplete
+            if local {
+                plan["transfer_bytes"] = 0
+                plan["staged_bytes"] = stagedComplete && !alreadyInstalled && !hasOriginals ? 32 : 0
+                plan["original_bytes_needed"] = hasOriginals || alreadyInstalled ? 0 : 32
+                plan["conversion_bytes_needed"] = alreadyInstalled ? 0 : 128
+                plan["cache_bytes"] = fromCache && !hasOriginals && !alreadyInstalled && !stagedComplete ? 32 : 0
+                var file = try require((plan["files"] as? [Object])?.first)
+                for key in ["transfer_bytes", "staged_bytes", "cache_bytes"] { file[key] = plan[key] }
+                plan["files"] = [file]
+            }
+            let offline = arguments.contains("--offline")
+            if arguments.contains("--plan") {
+                guard !offline else { return try failure("invalid_input") }
+                if events { try modelProgress("rehash") }
+                try modelResult(plan, events: events)
+                return 0
+            }
+            guard events else { return try failure("invalid_input") }
+            if offline {
+                guard local else { return try modelFailure("offline-install-download-required", events: false) }
+                try modelProgress("rehash")
+                if exists("running") { return try modelFailure("daemon-running-during-publication", events: true) }
+                return try publishModel(plan: plan, selected: selected, store: store)
+            }
+            return try transfer(plan: plan, selected: selected)
+        }
+        if arguments.count >= 6, arguments[1] == "remove", arguments[2] == managedModel,
+           arguments[3...4] == ["--revision", managedRevision] {
+            if exists("running") { return try modelFailure("daemon-running-during-publication", events: events) }
+            let store = try modelStore()
+            var installed = try installedPrecisions()
+            if let index = arguments.firstIndex(of: "--precision"), index + 1 < arguments.count {
+                installed.removeAll { $0 == arguments[index + 1] }
+                try installed.joined(separator: ",").write(to: store.appending(path: "installed"), atomically: true, encoding: .utf8)
+            } else {
+                let targets = arguments.contains("--originals") ? ["originals"] :
+                    arguments.contains("--partial") ? ["partial", "staged-complete"] :
+                    ["installed", "originals", "partial", "staged-complete"]
+                for target in targets {
+                    let url = store.appending(path: target)
+                    if files.fileExists(atPath: url.path) { try files.removeItem(at: url) }
+                }
+            }
+            try modelResult(reply(kind: "model", values: ["model": storeModel(), "manifest": NSNull()]), events: events)
+            return 0
+        }
+        return try failure("invalid_input")
+    }
+
+    private func cachedModelFile() throws -> URL {
+        _ = try modelStore() // Verify that both mock roots are in the test workspace.
+        let cache = URL(fileURLWithPath: try require(ProcessInfo.processInfo.environment["HF_HUB_CACHE"]))
+        return cache.appending(path: "models--black-forest-labs--FLUX.2-klein-4B/snapshots/\(managedRevision)/tokenizer/tokenizer.json")
+    }
+
+    private func modelProgress(_ phase: String) throws {
+        var fixture = try fixture("model-operation-event", "resumed-file-progress")
+        var event = try object(fixture["event"])
+        event["phase"] = phase
+        fixture["event"] = event
+        try emit(fixture)
+    }
+
+    private func modelResult(_ document: Object, events: Bool) throws {
+        try emit(events ? ["event_revision": 1, "event": ["type": "result", "result": [
+            "status": "succeeded", "output": document
+        ]]] : document)
+    }
+
+    private func transfer(plan: Object, selected: [String]) throws -> Int32 {
+        let store = try modelStore()
+        try files.createDirectory(at: store, withIntermediateDirectories: true)
+        let partial = store.appending(path: "partial")
+        let staged = files.fileExists(atPath: partial.path)
+        let cancelled = OSAllocatedUnfairLock(initialState: false)
+        signal(SIGINT, SIG_IGN)
+        let interrupt = DispatchSource.makeSignalSource(signal: SIGINT, queue: .global())
+        interrupt.setEventHandler { cancelled.withLock { $0 = true } }
+        interrupt.resume()
+        defer { interrupt.cancel() }
+        try emit(fixture("model-operation-event", "resumed-file-progress"))
+        try Data().write(to: partial)
+        if !staged {
+            for _ in 0..<320 {
+                if cancelled.withLock({ $0 }) { return try modelFailure("cancelled", events: true) }
+                usleep(25_000)
+            }
+        }
+        if scenario == "models-failure" {
+            return try modelFailure("unavailable", resource: "download_failed", events: true)
+        }
+        if cancelled.withLock({ $0 }) { return try modelFailure("cancelled", events: true) }
+        try Data().write(to: store.appending(path: "staged-complete"))
+        if exists("running") { return try modelFailure("daemon-running-during-publication", events: true) }
+        return try publishModel(plan: plan, selected: selected, store: store)
+    }
+
+    private func publishModel(plan: Object, selected: [String], store: URL) throws -> Int32 {
+        try files.createDirectory(at: store, withIntermediateDirectories: true)
+        let installed = Set(try installedPrecisions() + selected).sorted()
+        try installed.joined(separator: ",").write(to: store.appending(path: "installed"), atomically: true, encoding: .utf8)
+        try Data().write(to: store.appending(path: "originals"))
+        for name in ["partial", "staged-complete"] {
+            let item = store.appending(path: name)
+            if files.fileExists(atPath: item.path) { try files.removeItem(at: item) }
+        }
+        let response = reply(kind: "model", values: ["model": try storeModel(), "manifest": NSNull()])
+        try emit(["event_revision": 1, "event": ["type": "result", "result": [
+            "status": "succeeded", "output": ["download": plan, "response": response]
+        ]]])
+        return 0
+    }
+
+    private func modelFailure(_ label: String, resource: String? = nil, events: Bool) throws -> Int32 {
+        var failure = try fixture("structured-error", label)
+        if let resource { failure["context"] = ["resource": resource] }
+        if label == "unsupported-download-source" {
+            failure["context"] = ["field": "/source", "supported_models": [
+                ["model": managedModel, "revision": managedRevision],
+                ["model": "Tongyi-MAI/Z-Image-Turbo", "revision": "f332072aa78be7aecdf3ee76d5c247082da564a6"]
+            ]]
+        }
+        if events {
+            try emit(["event_revision": 1, "event": ["type": "result", "result": ["status": "failed", "error": failure]]])
+        } else {
+            try emit(failure)
+        }
+        return Int32(try row("structured-error", label)["exit_code"] as? Int ?? 4)
+    }
+
+    private func modelStore() throws -> URL {
+        let environment = ProcessInfo.processInfo.environment
+        let store = URL(fileURLWithPath: try require(environment["RESUT_MODEL_STORE_ROOT"]))
+        let cache = URL(fileURLWithPath: try require(environment["HF_HUB_CACHE"]))
+        let workspace = root.deletingLastPathComponent().resolvingSymlinksInPath().path
+        guard store.resolvingSymlinksInPath().path.hasPrefix(workspace + "/"),
+              cache.resolvingSymlinksInPath().path.hasPrefix(workspace + "/") else { throw FixtureError.missing }
+        return store
+    }
+
+    private func installedPrecisions() throws -> [String] {
+        let store = try modelStore()
+        let text = try? String(contentsOf: store.appending(path: "installed"), encoding: .utf8)
+        return (text ?? "").split(separator: ",").map(String.init)
+    }
+
+    private func storeModel() throws -> Object {
+        let store = try modelStore()
+        let installed = try installedPrecisions().map { precision in
+            ["precision": precision, "profile": precision == "bf16" ? "reference" : "optimized",
+             "state": "available", "store_bytes": 64] as Object
+        }
+        let original = files.fileExists(atPath: store.appending(path: "originals").path) ? 128 : 0
+        let partial = files.fileExists(atPath: store.appending(path: "staged-complete").path) ? 32 :
+            files.fileExists(atPath: store.appending(path: "partial").path) ? 16 : 0
+        return ["model": managedModel, "revision": managedRevision, "state": installed.isEmpty ? "absent" : "available",
+                "store_bytes": installed.count * 64 + original, "referenced": false,
+                "installed_precisions": installed, "original_bytes": original, "partial_bytes": partial]
     }
 
     private func jobOrArtifactCommand() throws -> Int32 {
@@ -113,8 +326,7 @@ private struct MockCLI {
         let parameters = try object(request["parameters"])
         let models = try require(capabilities()["models"] as? [Object])
         guard let model = models.first(where: { $0["model"] as? String == request["model"] as? String }),
-              (model["profiles"] as? [String])?.first == request["profile"] as? String,
-              (model["precision"] as? [String])?.first == parameters["precision"] as? String,
+              accepts(precision: parameters["precision"] as? String, profile: request["profile"] as? String, model: model),
               model["revision"] as? String == request["revision"] as? String,
               request["task"] as? String == "text_to_image", request["request_revision"] as? Int == 1,
               request["output_directory"] == nil else { return try failure("unsupported_capability") }
@@ -171,6 +383,13 @@ private struct MockCLI {
         }
         if scenario == "failed" { return try finish("failed", from: "running", sequence: 4, exit: 5) }
         return try finish("succeeded", from: "running", sequence: 4, exit: 0)
+    }
+
+    private func accepts(precision: String?, profile: String?, model: Object) -> Bool {
+        if let installed = model["installed_precisions"] as? [Object] {
+            return installed.contains { $0["precision"] as? String == precision && $0["profile"] as? String == profile }
+        }
+        return (model["profiles"] as? [String])?.first == profile && (model["precision"] as? [String])?.first == precision
     }
 
     private func finish(_ label: String, from: String, sequence: Int, exit: Int32) throws -> Int32 {
@@ -255,6 +474,18 @@ private struct MockCLI {
         default: break
         }
         let native = try require((value["models"] as? [Object])?.first)
+        if scenario.hasPrefix("models") {
+            let stored = try storeModel()
+            var model = native
+            for key in ["model", "revision", "state", "installed_precisions", "original_bytes", "partial_bytes"] {
+                model[key] = stored[key]
+            }
+            let conversions = try require(stored["installed_precisions"] as? [Object])
+            model["profiles"] = Array(Set(conversions.compactMap { $0["profile"] as? String })).sorted()
+            model["precision"] = conversions.compactMap { $0["precision"] as? String }
+            value["models"] = [model]
+            return value
+        }
         var optimized = native
         optimized["admissible_max_square"] = 1536
         optimized["model"] = "example/optimized-model"

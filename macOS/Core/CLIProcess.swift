@@ -22,6 +22,7 @@ public enum EngineFailure: LocalizedError, Sendable {
     case streamLost(String?)
     case exportRefused(StructuredError)
     case artifactIntegrity
+    case modelFilesChanged
     case timeout
 
     case exitStatus(Int32, submissionUnconfirmed: Bool)
@@ -77,6 +78,8 @@ public enum EngineFailure: LocalizedError, Sendable {
             }
         case .artifactIntegrity:
             "The exported PNG did not match the Engine’s artifact metadata. Keep the previous image and check the Engine’s stored artifact."
+        case .modelFilesChanged:
+            "The local model files changed. Check the link again before installing."
         case .timeout:
             "The Engine CLI stopped responding. Check Engine status and any admitted job."
         case .exitStatus(let code, let unconfirmed):
@@ -103,7 +106,16 @@ public enum EngineFailure: LocalizedError, Sendable {
 
 extension StructuredError {
     var guidance: String {
-        switch code {
+        if context.resource == "download_required" {
+            return EngineFailure.modelFilesChanged.localizedDescription
+        }
+        if context.resource == "daemon_running" {
+            return "The Engine is still serving its model store. Stop the Engine when it is idle before changing the store."
+        }
+        if context.supportedModels != nil {
+            return "The model source is outside the Engine’s catalog. Select a supported repository and revision in Models."
+        }
+        return switch code {
         case .invalidInput: "The Engine rejected the request. Check the generation settings or the file destination."
         case .unsafePath: "The Engine rejected a file path. Choose a directory you own and use its physical path."
         case .unsupportedField: "The Engine doesn’t support a request field. Refresh Engine capabilities and review the generation settings."
@@ -130,6 +142,7 @@ public struct EngineConfiguration: Codable, Equatable, Sendable {
         case dataRoot = "RESUT_DATA_ROOT"
         case runtimeRoot = "RESUT_RUNTIME_ROOT"
         case memoryBudget = "RESUT_MEMORY_BUDGET_BYTES"
+        case huggingFaceCache = "HF_HUB_CACHE"
     }
 
     public var cliPath: String = ""
@@ -173,7 +186,21 @@ public struct EngineConfiguration: Codable, Equatable, Sendable {
             }
             environment[name] = value
         }
+        environment[Override.huggingFaceCache.rawValue] = huggingFaceCache.path
         return environment
+    }
+
+    public var huggingFaceCache: URL {
+        let configured = overrides[Override.huggingFaceCache.rawValue]
+        return HuggingFaceCache.root(override: configured)
+    }
+
+    public var modelStoreVolumeLocation: URL {
+        for key in [Override.modelStore, .dataRoot] {
+            if let path = overrides[key.rawValue], !path.isEmpty { return URL(fileURLWithPath: path) }
+        }
+        return FileManager.default.homeDirectoryForCurrentUser
+            .appending(path: "Library/Application Support/de.brampf.resut.engine")
     }
 }
 
@@ -221,14 +248,14 @@ struct CLIProcess: Sendable {
     }
 
     func run(_ arguments: [String], jsonl: Bool = false, limit: Int,
-             timeout: TimeInterval) -> AsyncThrowingStream<Output, Error> {
+             timeout: TimeInterval?, interrupt: ModelTransferCancellation? = nil) -> AsyncThrowingStream<Output, Error> {
         AsyncThrowingStream { continuation in
             let child = OSAllocatedUnfairLock(initialState: Child())
             continuation.onTermination = { _ in child.withLock { $0.terminate() } }
             DispatchQueue.global(qos: .userInitiated).async {
                 do {
                     try execute(arguments, jsonl: jsonl, limit: limit,
-                                timeout: timeout, child: child, continuation: continuation)
+                                timeout: timeout, interrupt: interrupt, child: child, continuation: continuation)
                 } catch {
                     continuation.finish(throwing: error)
                 }
@@ -247,7 +274,8 @@ struct CLIProcess: Sendable {
         }
     }
 
-    private func execute(_ arguments: [String], jsonl: Bool, limit: Int, timeout: TimeInterval,
+    private func execute(_ arguments: [String], jsonl: Bool, limit: Int, timeout: TimeInterval?,
+                         interrupt: ModelTransferCancellation?,
                          child: OSAllocatedUnfairLock<Child>,
                          continuation: AsyncThrowingStream<Output, Error>.Continuation) throws {
         let process = Process()
@@ -269,9 +297,10 @@ struct CLIProcess: Sendable {
             }
             $0.process = process
         }
+        interrupt?.attach(process)
 
         let timer = DispatchSource.makeTimerSource()
-        timer.schedule(deadline: .now() + timeout)
+        timer.schedule(deadline: timeout.map { .now() + $0 } ?? .distantFuture)
         timer.setEventHandler {
             child.withLock {
                 $0.timedOut = true
@@ -284,6 +313,7 @@ struct CLIProcess: Sendable {
             child.withLock { $0.terminate() }
             try? pipe.fileHandleForReading.close()
             process.waitUntilExit()
+            interrupt?.detach()
         }
 
         var pending = Data()

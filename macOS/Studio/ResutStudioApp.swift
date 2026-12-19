@@ -5,6 +5,7 @@ import SwiftUI
 @main
 struct ResutStudioApp: App {
     @NSApplicationDelegateAdaptor(StudioAppDelegate.self) private var appDelegate
+    @Environment(\.openWindow) private var openWindow
 
     var body: some Scene {
         let studio = appDelegate.studio
@@ -17,6 +18,15 @@ struct ResutStudioApp: App {
                 .frame(minWidth: 760, minHeight: 540)
         }
         .defaultSize(width: 940, height: 640)
+        .commands {
+            CommandGroup(after: .windowArrangement) {
+                Button("Models") { openWindow(id: "models") }
+                    .keyboardShortcut("m", modifiers: [.command, .shift])
+            }
+        }
+
+        Window("Models", id: "models") { ModelsView(studio: studio) }
+            .defaultSize(width: 740, height: 650)
 
         Settings {
             EngineSettings(studio: studio)
@@ -31,11 +41,32 @@ private final class StudioAppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidBecomeActive(_ notification: Notification) {
         Task { await studio.refreshSelectionIfNeeded() }
     }
+
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        guard studio.models.operation != nil else { return .terminateNow }
+        let alert = NSAlert()
+        alert.messageText = "A model operation is still running."
+        if studio.models.operation?.isDownload == true {
+            alert.informativeText = "Studio will stop the installation safely. Downloaded files remain staged."
+            alert.addButton(withTitle: "Cancel Installation and Quit")
+        } else {
+            alert.informativeText = "Studio will finish the store change before quitting."
+            alert.addButton(withTitle: "Finish and Quit")
+        }
+        alert.addButton(withTitle: "Keep Studio Open")
+        guard alert.runModal() == .alertFirstButtonReturn else { return .terminateCancel }
+        guard studio.models.operation != nil else { return .terminateNow }
+        studio.models.finishBeforeQuitting { sender.reply(toApplicationShouldTerminate: true) }
+        return .terminateLater
+    }
 }
 
 private struct StudioView: View {
     @Bindable var studio: StudioModel
+    @Environment(\.openWindow) private var openWindow
     @FocusState private var promptFocused: Bool
+    @FocusState private var widthFocused: Bool
+    @FocusState private var heightFocused: Bool
     @State private var showHistory = false
     @State private var historySearch = ""
     @State private var confirmClearHistory = false
@@ -73,6 +104,15 @@ private struct StudioView: View {
                             .disabled(studio.busy)
                     }
                     .fixedSize()
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else if studio.needsModel, studio.image == nil {
+                ContentUnavailableView {
+                    Label("Install a model to generate images", systemImage: "internaldrive")
+                } description: {
+                    Text("Choose a supported model and precision in Models.")
+                } actions: {
+                    Button("Open Models") { openWindow(id: "models") }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
@@ -155,10 +195,20 @@ private struct StudioView: View {
                         }
                         .labelsHidden()
                         .accessibilityLabel("Model")
+                        Button("Models…") { openWindow(id: "models") }
                     }
-                    if let precision = studio.selectedModel?.precision.first {
-                        LabeledContent("Precision", value: precisionName(precision))
-                            .help("Precision is set by the converted model in the store.")
+                    if let selected = studio.selectedModel, !selected.selectablePrecisions.isEmpty {
+                        FormRow("Precision") {
+                            Spacer(minLength: 0)
+                            Picker("", selection: $studio.selectedPrecision) {
+                                ForEach(selected.selectablePrecisions) { conversion in
+                                    Text(InstalledPrecision.label(conversion.precision)).tag(Optional(conversion.precision))
+                                }
+                            }
+                            .labelsHidden()
+                            .accessibilityLabel("Precision")
+                            .help("Choose an installed precision. Add more in Models.")
+                        }
                     }
                     Grid(alignment: .leading, verticalSpacing: 6) {
                         GridRow {
@@ -190,27 +240,38 @@ private struct StudioView: View {
                         Text(notice).font(.caption).foregroundStyle(.secondary)
                     }
                     if let model = studio.selectedModel {
-                        FormRow("Size") {
+                        FormRow("Aspect ratio", labelWidth: 90) {
                             Spacer(minLength: 0)
+                            ratioPicker(presets, selected: selectedSize)
+                        }
+                        FormRow("Size", labelWidth: 90) {
+                            Spacer(minLength: 0)
+                            sizePicker(presets, selected: selectedSize, model: model)
+                        }
+                    }
+                    FormRow("Width", labelWidth: 90) {
+                        FormInput("Width", text: $studio.width, focus: $widthFocused)
+                    }
+                    FormRow("Height", labelWidth: 90) {
+                        FormInput("Height", text: $studio.height, focus: $heightFocused)
+                        if studio.selectedModel != nil {
                             Button {
+                                finishDimensionEditing()
                                 (studio.width, studio.height) = (studio.height, studio.width)
                             } label: {
                                 Image(systemName: "arrow.left.arrow.right")
                             }
                             .accessibilityLabel("Swap width and height")
                             .help("Swap width and height")
-                            sizeMenu(presets, selected: selectedSize, model: model)
                         }
                     }
-                    FormRow("Width") { FormInput("Width", text: $studio.width) }
-                    FormRow("Height") { FormInput("Height", text: $studio.height) }
                     if let model = studio.selectedModel {
                         if selectedSize == nil {
                             Text("Width \(model.width.min)–\(model.width.max), multiples of \(model.width.multipleOf). Height \(model.height.min)–\(model.height.max), multiples of \(model.height.multipleOf).")
                                 .font(.caption).foregroundStyle(.secondary)
                         }
                         if let width = Int(studio.width), let height = Int(studio.height),
-                           model.exceedsAdmissibleSquare(width: width, height: height) {
+                           model.exceedsAdmissibleSquare(width: width, height: height, precision: studio.selectedPrecision) {
                             Label(SizePreset.likelyRefusal, systemImage: "exclamationmark.triangle")
                                 .font(.callout).foregroundStyle(.orange)
                         }
@@ -260,40 +321,64 @@ private struct StudioView: View {
         }
     }
 
-    private func precisionName(_ raw: String) -> String {
-        switch raw {
-        case "bf16": "Full (BF16)"
-        case "u8": "8-bit"
-        case "u4": "4-bit"
-        default: raw
-        }
-    }
-
-    private func sizeMenu(_ presets: [SizePreset], selected: SizePreset?, model: ModelCapability) -> some View {
+    // Like Model and Precision, these pickers use FormRow for the visible title and accessibilityLabel to name the pop-up.
+    private func ratioPicker(_ presets: [SizePreset], selected: SizePreset?) -> some View {
         let ratios = presets.map(\.ratio).reduce(into: [String]()) { ratios, ratio in
             if ratios.last != ratio { ratios.append(ratio) }
         }
-        return Menu {
-            ForEach(ratios, id: \.self) { ratio in
-                Menu(ratio) {
-                    ForEach(presets.filter { $0.ratio == ratio }) { preset in
-                        let warned = model.exceedsAdmissibleSquare(width: preset.width, height: preset.height)
-                        Button {
-                            studio.width = String(preset.width)
-                            studio.height = String(preset.height)
-                        } label: {
-                            Text(warned ? "\(preset.label) · \(SizePreset.likelyRefusal)" : preset.label)
-                        }
-                    }
-                }
+        return Picker("", selection: Binding(
+            get: { selected?.ratio },
+            set: { ratio in
+                guard let ratio, let preset = SizePreset.selectingRatio(
+                    ratio, from: presets, width: Int(studio.width), height: Int(studio.height)
+                ) else { return }
+                applyPreset(preset)
             }
-        } label: {
-            Text(selected.map { "\($0.ratio) · \($0.name)" } ?? "Custom")
+        )) {
+            if selected == nil { Text("Custom").tag(String?.none) }
+            ForEach(ratios, id: \.self) { ratio in
+                Text(ratio).tag(Optional(ratio))
+            }
         }
-        .accessibilityLabel("Size preset")
-        .accessibilityIdentifier("Size preset")
-        .accessibilityValue(selected.map { "\($0.ratio) · \($0.label)" } ?? "Custom")
+        .labelsHidden()
+        .accessibilityLabel("Aspect ratio")
         .disabled(presets.isEmpty)
+    }
+
+    private func sizePicker(_ presets: [SizePreset], selected: SizePreset?, model: ModelCapability) -> some View {
+        let choices = presets.filter { $0.ratio == selected?.ratio }
+        return Picker("", selection: Binding(
+            get: { selected?.id },
+            set: { id in
+                if let preset = choices.first(where: { $0.id == id }) { applyPreset(preset) }
+            }
+        )) {
+            if selected == nil { Text("Custom").tag(String?.none) }
+            ForEach(choices) { preset in
+                let warned = model.exceedsAdmissibleSquare(width: preset.width, height: preset.height,
+                                                           precision: studio.selectedPrecision)
+                Text(warned ? "\(preset.label) · \(SizePreset.likelyRefusal)" : preset.label)
+                    .tag(Optional(preset.id))
+            }
+        }
+        .labelsHidden()
+        .accessibilityLabel("Size")
+        .frame(maxWidth: 180, alignment: .trailing)
+        .disabled(selected == nil)
+    }
+
+    private func applyPreset(_ preset: SizePreset) {
+        finishDimensionEditing()
+        studio.width = String(preset.width)
+        studio.height = String(preset.height)
+    }
+
+    private func finishDimensionEditing() {
+        guard widthFocused || heightFocused else { return }
+        // Let AppKit commit the shared field editor before replacing its text.
+        NSApp.keyWindow?.makeFirstResponder(nil)
+        widthFocused = false
+        heightFocused = false
     }
 
     private var historyPopover: some View {
@@ -323,7 +408,8 @@ private struct StudioView: View {
                                 } label: {
                                     VStack(alignment: .leading, spacing: 3) {
                                         Text(entry.prompt).lineLimit(2)
-                                        Text("\(entry.modelName) · \(entry.width) × \(entry.height)")
+                                        Text([entry.modelName, "\(entry.width) × \(entry.height)",
+                                              entry.precision.map(InstalledPrecision.label)].compactMap { $0 }.joined(separator: " · "))
                                             .font(.caption).foregroundStyle(.secondary)
                                     }
                                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -570,12 +656,14 @@ private struct FormRow<Content: View>: View {
 private struct FormInput: View {
     let title: String
     @Binding var text: String
-    var prompt: Text?
+    let prompt: Text?
+    let focus: FocusState<Bool>.Binding?
 
-    init(_ title: String, text: Binding<String>, prompt: Text? = nil) {
+    init(_ title: String, text: Binding<String>, prompt: Text? = nil, focus: FocusState<Bool>.Binding? = nil) {
         self.title = title
         _text = text
         self.prompt = prompt
+        self.focus = focus
     }
 
     var body: some View {
@@ -584,7 +672,7 @@ private struct FormInput: View {
             .multilineTextAlignment(.leading)
             .frame(minWidth: 0, maxWidth: .infinity)
             .accessibilityLabel(Text(title))
-            .modifier(VisibleTextFocus())
+            .modifier(VisibleTextFocus(binding: focus))
     }
 }
 
@@ -627,7 +715,7 @@ private struct EngineSettings: View {
                     .foregroundStyle(.secondary)
             }
             Section("Advanced environment") {
-                ForEach(EngineConfiguration.Override.allCases, id: \.rawValue) { key in
+                ForEach(EngineConfiguration.Override.allCases.filter { $0 != .huggingFaceCache }, id: \.rawValue) { key in
                     FormRow(key.rawValue, labelWidth: Self.labelWidth) {
                         FormInput(key.rawValue, text: Binding(
                             get: { draft.overrides[key.rawValue, default: ""] },
@@ -636,6 +724,18 @@ private struct EngineSettings: View {
                     }
                 }
                 Text("Restart the Engine after changing start-time settings. Leave fields blank for Engine defaults.")
+                    .foregroundStyle(.secondary)
+            }
+            Section("Hugging Face cache") {
+                let key = EngineConfiguration.Override.huggingFaceCache.rawValue
+                HStack {
+                    FormInput("Cache folder", text: Binding(
+                        get: { draft.overrides[key, default: ""] },
+                        set: { draft.overrides[key] = $0 }
+                    ), prompt: Text(draft.huggingFaceCache.path))
+                    Button("Choose Folder…") { chooseCache(key) }
+                }
+                Text("Studio and the Engine use this same folder. Set it here if Studio was opened from Finder and your shell uses another cache.")
                     .foregroundStyle(.secondary)
             }
             if let error { Text(error).foregroundStyle(.red) }
@@ -654,7 +754,7 @@ private struct EngineSettings: View {
                 }
             }
             .keyboardShortcut(.defaultAction)
-            .disabled(studio.busy || draft == studio.configuration)
+            .disabled(studio.busy || studio.models.locksConfiguration || draft == studio.configuration)
         }
         .formStyle(.grouped)
         .frame(width: 560)
@@ -667,6 +767,16 @@ private struct EngineSettings: View {
     private func chooseCLI() {
         Task {
             if let path = await StudioModel.chooseExecutable() { draft.cliPath = path }
+        }
+    }
+
+    private func chooseCache(_ key: String) {
+        Task {
+            let panel = NSOpenPanel()
+            panel.canChooseDirectories = true
+            panel.canChooseFiles = false
+            panel.prompt = "Choose Cache Folder"
+            if await panel.begin() == .OK, let url = panel.url { draft.overrides[key] = url.path }
         }
     }
 }

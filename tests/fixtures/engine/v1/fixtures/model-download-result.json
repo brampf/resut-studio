@@ -1,0 +1,65 @@
+[
+  {
+    "label": "completed-download",
+    "valid": true,
+    "instance": {
+      "download": {
+        "supported": true,
+        "model": "example/model",
+        "revision": "ffffffffffffffffffffffffffffffffffffffff",
+        "revision_defaulted": true,
+        "license": "Apache-2.0",
+        "precisions": [
+          "bf16",
+          "u8"
+        ],
+        "files": [
+          {
+            "file": "tokenizer/tokenizer.json",
+            "size_bytes": 32,
+            "sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+            "transfer_bytes": 16,
+            "staged_bytes": 16,
+            "cache_bytes": 0
+          }
+        ],
+        "transfer_bytes": 16,
+        "cache_bytes": 0,
+        "staged_bytes": 16,
+        "original_bytes_needed": 32,
+        "conversion_bytes_needed": 128,
+        "free_bytes": 1024,
+        "required_free_bytes": 144
+      },
+      "response": {
+        "ipc_revision": 1,
+        "reply": {
+          "kind": "model", "manifest": null,
+          "model": {
+            "model": "example/model",
+            "revision": "ffffffffffffffffffffffffffffffffffffffff",
+            "state": "available",
+            "store_bytes": 128,
+            "referenced": false,
+            "installed_precisions": [
+              {
+                "precision": "bf16",
+                "profile": "reference",
+                "state": "available",
+                "store_bytes": 64
+              },
+              {
+                "precision": "u8",
+                "profile": "optimized",
+                "state": "available",
+                "store_bytes": 32
+              }
+            ],
+            "original_bytes": 32,
+            "partial_bytes": 0
+          }
+        }
+      }
+    }
+  }
+]

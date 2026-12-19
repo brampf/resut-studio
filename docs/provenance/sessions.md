@@ -108,3 +108,36 @@
   [pinned source record](../../tests/fixtures/engine/v1/SOURCE.md).
 - Checks used CPU and the mock CLI. No research handoff or exposure to the
   research corpus, Engine implementation, private store or Benchmark occurred.
+
+## 2026-12-19 · S9 implementation
+
+- Role: IMPLEMENTATION. Studio baseline `7d573f6`. Inputs were the Studio
+  instructions, plan, requirements, ADRs, README, changelog, source, tests and
+  validation notes.
+- Engine inputs were the public model-management README, schemas, fixtures,
+  E4 validation and public lifecycle, model management and file access guidance
+  at release revision `fe3db74772836e0f73776faf0e5cca99323867b1`. The updated
+  [pinned source record](../../tests/fixtures/engine/v1/SOURCE.md) lists the
+  per-file SHA-256 digests.
+- Inputs for execution were the mock CLI and synthetic cache and store folders.
+  No research handoff or exposure to Engine implementation, private stores,
+  real caches or the research corpus occurred.
+
+## 2026-12-19 · S9 review follow-up
+
+- Role: IMPLEMENTATION. Continued from `62aede7` using the Studio source,
+  tests, and the reviewer’s findings. Consulted the pinned Engine release’s
+  public model command, offline import, event and store documentation.
+  The pinned schemas and fixtures are unchanged.
+- Verification used the mock CLI and synthetic cache and store folders.
+  The reviewer’s prior live checks are recorded in the milestone plan.
+
+## 2026-12-19 · S9 offline installation follow-up
+
+- Role: IMPLEMENTATION. Continued from `589aa57` using the Studio source,
+  tests, and the reviewer’s findings.
+- Engine inputs were the public model-management section of `schemas/README.md`
+  and revision 1 schemas and fixtures at release revision
+  `5915b77eea50cb54a708d982c66e03c2c9103353`. All 42 vendored files match the
+  release tree and the [pinned source record](../../tests/fixtures/engine/v1/SOURCE.md).
+- Verification used the mock CLI and synthetic cache and store folders.

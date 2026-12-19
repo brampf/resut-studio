@@ -11,6 +11,7 @@ public struct PromptHistoryEntry: Codable, Identifiable, Sendable {
     public let guidance: Double?
     public let seed: String
     public let lockSeed: Bool
+    public let precision: String?
 
     public init(request: GenerationRequest, lockSeed: Bool) {
         id = UUID()
@@ -22,6 +23,7 @@ public struct PromptHistoryEntry: Codable, Identifiable, Sendable {
         guidance = request.parameters.guidance
         seed = request.seed
         self.lockSeed = lockSeed
+        precision = request.parameters.precision
     }
 
     public var modelName: String {
@@ -30,7 +32,7 @@ public struct PromptHistoryEntry: Codable, Identifiable, Sendable {
 
     fileprivate func matches(_ other: Self) -> Bool {
         prompt == other.prompt && modelID == other.modelID && width == other.width && height == other.height &&
-        steps == other.steps && guidance == other.guidance && lockSeed == other.lockSeed &&
+        steps == other.steps && guidance == other.guidance && precision == other.precision && lockSeed == other.lockSeed &&
         (!lockSeed || seed == other.seed)
     }
 }

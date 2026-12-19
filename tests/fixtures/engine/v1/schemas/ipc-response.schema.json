@@ -463,6 +463,15 @@
             }
           ]
         },
+        "supported_models": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "$ref": "#/$defs/PinnedModel"
+          }
+        },
         "supported_revisions": {
           "type": [
             "array",
@@ -722,6 +731,40 @@
       "required": [
         "width",
         "height"
+      ]
+    },
+    "InstalledPrecision": {
+      "type": "object",
+      "properties": {
+        "admissible_max_square": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Count"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "precision": {
+          "$ref": "#/$defs/DType"
+        },
+        "profile": {
+          "$ref": "#/$defs/Profile"
+        },
+        "state": {
+          "$ref": "#/$defs/ModelState"
+        },
+        "store_bytes": {
+          "$ref": "#/$defs/Count"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "precision",
+        "profile",
+        "state",
+        "store_bytes"
       ]
     },
     "InterfaceRevision": {
@@ -1313,8 +1356,37 @@
     "ModelSummary": {
       "type": "object",
       "properties": {
+        "installed_precisions": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "$ref": "#/$defs/InstalledPrecision"
+          }
+        },
         "model": {
           "$ref": "#/$defs/ModelId"
+        },
+        "original_bytes": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Count"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "partial_bytes": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Count"
+            },
+            {
+              "type": "null"
+            }
+          ]
         },
         "referenced": {
           "type": "boolean"
@@ -1407,6 +1479,22 @@
             "reason"
           ]
         }
+      ]
+    },
+    "PinnedModel": {
+      "type": "object",
+      "properties": {
+        "model": {
+          "$ref": "#/$defs/ModelId"
+        },
+        "revision": {
+          "$ref": "#/$defs/GitHash"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "model",
+        "revision"
       ]
     },
     "PortablePath": {

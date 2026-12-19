@@ -323,6 +323,15 @@
             }
           ]
         },
+        "supported_models": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "$ref": "#/$defs/PinnedModel"
+          }
+        },
         "supported_revisions": {
           "type": [
             "array",
@@ -731,6 +740,22 @@
             "reason"
           ]
         }
+      ]
+    },
+    "PinnedModel": {
+      "type": "object",
+      "properties": {
+        "model": {
+          "$ref": "#/$defs/ModelId"
+        },
+        "revision": {
+          "$ref": "#/$defs/GitHash"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "model",
+        "revision"
       ]
     },
     "Positive": {

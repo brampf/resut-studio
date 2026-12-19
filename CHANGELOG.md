@@ -14,10 +14,15 @@ First source release. Build it with Xcode; there are no binaries and no updater.
 - Explicit Start and Stop of the Engine's daemon, with a confirmation while work is
   queued or running, and a notice when the running Engine is a different build.
 - Models, precision and sizes come from the running Engine.
+- A Models window with Check Link, offline installation, resumable downloads, disk use,
+  targeted store removal, and read-only Hugging Face cache inventory with a
+  separate Move to Trash action.
+- Generation remembers each model’s selected installed precision and uses its
+  capacity warning. Prompt history recalls the selected conversion.
 - Searchable local prompt history with settings recall, individual deletion and
   Clear History.
-- Model-aware aspect ratio and size presets, plus custom dimensions and a swap
-  button. The Precision row shows Full (BF16), 8-bit or 4-bit for known conversions.
+- Separate model-aware Aspect ratio and Size pickers, plus custom dimensions and a swap
+  button. The Precision menu shows Full (BF16), 8-bit or 4-bit for known conversions.
 - Queue and run progress, cancellation, retry where the Engine allows it, and recovery
   of acknowledged jobs after a restart.
 - PNGs are verified before preview and saving. The last successful image stays available

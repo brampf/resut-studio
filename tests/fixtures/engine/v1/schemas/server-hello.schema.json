@@ -253,6 +253,15 @@
             }
           ]
         },
+        "supported_models": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "$ref": "#/$defs/PinnedModel"
+          }
+        },
         "supported_revisions": {
           "type": [
             "array",
@@ -293,6 +302,40 @@
       "type": "string",
       "enum": [
         "incompatible_version"
+      ]
+    },
+    "InstalledPrecision": {
+      "type": "object",
+      "properties": {
+        "admissible_max_square": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Count"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "precision": {
+          "$ref": "#/$defs/DType"
+        },
+        "profile": {
+          "$ref": "#/$defs/Profile"
+        },
+        "state": {
+          "$ref": "#/$defs/ModelState"
+        },
+        "store_bytes": {
+          "$ref": "#/$defs/Count"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "precision",
+        "profile",
+        "state",
+        "store_bytes"
       ]
     },
     "InterfaceRevision": {
@@ -368,6 +411,15 @@
         "height": {
           "$ref": "#/$defs/DimensionLimit"
         },
+        "installed_precisions": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "$ref": "#/$defs/InstalledPrecision"
+          }
+        },
         "model": {
           "$ref": "#/$defs/ModelId"
         },
@@ -376,6 +428,26 @@
           "items": {
             "$ref": "#/$defs/Identifier"
           }
+        },
+        "original_bytes": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Count"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "partial_bytes": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Count"
+            },
+            {
+              "type": "null"
+            }
+          ]
         },
         "precision": {
           "type": "array",
@@ -460,6 +532,22 @@
       "required": [
         "min",
         "max"
+      ]
+    },
+    "PinnedModel": {
+      "type": "object",
+      "properties": {
+        "model": {
+          "$ref": "#/$defs/ModelId"
+        },
+        "revision": {
+          "$ref": "#/$defs/GitHash"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "model",
+        "revision"
       ]
     },
     "Positive": {

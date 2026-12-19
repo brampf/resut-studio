@@ -7,6 +7,10 @@ import UniformTypeIdentifiers
 @Observable @MainActor
 final class StudioModel {
     private let preferences: Preferences
+    let models = ModelManager()
+    private var reviewRoot: URL?
+    private var preferredPrecisions: [String: String] = [:]
+    private var modelMaintenance = false
     private var session: Session?
     private var historyStore: PromptHistory?
     private(set) var history: [PromptHistoryEntry] = []
@@ -16,7 +20,7 @@ final class StudioModel {
     var outputFilename: String? { output?.suggestedFilename(for: outputPrompt) }
     private(set) var configuration = EngineConfiguration()
     private(set) var selection = EngineSelection.firstRun
-    private var client: EngineClient? { selection.client }
+    var client: EngineClient? { selection.client }
     var identity: BuildIdentity? { selection.identity }
     private(set) var capabilities: Capabilities?
     private(set) var daemon: DaemonStatus?
@@ -69,8 +73,25 @@ final class StudioModel {
     var lockSeed = false
 
     var selectedModel: ModelCapability? { capabilities?.models.first { $0.id == modelID } }
-    var busy: Bool { connecting || generating || cancelling }
+    var busy: Bool { connecting || generating || cancelling || modelMaintenance }
     var needsEngine: Bool { configuration.cliPath.isEmpty }
+    var needsModel: Bool {
+        if let capabilities { return !capabilities.models.contains(where: \.canGenerate) }
+        return models.installed.map { !$0.contains(where: \.ready) } ?? false
+    }
+
+    var selectedPrecision: String? {
+        get {
+            guard let model = selectedModel else { return nil }
+            return (model.conversion(precision: preferredPrecisions[model.id]) ?? model.conversion())?.precision
+        }
+        set {
+            guard let model = selectedModel, let newValue,
+                  model.selectablePrecisions.contains(where: { $0.precision == newValue }) else { return }
+            preferredPrecisions[model.id] = newValue
+            preferences.saveModelPrecisions(preferredPrecisions)
+        }
+    }
     var canGenerate: Bool {
         !busy && daemon?.state == .ready && daemon?.maintenanceLocked == false &&
         selectedModel?.canGenerate == true && !prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
@@ -90,11 +111,11 @@ final class StudioModel {
         preferences = Preferences()
         #endif
         do {
-            configuration = try preferences.load()
-            if !needsEngine { selection = .checking }
+            preferredPrecisions = preferences.modelPrecisions()
             let root: URL
             if let reviewProfile {
                 root = URL(fileURLWithPath: reviewProfile, isDirectory: true)
+                reviewRoot = root
             } else {
                 let support = try FileManager.default.url(
                     for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true
@@ -104,6 +125,8 @@ final class StudioModel {
                 }
                 root = support.appending(path: bundleID, directoryHint: .isDirectory)
             }
+            configuration = isolated(try preferences.load())
+            if !needsEngine { selection = .checking }
             let store = PromptHistory(directory: root)
             historyStore = store
             updateHistory { try $0.load() }
@@ -122,9 +145,10 @@ final class StudioModel {
     }
 
     func apply(_ value: EngineConfiguration) async throws {
-        guard !busy else { return }
-        try preferences.save(value)
-        configuration = try preferences.load()
+        guard !busy, !models.locksConfiguration else { return }
+        try preferences.save(isolated(value))
+        configuration = isolated(try preferences.load())
+        models.reset()
         await connect()
     }
 
@@ -136,6 +160,7 @@ final class StudioModel {
         confirmStop = false
         connectionError = nil
         connectionRevision += 1
+        models.cancelStoreCheck()
         externalJob = nil
         externalJobID = nil
         daemon = nil
@@ -152,6 +177,7 @@ final class StudioModel {
                 }
             }
             selection = checked
+            if let client = checked.client { models.checkStore(client) }
         } catch {
             if !Task.isCancelled {
                 selection = .unavailable(.unavailable(error.localizedDescription))
@@ -184,6 +210,51 @@ final class StudioModel {
         return await panel.begin() == .OK ? panel.url?.path : nil
     }
 
+    private func isolated(_ value: EngineConfiguration) -> EngineConfiguration {
+        guard let reviewRoot else { return value }
+        var configuration = value
+        configuration.overrides[EngineConfiguration.Override.huggingFaceCache.rawValue] = reviewRoot.appending(path: "hub").path
+        configuration.overrides[EngineConfiguration.Override.modelStore.rawValue] = reviewRoot.appending(path: "store").path
+        return configuration
+    }
+
+    var cacheTrash: @Sendable (URL) throws -> Void {
+        if let reviewRoot {
+            return { url in
+                let trash = reviewRoot.appending(path: "trash", directoryHint: .isDirectory)
+                try FileManager.default.createDirectory(at: trash, withIntermediateDirectories: true)
+                try FileManager.default.moveItem(at: url, to: trash.appending(path: UUID().uuidString))
+            }
+        }
+        return { url in try FileManager.default.trashItem(at: url, resultingItemURL: nil) }
+    }
+
+    func beginModelMaintenance() -> Bool {
+        guard !busy else { return false }
+        modelMaintenance = true
+        connectionRevision += 1
+        return true
+    }
+
+    func endModelMaintenance() { modelMaintenance = false }
+
+    func setMaintenanceStatus(_ status: DaemonStatus) {
+        daemon = status
+        if status.state == .stopped { capabilities = nil }
+    }
+
+    func refreshServingModels() async {
+        guard let client, !connecting, !generating else { return }
+        let revision = connectionRevision
+        guard let status = try? await client.status(), revision == connectionRevision else { return }
+        daemon = status
+        if status.state == .ready, let latest = try? await client.capabilities(), revision == connectionRevision {
+            updateCapabilities(latest)
+        } else if status.state == .stopped {
+            capabilities = nil
+        }
+    }
+
     func monitorEngine() async {
         while !Task.isCancelled {
             try? await Task.sleep(for: .seconds(2))
@@ -193,7 +264,7 @@ final class StudioModel {
     }
 
     private func observeEngine() async {
-        guard !connecting, let client else { return }
+        guard !connecting, !modelMaintenance, let client else { return }
         let revision = connectionRevision
         let status: DaemonStatus
         do {
@@ -293,7 +364,7 @@ final class StudioModel {
                 model: model, prompt: prompt, width: integer(width, label: "width"),
                 height: integer(height, label: "height"), seed: seed,
                 steps: steps.isEmpty ? nil : integer(steps, label: "step count"),
-                guidance: guidance.isEmpty ? nil : decimal(guidance)
+                guidance: guidance.isEmpty ? nil : decimal(guidance), precision: selectedPrecision
             )
             self.seed = seed
             await run(request, lockSeed: lockSeed)
@@ -440,6 +511,13 @@ final class StudioModel {
             skipped.append("model")
         }
         let model = selectedModel
+        if let precision = entry.precision {
+            if model?.selectablePrecisions.contains(where: { $0.precision == precision }) == true {
+                selectedPrecision = precision
+            } else {
+                skipped.append("precision")
+            }
+        }
         if model?.width.contains(entry.width) == true { width = String(entry.width) }
         else { skipped.append("width") }
         if model?.height.contains(entry.height) == true { height = String(entry.height) }
@@ -535,12 +613,12 @@ final class StudioModel {
 
 #if DEBUG
 private final class ReviewDefaults: UserDefaults {
-    private var preferences: Data?
+    private var preferences: [String: Data] = [:]
 
-    override func data(forKey defaultName: String) -> Data? { preferences }
+    override func data(forKey defaultName: String) -> Data? { preferences[defaultName] }
 
     override func set(_ value: Any?, forKey defaultName: String) {
-        preferences = value as? Data
+        preferences[defaultName] = value as? Data
     }
 }
 #endif

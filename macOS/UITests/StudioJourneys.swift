@@ -93,8 +93,9 @@ final class StudioJourneys: XCTestCase {
         }
         XCTAssertTrue(mainWindow.textFields.matching(NSPredicate(format: "label BEGINSWITH %@", "Steps (")).firstMatch.exists)
         XCTAssertTrue(mainWindow.popUpButtons["Model"].exists)
-        XCTAssertTrue(staticText(in: mainWindow, containing: "Precision").exists)
-        XCTAssertTrue(staticText(in: mainWindow, containing: "Full (BF16)").exists)
+        XCTAssertTrue(mainWindow.popUpButtons["Precision"].exists)
+        XCTAssertTrue(mainWindow.popUpButtons["Aspect ratio"].exists)
+        XCTAssertTrue(mainWindow.popUpButtons["Size"].exists)
         XCTAssertTrue(mainWindow.switches["Lock seed"].exists || mainWindow.checkBoxes["Lock seed"].exists)
         for label in ["Preview", "Metrics", "Provenance"] {
             // macOS reports these radio buttons as tabs to XCUITest.
@@ -131,15 +132,24 @@ final class StudioJourneys: XCTestCase {
         }
         XCTAssertFalse(files.fileExists(atPath: history.path))
 
-        mainWindow.descendants(matching: .any)["Size preset"].firstMatch.click()
+        width.click()
+        XCTAssertTrue(hasFocus(width))
+        mainWindow.popUpButtons["Aspect ratio"].click()
         let ratio = app.menuItems["3:2"]
-        try wait("The size menu offers 3:2") { ratio.exists }
-        ratio.hover()
+        try wait("The aspect ratio picker offers 3:2") { ratio.exists && ratio.isHittable }
+        ratio.click()
+        try wait("The ratio selects the closest valid size for the typed area") {
+            width.value as? String == "768" && height.value as? String == "512"
+        }
+        width.click()
+        XCTAssertTrue(hasFocus(width))
+        mainWindow.popUpButtons["Size"].click()
         let medium = app.menuItems["Medium · 1152 × 768"]
         try wait("The 3:2 preset is available") { medium.exists && medium.isHittable }
         medium.click()
-        XCTAssertEqual(width.value as? String, "1152")
-        XCTAssertEqual(height.value as? String, "768")
+        try wait("The 3:2 preset sets both dimensions") {
+            width.value as? String == "1152" && height.value as? String == "768"
+        }
         generate.click()
         try wait("The mock job is acknowledged and produces a preview") {
             self.files.fileExists(atPath: history.path) && self.mainWindow.images["Generated image"].exists && generate.isEnabled
@@ -147,9 +157,14 @@ final class StudioJourneys: XCTestCase {
 
         let request = mockData.appending(path: "request")
         let submitted = try Data(contentsOf: request)
+        let settings = try XCTUnwrap(JSONSerialization.jsonObject(with: submitted) as? [String: Any])
+        XCTAssertEqual(settings["width"] as? Int, 1152)
+        XCTAssertEqual(settings["height"] as? Int, 768)
         replace(prompt, with: "A different prompt")
         mainWindow.buttons["Swap width and height"].click()
-        XCTAssertEqual(width.value as? String, "768")
+        try wait("Swap reverses both dimensions") {
+            width.value as? String == "768" && height.value as? String == "1152"
+        }
         mainWindow.buttons["Prompt History"].click()
         let search = app.textFields["Search History"]
         try wait("The history popover opens") { search.exists }
@@ -157,10 +172,85 @@ final class StudioJourneys: XCTestCase {
         let restore = app.buttons.matching(identifier: "Restore history entry").firstMatch
         try wait("The saved prompt can be restored") { restore.exists && restore.isHittable }
         restore.click()
-        XCTAssertEqual(prompt.value as? String, "A pear")
-        XCTAssertEqual(width.value as? String, "1152")
-        XCTAssertEqual(height.value as? String, "768")
+        try wait("History restores the prompt and both dimensions") {
+            self.prompt.value as? String == "A pear" &&
+                width.value as? String == "1152" && height.value as? String == "768"
+        }
         XCTAssertEqual(try Data(contentsOf: request), submitted)
+    }
+
+    func testModelPlanCancelResumeAndRemove() throws {
+        try launch(scenario: "models-list-wait")
+        try connect()
+        let open = mainWindow.buttons["Open Models"]
+        try wait("Studio offers Models before the first installation") { open.exists && open.isHittable }
+        open.click()
+        let models = app.windows["Models"]
+        let source = models.textFields["Hugging Face link or owner/name"]
+        try wait("Models opens") { source.exists && source.isHittable }
+        let cancelCheck = models.buttons["Cancel Model Check"]
+        try wait("The initial inventory is still checking") { cancelCheck.exists && cancelCheck.isHittable }
+        XCTAssertTrue(staticText(in: models, containing: "Checking…").exists)
+        XCTAssertFalse(models.buttons["Install…"].exists)
+        cancelCheck.click()
+        try wait("Cancelled inventory does not imply a missing installation") {
+            self.staticText(in: models, containing: "Unknown").exists && !models.buttons["Install…"].exists
+        }
+        try scenario("models")
+        models.buttons["Refresh Installed Models"].click()
+        try wait("The first completed inventory offers installation") { models.buttons["Install…"].firstMatch.exists }
+        replace(source, with: "black-forest-labs/FLUX.2-klein-4B")
+        models.buttons["Check Link"].click()
+        let download = models.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Download and Install (")).firstMatch
+        try wait("The download plan displays the license") {
+            self.staticText(in: models, containing: "Apache-2.0").exists && download.isEnabled
+        }
+        let store = profile.appending(path: "store")
+        XCTAssertFalse(files.fileExists(atPath: store.path))
+        download.click()
+        let cancel = models.buttons["Cancel Installation"]
+        try wait("The Engine reports download progress") {
+            cancel.exists && cancel.isEnabled && self.files.fileExists(atPath: store.appending(path: "partial").path)
+        }
+        cancel.click()
+        let resume = models.buttons["Resume Download and Install"]
+        try wait("The download can be resumed") { resume.exists && resume.isEnabled }
+        XCTAssertFalse(files.fileExists(atPath: store.appending(path: "installed").path))
+        resume.click()
+        let consent = models.buttons["Stop, Change, and Restart"]
+        try wait("Publishing requires permission to stop the idle Engine") { consent.exists && consent.isEnabled }
+        XCTAssertTrue(files.fileExists(atPath: mockData.appending(path: "running").path))
+        models.buttons["Keep Engine Running"].click()
+        models.buttons["Check Link"].click()
+        let install = models.buttons["Install"]
+        try wait("Fully staged files can be installed without a download") {
+            install.exists && install.isEnabled && !download.exists
+        }
+        install.click()
+        try wait("Staged-only installation still requires stop consent") { consent.exists && consent.isEnabled }
+        consent.click()
+        try wait("The conversion installs and the Engine restarts") {
+            self.staticText(in: models, containing: "Model installation completed").exists &&
+                self.files.fileExists(atPath: store.appending(path: "installed").path) &&
+                self.files.fileExists(atPath: self.mockData.appending(path: "running").path)
+        }
+        models.buttons["Check Link"].click()
+        try wait("An installed precision has no download action") {
+            self.staticText(in: models, containing: "Already installed").exists && !download.exists
+        }
+        models.descendants(matching: .any)["Manage FLUX.2-klein-4B"].firstMatch.click()
+        let removeItem = app.menuItems["Remove Entire Model…"]
+        try wait("The model can be removed") { removeItem.exists && removeItem.isHittable }
+        removeItem.click()
+        let remove = panel(containingButton: "Remove").buttons["Remove"]
+        try wait("Model removal requires confirmation") { remove.exists && remove.isEnabled }
+        remove.click()
+        try wait("The Engine must stop before removal") { consent.exists && consent.isEnabled }
+        consent.click()
+        try wait("The confirmed removal completes") {
+            self.staticText(in: models, containing: "Model files removed").exists &&
+                !self.files.fileExists(atPath: store.appending(path: "installed").path)
+        }
     }
 
     func testEngineErrorAndBusyStopConfirmation() throws {

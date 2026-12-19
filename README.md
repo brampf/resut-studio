@@ -7,7 +7,8 @@ Studio shows job progress and provenance and saves verified PNGs.
 
 Use an Apple Silicon Mac with macOS 27 or later and Xcode 27. Open Xcode once
 to finish its first-launch setup. Studio needs no developer account or
-package downloads. Engine and model setup is separate.
+package downloads. Build the Engine separately, then use Models in Studio to
+set up a model.
 
 Clone the tagged source:
 
@@ -42,7 +43,7 @@ in a logged-in macOS session. Xcode's test service is unavailable in a terminal 
 
 ## Get and choose the Engine
 
-Build Resut Engine and prepare a local model store with the
+Build Resut Engine with the
 [official Engine instructions](https://github.com/brampf/resut-engine).
 Leave `resut`, `resutd` and `mlx.metallib` together in the build directory.
 In Studio, click **Choose resut…** on the first-run screen or in **Settings**
@@ -63,14 +64,40 @@ Mac. Available models, precision and sizes come from the running Engine.
 Optimized precision, OS and hardware coverage are listed in the
 [qualification matrix](docs/validation/S6-qualification.md#support-matrix).
 
+## Manage models
+
+Open **Models** beside the model picker or press Command-Shift-M. Studio supports
+the pinned FLUX.2 Klein 4B and Z-Image-Turbo bundles. Paste a Hugging Face link or
+enter an `owner/name`, choose one or more precisions, and click **Check Link**.
+The check shows the license, local cache reuse, transfer and free space. On an
+installed model, **Add Precision…** preselects the missing precisions.
+Choose **Install** to use local files, including verified files left staged
+by an earlier download, or **Download and Install** to transfer the displayed
+amount. If local files disappear before installation, check the link again.
+Cancel a transfer to keep staged files for **Resume Download and Install**.
+Closing Models leaves the operation running.
+
+The Engine can download while it runs. If publication or removal needs a
+stopped daemon, Studio asks before stopping the idle Engine and restarts it
+afterward. The **Manage** menu removes a precision, originals, partial downloads
+or the entire bundle after confirmation. A later conversion may need the
+originals again.
+
+Models also shows other repositories in the Hugging Face cache. Use
+**Settings → Hugging Face cache** to share a custom cache folder with the Engine,
+especially when launching Studio from Finder. A cache removal moves the selected
+repository to the Trash and leaves shared blobs in place. Space is reclaimed
+after emptying the Trash. APFS clones and shared blobs can make disk use
+smaller than the reported logical sizes.
+
 ## Generate an image
 
-1. Click **Start** to start the selected Engine. Select an available model,
-   enter a prompt, and click **Generate** or press Command-Return.
-2. Choose a **Size preset** by aspect ratio, type a custom width and height, or
-   swap the two dimensions. Studio marks sizes the Engine is likely to refuse
-   at its current budget. **Precision** comes from the converted model in the
-   selected store.
+1. Click **Start** to start the selected Engine. Select an available model and
+   installed **Precision**, enter a prompt, and click **Generate** or press Command-Return.
+2. Choose an **Aspect ratio** and **Size** from separate pickers, type a custom
+   width and height, or swap the two dimensions. Changing the ratio keeps the
+   size step when available. Studio marks sizes the Engine is likely to refuse
+   at its current budget for the selected precision.
 3. Watch progress or cancel with **Cancel** or Command-period once the Engine
    acknowledges the job. If the Engine refuses a size at its current memory
    budget, try a smaller image.
@@ -107,8 +134,9 @@ Once the Engine and the local model store are ready, generation works offline.
 Studio uses OS frameworks and the selected local CLI under your account.
 Choose an executable you trust. Compatibility checks cannot establish the
 origin or integrity of that executable. Studio sends no cloud telemetry and
-performs no software or model downloads or update checks. Opening the Engine
-README uses your browser and needs a network connection.
+makes no update checks. It never downloads, builds, installs or updates the
+Engine. Model transfers require an explicit action in Models and run through
+the Engine CLI. Opening the Engine README needs a browser and network connection.
 
 Studio calls the public CLI with argument arrays. The Engine owns the daemon,
 models and job records. Studio verifies the staged PNG before previewing it

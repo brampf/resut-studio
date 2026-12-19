@@ -141,16 +141,31 @@ public struct ModelCapability: Codable, Identifiable, Sendable {
     public let steps: Steps?
     public let guidance: Guidance?
     public let admissibleMaxSquare: Int?
+    public let installedPrecisions: [InstalledPrecision]?
 
     public var id: String { "\(model)@\(revision)" }
     public var name: String { model.split(separator: "/").last.map(String.init) ?? model }
     public var canGenerate: Bool {
         ["available", "resident", "loading", "unloading"].contains(state) &&
-        tasks.contains("text_to_image") && !profiles.isEmpty && !precision.isEmpty
+        tasks.contains("text_to_image") && !selectablePrecisions.isEmpty
     }
 
-    public func exceedsAdmissibleSquare(width: Int, height: Int) -> Bool {
-        guard let side = admissibleMaxSquare, width > 0, height > 0 else { return false }
+    public var selectablePrecisions: [InstalledPrecision] {
+        if let installedPrecisions { return installedPrecisions.filter(\.usable) }
+        guard let primary = precision.first, let profile = profiles.first else { return [] }
+        return [InstalledPrecision(precision: primary, profile: profile, state: state,
+                                   storeBytes: 0, admissibleMaxSquare: admissibleMaxSquare)].filter(\.usable)
+    }
+
+    public func conversion(precision requested: String? = nil) -> InstalledPrecision? {
+        let choices = selectablePrecisions
+        if let requested { return choices.first { $0.precision == requested } }
+        return choices.first { $0.precision == precision.first } ?? choices.first
+    }
+
+    public func exceedsAdmissibleSquare(width: Int, height: Int, precision: String? = nil) -> Bool {
+        let limit = precision == nil ? admissibleMaxSquare : conversion(precision: precision)?.admissibleMaxSquare
+        guard let side = limit, width > 0, height > 0 else { return false }
         return Double(width) * Double(height) > Double(side) * Double(side)
     }
 }
@@ -171,15 +186,22 @@ public struct DaemonStatus: Codable, Sendable {
         case stopped, starting, ready, draining, stopping
     }
 
+    public struct MeasurementLease: Codable, Sendable {
+        public let holder: String
+        public let acquiredUnixMs: UInt64
+        public let expiresUnixMs: UInt64
+    }
+
     public let state: State
     public let engine: BuildIdentity
     public let activeJob: String?
     public let waitingJobs: Int
     public let maintenanceLocked: Bool
+    public let measurementLease: MeasurementLease?
 
     public var hasWork: Bool { activeJob != nil || waitingJobs > 0 }
 
-    func isDifferentBuild(from selected: BuildIdentity) -> Bool {
+    public func isDifferentBuild(from selected: BuildIdentity) -> Bool {
         state != .stopped && !engine.matchesBuild(selected)
     }
 }
@@ -206,9 +228,9 @@ public struct GenerationRequest: Codable, Sendable {
     public var outputDirectory: String? = nil
 
     public init(model: ModelCapability, prompt: String, width: Int, height: Int,
-                seed: String, steps: Int? = nil, guidance: Double? = nil) throws {
-        guard model.canGenerate, let profile = model.profiles.first, let precision = model.precision.first else {
-            throw EngineFailure.input("Choose an available text-to-image model.")
+                seed: String, steps: Int? = nil, guidance: Double? = nil, precision: String? = nil) throws {
+        guard model.canGenerate, let conversion = model.conversion(precision: precision) else {
+            throw EngineFailure.input("Choose an installed precision for an available text-to-image model.")
         }
         guard !prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
               prompt.unicodeScalars.count <= 16_384 else {
@@ -238,8 +260,8 @@ public struct GenerationRequest: Codable, Sendable {
         self.width = width
         self.height = height
         self.seed = seed
-        self.profile = profile
-        parameters = Parameters(steps: steps, guidance: guidance, precision: precision)
+        profile = conversion.profile
+        parameters = Parameters(steps: steps, guidance: guidance, precision: conversion.precision)
     }
 
     public static func isValidSeed(_ seed: String) -> Bool {
@@ -278,6 +300,7 @@ public struct StructuredError: Codable, Error, Sendable {
         public let limit: UInt64?
         public let supportedRevisions: [Int]?
         public let retryAfterMs: UInt64?
+        public let supportedModels: [CatalogModel]?
     }
 
     public let errorRevision: Int
@@ -420,10 +443,10 @@ struct JobSubmission: Codable {
     let acceptedAtUnixMs: UInt64
 }
 
-struct IPCResponse: Codable {
-    struct Reply: Codable {
+struct IPCResponse: Codable, Sendable {
+    struct Reply: Codable, Sendable {
         enum Kind: String, Codable {
-            case artifact, job, accepted, error
+            case artifact, job, accepted, error, models, model
             case artifactExport = "artifact_export"
         }
         let kind: Kind
@@ -432,6 +455,8 @@ struct IPCResponse: Codable {
         let job: JobSnapshot?
         let submission: JobSubmission?
         let error: StructuredError?
+        let models: [StoreModel]?
+        let model: StoreModel?
     }
 
     let ipcRevision: Int

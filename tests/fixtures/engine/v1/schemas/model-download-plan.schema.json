@@ -1,0 +1,167 @@
+{
+  "$id": "urn:de.brampf.resut.engine:schema:v1:model-download-plan",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "DownloadPlan",
+  "type": "object",
+  "properties": {
+    "cache_bytes": {
+      "type": "integer",
+      "format": "uint64",
+      "minimum": 0
+    },
+    "conversion_bytes_needed": {
+      "type": "integer",
+      "format": "uint64",
+      "minimum": 0
+    },
+    "files": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/PlannedFile"
+      }
+    },
+    "free_bytes": {
+      "type": "integer",
+      "format": "uint64",
+      "minimum": 0
+    },
+    "license": {
+      "type": "string"
+    },
+    "model": {
+      "$ref": "#/$defs/ModelId"
+    },
+    "original_bytes_needed": {
+      "type": "integer",
+      "format": "uint64",
+      "minimum": 0
+    },
+    "precisions": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/DType"
+      }
+    },
+    "required_free_bytes": {
+      "description": "Estimated peak additional disk space for transfer, import and conversion, accounting for expected same-volume clones.",
+      "type": "integer",
+      "format": "uint64",
+      "minimum": 0
+    },
+    "revision": {
+      "$ref": "#/$defs/GitHash"
+    },
+    "revision_defaulted": {
+      "type": "boolean"
+    },
+    "staged_bytes": {
+      "type": "integer",
+      "format": "uint64",
+      "minimum": 0
+    },
+    "supported": {
+      "type": "boolean"
+    },
+    "transfer_bytes": {
+      "type": "integer",
+      "format": "uint64",
+      "minimum": 0
+    }
+  },
+  "additionalProperties": false,
+  "required": [
+    "supported",
+    "model",
+    "revision",
+    "revision_defaulted",
+    "license",
+    "precisions",
+    "files",
+    "transfer_bytes",
+    "cache_bytes",
+    "staged_bytes",
+    "original_bytes_needed",
+    "conversion_bytes_needed",
+    "free_bytes",
+    "required_free_bytes"
+  ],
+  "$defs": {
+    "DType": {
+      "type": "string",
+      "enum": [
+        "bf16",
+        "f16",
+        "f32",
+        "f64",
+        "i8",
+        "i16",
+        "i32",
+        "i64",
+        "u4",
+        "u8",
+        "u16",
+        "u32",
+        "u64",
+        "bool"
+      ]
+    },
+    "GitHash": {
+      "type": "string",
+      "maxLength": 40,
+      "minLength": 40,
+      "pattern": "^[a-f0-9]{40}$"
+    },
+    "ModelId": {
+      "type": "string",
+      "maxLength": 256,
+      "minLength": 3,
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]*/[A-Za-z0-9][A-Za-z0-9_.-]*$"
+    },
+    "PlannedFile": {
+      "type": "object",
+      "properties": {
+        "cache_bytes": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "file": {
+          "type": "string"
+        },
+        "sha256": {
+          "$ref": "#/$defs/Sha256"
+        },
+        "size_bytes": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "staged_bytes": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "transfer_bytes": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "file",
+        "size_bytes",
+        "sha256",
+        "transfer_bytes",
+        "cache_bytes",
+        "staged_bytes"
+      ]
+    },
+    "Sha256": {
+      "type": "string",
+      "maxLength": 64,
+      "minLength": 64,
+      "pattern": "^[a-f0-9]{64}$"
+    }
+  }
+}
