@@ -17,7 +17,7 @@ XCTest command ran the full core suite. Both the Release and UI builds
 used the same flags and kept their outputs under `build/`.
 
 These checks used no real Engine or GPU. The real-Engine run below followed.
-No UI or accessibility tests were run.
+UI tests and the app window run followed, as recorded below.
 
 ## Review on 2026-12-19
 
@@ -52,8 +52,30 @@ presets from live capabilities, generated and exported verified PNGs:
 | Z-Image Turbo | 1440 × 2560 | 158.3 s | 7,354,119 |
 
 Memory pressure stayed at level 1 and swap did not grow. This covers
-Studio's Engine client. QHD creation through the app window, including its
-preview and history, remains for the interface run.
+Studio's Engine client.
+
+## App window and UI suite on 2026-12-19
+
+The reviewer opened the UI testing build in light appearance with an isolated
+profile and the same Engine build and models, under the shared GPU lock:
+
+- With the Engine stopped, the size popover offered no QHD. After Start
+  Engine, 16:9 offered it and selected 2560 × 1440.
+- FLUX.2 klein created the image in about a minute, with step progress and
+  Cancel shown. The stored PNG is 2560 × 1440.
+- After the window was closed and reopened, history showed the thumbnail and
+  size. Selecting the entry restored the preview, prompt, QHD preset and Details.
+- Memory pressure stayed at level 1 and swap did not grow.
+- The accessibility tree exposed labels for the prompt, model, size, options,
+  Create, Cancel, sidebar, sharing, Save PNG, Details and generated image controls.
+
+The full UI suite then passed: 6 tests, zero failures, in 148 s with the mock
+Engine. A first attempt ran no tests because macOS had not yet been
+authorized for UI automation.
+
+Not covered: a spoken VoiceOver pass, larger text, increased contrast and
+Reduce Motion; Z-Image QHD and the save panel with the real Engine in the
+app window. The client run above covers Z-Image QHD generation and export.
 
 ## Mock review scenes
 
