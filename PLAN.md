@@ -50,7 +50,7 @@ build the app with Xcode. There is no app download, updater or signing key.
 | S8 | Everyday use: prompt history, size presets, dragging the image out | S6 | `done` (2026-12-19) |
 | S9 | Model manager: disk use, supported models, download by link, precision, removal | S8; Engine E4 | `done` (2026-12-19) |
 | S10 | Interface redesign | S9 | `done` (2026-12-19) |
-| S11 | QHD presets, pixel cap and Z-Image quality note | S10; Engine P4 | `review` |
+| S11 | QHD presets, pixel cap and Z-Image quality note | S10; Engine P4 | `done` |
 
 Each milestone is implemented by a Codex **implementation** session on its own branch
 and closed by a Claude review before merge (AGENTS.md). The implementer makes the
@@ -686,7 +686,7 @@ does not depend on Engine internals for any of them.
 
 ## S11 — QHD sizes
 
-- **Status:** review · **Role:** Codex implementation session · **Branch:** `m/s11-qhd`
+- **Status:** done · **Role:** Codex implementation session · **Branch:** `m/s11-qhd`
   · **Candidate:** `b16dbd8`.
 - **Scope:** honor Engine P4’s optional pixel cap in request validation and
   history restoration. Offer landscape and portrait QHD where geometry allows,
@@ -706,7 +706,10 @@ does not depend on Engine internals for any of them.
   design. A second review found no blocking findings and the approved real-Engine
   run passed, including one QHD image per model. The final
   interface run passed: 6 UI tests and one QHD image created, shown and restored
-  from history in the app. The branch is not merged.
+  from history in the app. Merged into `release/0.1.0` as `ec43b97`
+  (2026-12-19): 55 core and mock tests passed with the real-Engine test skipped,
+  and the arm64 Release build passed. The merged tree equals the reviewed branch,
+  so the UI suite was not repeated.
 
 ## Decisions for the user
 
@@ -726,5 +729,5 @@ decided above.
 
 ## Next action
 
-Integrate `m/s11-qhd` after user approval. Repeat the release checks on the merged commit. Publication (U4) follows. The hosted CI
+S11 is merged and its release checks passed. Publication (U4) is the next user decision. The hosted CI
 run follows publication and precedes the tag.
