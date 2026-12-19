@@ -48,7 +48,7 @@ build the app with Xcode. There is no app download, updater or signing key.
 | S6 | Qualification and source release: the single final UI-test and accessibility pass, clean source build, hardware/OS matrix, notices, docs, CI (G9, G10) | S2, S4 | `done` (2026-12-18) |
 | S7 | P1 capability controls (editing, multi-reference, LoRA) | Engine advertises them; approved P0 | `blocked` (Engine) |
 | S8 | Everyday use: prompt history, size presets, dragging the image out | S6 | `done` (2026-12-19) |
-| S9 | Model manager: disk use, supported models, download by link, precision, removal | S8; Engine E4 | `review` (2026-12-19) |
+| S9 | Model manager: disk use, supported models, download by link, precision, removal | S8; Engine E4 | `done` (2026-12-19) |
 
 Each milestone is implemented by a Codex **implementation** session on its own branch
 and closed by a Claude review before merge (AGENTS.md). The implementer makes the
@@ -597,12 +597,11 @@ does not depend on Engine internals for any of them.
   file. In a separate copy with the mock Engine, generation stored one owner-only history
   entry and the popover listed it. The reviewer changed the initial size to 512×512 so it
   matches a preset.
-- **Open:** a real drop in Finder, and the UI suite with the new journey, which runs once
-  with S9.
+- **Open:** a real drop in Finder. The journey for presets and history passed with S9.
 
 ## S9 — Model manager
 
-- **Status:** review (2026-12-19) · **Role:** Codex implementation session ·
+- **Status:** done (approved 2026-12-19) · **Role:** Codex implementation session ·
   **Branch:** `m/s9-models` · **Candidate:** `1bbf5b9`
 - **Outcome:** requested by the user on 2026-12-19. One window lists the models in the
   Engine's store and in the local Hugging Face cache with type, precision and disk use.
@@ -650,8 +649,14 @@ does not depend on Engine internals for any of them.
   six UI journeys passed. The main-window labels and preset/history journeys
   could not find a pop-up button named Aspect ratio, while Model and Precision
   were discoverable. The candidate uses the same labeling pattern for all four
-  pickers and awaits a live UI rerun.
-- **Release gate:** finish independent S9 review before the first public release.
+  pickers. Both journeys passed on it, with the same build's names confirmed through
+  the accessibility tree. The other four passed on `896c2b4`. The only app change after
+  that is the labeling of the two pickers, so they were not repeated.
+- **Review:** approved. Outside the sandbox, core and mock tests passed on `f002eeb`, and
+  the Release and UI builds on the candidate.
+- **Not exercised live:** generation with 8-bit and 4-bit models from Studio, a transfer
+  started from Studio with the real Engine, and moving a real cache entry to the Trash.
+  The mock journey covers transfer and store removal, core tests cover the Trash rules.
 - **Known facts:** the Engine runs two pinned models, so most links are unsupported.
   Nothing is downloaded before an explicit click (NFR-005, MOD-007). The Hugging Face
   cache is shared with other apps, and its repositories can share files through a common

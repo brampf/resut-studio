@@ -3,11 +3,13 @@
 Draft for the first source release.
 
 Resut Studio is a native macOS app for generating images locally with Resut Engine.
-It shows job progress, measurements and provenance, and saves verified PNGs.
+It shows job progress, measurements and provenance, and saves verified PNGs. Its Models
+window installs and removes the two supported models in full, 8-bit or 4-bit precision.
 
 Build Studio with Xcode 27 on an Apple Silicon Mac with macOS 27 or later. Follow the
 [README](../../README.md). You also need a locally built Resut Engine
-`>=0.1.0, <0.2.0` and a prepared model store. This release contains source code only.
+`>=0.1.0, <0.2.0`. Models come from Hugging Face or its local cache, after you confirm the
+download size. This release contains source code only.
 Studio has no updater, sends no telemetry and works offline once the Engine and its models
 are ready.
 
