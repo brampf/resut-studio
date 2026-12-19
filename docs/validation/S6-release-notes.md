@@ -14,7 +14,7 @@ Studio has no updater, sends no telemetry and works offline once the Engine and 
 are ready.
 
 The reference results cover Apple M5 Pro, 64 GB, macOS 27.3, with FLUX.2 Klein 4B and
-Z-Image-Turbo in BF16. Other configurations are unverified. Listening with VoiceOver,
+Z-Image-Turbo in BF16. FLUX.2 Klein 4B was also run in 8-bit and 4-bit. Other configurations are unverified. Listening with VoiceOver,
 larger text, increased contrast and reduced motion are not checked. See the
 [support matrix](S6-qualification.md#support-matrix) and the
 [changelog](../../CHANGELOG.md).

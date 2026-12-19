@@ -44,5 +44,7 @@ First source release. Build it with Xcode; there are no binaries and no updater.
 - Verified on an M5 Pro with 64 GB and macOS 27.3 only.
 - Listening with VoiceOver, larger text, increased contrast and reduced motion are not
   checked.
-- Studio was not tested with Observable or Research Engine builds or with 8-bit and 4-bit
-  model conversions on the real Engine.
+- Studio was not tested with Observable or Research Engine builds, or with 8-bit and 4-bit
+  Z-Image-Turbo on the real Engine.
+- A download started from Studio and moving a cached model to the Trash were only tested
+  with simulated data.

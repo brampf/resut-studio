@@ -654,9 +654,13 @@ does not depend on Engine internals for any of them.
   that is the labeling of the two pickers, so they were not repeated.
 - **Review:** approved. Outside the sandbox, core and mock tests passed on `f002eeb`, and
   the Release and UI builds on the candidate.
-- **Not exercised live:** generation with 8-bit and 4-bit models from Studio, a transfer
-  started from Studio with the real Engine, and moving a real cache entry to the Trash.
-  The mock journey covers transfer and store removal, core tests cover the Trash rules.
+- **Live run after the merge:** with the Engine release revision `5915b77` on the reference
+  Mac, Studio installed 8-bit and 4-bit Klein offline, stopping and restarting the Engine
+  after consent. It then generated 768×512 images with Klein in 4-bit, 8-bit and BF16 and
+  with Z-Image-Turbo in BF16. The Engine's job records show the chosen precision each time.
+- **Not exercised live:** a transfer started from Studio with the real Engine, and moving a
+  real cache entry to the Trash. The mock journey covers transfer and store removal, core
+  tests cover the Trash rules.
 - **Known facts:** the Engine runs two pinned models, so most links are unsupported.
   Nothing is downloaded before an explicit click (NFR-005, MOD-007). The Hugging Face
   cache is shared with other apps, and its repositories can share files through a common
