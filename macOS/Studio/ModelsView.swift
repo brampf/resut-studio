@@ -103,7 +103,10 @@ struct ModelsView: View {
                     LabeledContent("Hugging Face cache", value: ModelStorageText.bytes(otherBytes))
                         .help(cacheStorageHelp)
                 }
-                .disclosureGroupStyle(DisclosureRowStyle())
+                .disclosureGroupStyle(DisclosureRowStyle(
+                    spokenLabel: "Hugging Face cache",
+                    spokenValue: ModelStorageText.bytes(otherBytes)
+                ))
                 if manager.cache?.truncated == true {
                     Text("The cache scan reached its limit. Cache sizes are incomplete.").font(.caption)
                 }
@@ -254,7 +257,8 @@ struct ModelsView: View {
     }
 
     private func fileMenu(_ model: CatalogModel, stored: StoreModel?, cached: HuggingFaceCache.Repository?) -> some View {
-        Menu {
+        let title = "Manage \(model.name) files"
+        return Menu {
             if let stored, let size = stored.originalBytes, size > 0 {
                 Button("Remove Originals…") {
                     removal = .store(stored, .originals, "originals", size,
@@ -274,9 +278,11 @@ struct ModelsView: View {
                 }
             }
             if let cached { Button("Move Cached Files to Trash…") { removal = .cache(cached) } }
-        } label: { Image(systemName: "ellipsis.circle") }
+        } label: {
+            Label(title, systemImage: "ellipsis.circle").labelStyle(.iconOnly)
+        }
         .menuStyle(.borderlessButton)
-        .accessibilityLabel("Manage \(model.name) files")
+        .accessibilityLabel(title)
         .disabled(manager.locksConfiguration)
     }
 
@@ -337,7 +343,9 @@ struct ModelsView: View {
                 }
                 .disabled(manager.planning)
             }
-            Text("Lower precision uses less space and may reduce image quality.").foregroundStyle(.secondary)
+            if item.isLink || manager.precisions.contains(where: { $0 != "bf16" }) {
+                Text("Lower precision uses less space and may reduce image quality.").foregroundStyle(.secondary)
+            }
             if let error = manager.error { Text(error).foregroundStyle(.secondary).help(manager.errorDetail ?? error) }
             if let message = manager.message { Text(message).foregroundStyle(.secondary) }
             ForEach(manager.unsupported) { model in
@@ -373,23 +381,37 @@ struct ModelsView: View {
     }
 
     private func planSummary(_ plan: ModelDownloadPlan, showModel: Bool, restart: Bool) -> some View {
-        VStack(alignment: .leading, spacing: 5) {
-            if showModel { LabeledContent("Model", value: CatalogModel.displayName(of: plan.model)) }
-            LabeledContent("License", value: plan.license)
-            if plan.alreadyInstalled {
-                Text("Already installed")
-            } else {
-                Text("Will add \(plan.precisionsToAdd(inventory: manager.installed ?? []).map(InstalledPrecision.label).joined(separator: ", ")).")
-                LabeledContent("Space needed", value: ModelStorageText.bytes(plan.requiredFreeBytes))
-                LabeledContent("Free space", value: ModelStorageText.bytes(plan.freeBytes))
-                if plan.conversionBytesNeeded > 0 {
-                    LabeledContent("Installed size from the check", value: Int64(clamping: plan.conversionBytesNeeded)
-                        .formatted(.byteCount(style: .file, spellsOutZero: false, includesActualByteCount: true)))
+        var rows: [(String, String)] = []
+        if showModel { rows.append(("Model", CatalogModel.displayName(of: plan.model))) }
+        rows.append(("License", plan.license))
+        if !plan.alreadyInstalled {
+            let additions = plan.precisionsToAdd(inventory: manager.installed ?? [])
+            rows.append(("Adds", additions.map(InstalledPrecision.label).joined(separator: ", ")))
+            rows.append(("Download", plan.transferBytes > 0 ? ModelStorageText.bytes(plan.transferBytes) : "None"))
+            if plan.cacheBytes > 0 { rows.append(("From cache", ModelStorageText.bytes(plan.cacheBytes))) }
+            if plan.conversionBytesNeeded > 0 {
+                rows.append(("Installed size", ModelStorageText.bytes(plan.conversionBytesNeeded)))
+            }
+            rows.append(("Space needed", ModelStorageText.bytes(plan.requiredFreeBytes)))
+            rows.append(("Free space", ModelStorageText.bytes(plan.freeBytes)))
+        }
+
+        return VStack(alignment: .leading, spacing: 7) {
+            VStack(spacing: 0) {
+                ForEach(rows, id: \.0) { label, value in
+                    if label != rows.first?.0 { Divider().opacity(0.55) }
+                    HStack {
+                        Text(label)
+                        Spacer(minLength: 16)
+                        Text(value).foregroundStyle(.secondary).multilineTextAlignment(.trailing)
+                    }
+                    .padding(.vertical, 5)
                 }
-                if plan.cacheBytes > 0 { LabeledContent("From cache", value: ModelStorageText.bytes(plan.cacheBytes)) }
-                if plan.transferBytes > 0 {
-                    LabeledContent("Download", value: ModelStorageText.bytes(plan.transferBytes))
-                } else {
+            }
+            if plan.alreadyInstalled {
+                Text("Already installed").foregroundStyle(.secondary)
+            } else {
+                if plan.transferBytes == 0 {
                     Text("Nothing needs to be downloaded.").foregroundStyle(.secondary)
                 }
                 if restart {
