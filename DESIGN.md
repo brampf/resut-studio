@@ -1,0 +1,79 @@
+# Resut Studio interface design
+
+**Status:** draft, 2026-12-19. No reference is selected. The user selects it.
+**Target:** macOS 27, SwiftUI, system components.
+**Demo:** open [design/ui/index.html](design/ui/index.html) in a browser. It runs offline
+with sample data. Scenes and appearance can be set with `?scene=…&theme=dark&frame=small`.
+Product rules stay in the [requirements](docs/requirements/Resut_Studio_Requirements.md).
+
+## Purpose
+
+People come to Studio to describe an image, see it and take it with them. The previous
+window led with Engine administration and a settings form. The image was one of three
+tabs. This design gives the window to the image and shows each control where it is used.
+
+## Decisions
+
+1. **One canvas.** The image fills the window's content. History is a sidebar. Details
+   open in an inspector that is closed by default.
+2. **One prompt field.** It floats below the image with three compact controls: model and
+   precision, aspect ratio and size, and more options. Return or Command-Return creates an
+   image. The only tinted button is **Create**, which becomes **Cancel** while working.
+3. **The Engine stays in the background.** Creating an image starts a stopped Engine.
+   Installed models are listed while it is stopped. Status, Stop and build details live
+   in Settings and an Engine menu. The window subtitle says what is happening.
+4. **History brings an image back.** Selecting an entry restores the prompt and settings and
+   shows its image. New Image clears the canvas.
+5. **Problems offer the way out.** A message sits above the prompt field with one action,
+   such as a smaller size.
+6. **Models in plain terms.** Each supported model lists its precisions with size and one
+   action. A single confirmation covers space, transfer and the Engine restart. Files of
+   other apps sit in a collapsed group.
+7. **The eye.** A closed papercut eyelid, after the app icon, appears in empty states. It
+   opens with the job's progress. A standard progress bar and text carry the information.
+
+## Look
+
+System font, semantic colors and system materials. Liquid Glass only on the toolbar,
+sidebar and prompt field, never on content. The accent is the icon's indigo, `#4F4DB3` in
+light and `#6F6CDD` in dark appearance, with an increased-contrast variant to define. The
+user's own accent color takes precedence. Sand and coral appear only inside the eye.
+
+## Native mapping
+
+| Region | SwiftUI | To prove in the app |
+| --- | --- | --- |
+| Window | `NavigationSplitView`, `.inspector`, `.navigationSubtitle` | Collapse at the minimum size |
+| History | selection `List`, `.searchable(placement: .sidebar)` | Keyboard selection and deletion |
+| Toolbar | `ToolbarItemGroup`, `ToolbarSpacer`, `ShareLink` | Verified PNG through sharing |
+| Prompt | vertical `TextField` in a `glassEffect` container, `safeAreaBar` | Return, Option-Return, focus |
+| Controls | `Menu`, `Picker`, popovers with `Form` controls | Accessible names for every pop-up |
+| Create | `.buttonStyle(.glassProminent)` | Contrast with a user accent color |
+| Eye | `Shape` with animatable data | Reduce Motion shows a still eye |
+| Models, Settings | `Form` with `.grouped`, `Settings` with `TabView` | Window title per pane |
+
+Every toolbar and prompt action also has a menu command. The prompt field sits at the
+bottom edge like a message field. Because windows can extend below the screen, creating
+and cancelling always remain available from the menu bar and the keyboard.
+
+## Scenes to compare
+
+`result`, `ready`, `generating`, `error`, `firstrun`, `nomodel`, `models` and `settings`,
+in light and dark appearance, at 1180 × 760 and at the minimum of 780 × 560. At the minimum
+the sidebar starts hidden and the prompt field stays complete.
+
+Native control sizes, symbols, materials and shadows may differ. Hierarchy, the placement
+of actions, wording and the closed inspector should match.
+
+## Open points
+
+- **Images in history** change UI-011, which keeps images out of history. Proposal: store
+  a small preview per entry and fetch the full image again from the Engine's job. How long
+  the Engine keeps job images must be confirmed. The demo has a switch to compare.
+- **Starting the Engine with Create** refines UI-002, which asks for an explicit action.
+- Model descriptions, setup sizes, times and memory in the demo are illustrative.
+- VoiceOver, larger text and increased contrast need checks in the native app.
+
+Guidance consulted on 2026-12-19: Apple's Human Interface Guidelines on toolbars, sidebars,
+windows, panels, materials, color, popovers, progress and settings, and "Adopting Liquid
+Glass". None of these pages named changes specific to macOS 27.
