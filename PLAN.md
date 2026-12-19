@@ -673,26 +673,27 @@ does not depend on Engine internals for any of them.
 - **Outcome:** requested by the user on 2026-12-19 before the first public release:
   a native macOS 27 main window, Models and Settings.
 - **Design:** [DESIGN.md](DESIGN.md) and its selected runnable reference.
-- **Candidate:** `174a915`, including the corrections in `9ce2a43`.
+- **Candidate:** `cb63ee3` includes the final Models, Settings and prompt
+  polish, with retained screenshots in the existing UI journeys.
   [Mock launch and eye rendering commands](docs/validation/S10-main-window.md)
   cover the main window and auxiliary windows.
-- **Part 1 review (reference Mac):** the reviewer accepted the window structure
-  and Create, cancellation and history behavior on `19f341a`. They reported
-  48 passing tests and passing Release and UI builds. The candidate addresses
-  the resulting visual, text and interaction findings.
+- **Reference Mac review:** the reviewer opened all scenes on `39360ae`
+  and accepted the main window, eye, launch/cancel/history behavior and
+  consent flow. They reported 48 passing tests and passing Release and UI
+  builds. The [review observations](docs/validation/S10-main-window.md#models-comparison-and-installed-sizes)
+  record the load-inclusive timings and installed sizes used in Models.
 - **Candidate checks (CPU and build tiers):** 48 core and mock tests passed,
   with one opt-in real-Engine test skipped. Test service access was denied by
   the sandbox, so the documented direct XCTest fallback ran the core bundle.
-  Debug, Release and UI `build-for-testing` passed with no new warnings.
-- **Visual check (offscreen):** the eye was rendered at 0, 0.5 and 1 in light
-  and dark appearance and compared with the reference SVG geometry and colors.
-  The reference filter parameters were checked separately from the geometry.
-- **Known limits:** updated UI journeys are compiled and await the reviewer’s
-  run. Verify minimum-width layout with the inspector, popover placement,
-  VoiceOver, input-method composition, and the Models and Settings scenes
-  in the running app. The public CLI reports the waiting count without a
-  position for an individual image. No real Engine, model download or GPU run
-  was performed.
+  Release and UI `build-for-testing` passed with no new Swift warnings.
+- **Visual check (offscreen, part 2):** the eye was rendered at 0, 0.5 and 1
+  in light and dark appearance and compared with the reference SVG geometry
+  and colors. The reference filter parameters were checked separately.
+- **Known limits:** updated UI journeys were compiled and await the reviewer’s
+  run. The compact Settings sizing, Models Command-R, prompt control colors
+  and retained screenshots still need runtime confirmation. The public CLI
+  reports a waiting count without an individual image position. No real Engine,
+  model download or GPU run was performed for this candidate.
 - **Release gate:** publication waits for independent S10 review.
 
 ## Decisions for the user
