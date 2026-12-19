@@ -130,6 +130,19 @@ final class ContractTests: XCTestCase {
         XCTAssertTrue(adjusted.allSatisfy { restricted.width.contains($0.width) && restricted.height.contains($0.height) })
     }
 
+    func testChangingAspectRatioKeepsTheStepOrFindsTheNearestArea() throws {
+        let data = try fixtureData("capabilities", "minimal")
+        let model = try XCTUnwrap(Wire.decode(Capabilities.self, from: data).models.first)
+        let choices = SizePreset.choices(for: model)
+
+        XCTAssertEqual(SizePreset.selectingRatio("3:2", from: choices, width: 768, height: 768)?.id, "1152x768")
+        XCTAssertEqual(SizePreset.selectingRatio("3:2", from: choices, width: 1001, height: 900)?.id, "1152x768")
+        XCTAssertEqual(SizePreset.selectingRatio("3:2", from: choices, width: 257, height: 512)?.id, "768x512")
+        XCTAssertEqual(SizePreset.selectingRatio("3:2", from: choices, width: nil, height: 512)?.id, "768x512")
+        let withoutMedium = choices.filter { $0.id != "1152x768" }
+        XCTAssertEqual(SizePreset.selectingRatio("3:2", from: withoutMedium, width: 768, height: 768)?.id, "768x512")
+    }
+
     func testInstalledPrecisionPairsProfileAndBudgetAndOldHistoryStillLoads() throws {
         let data = try fixtureData("capabilities", "installed-precisions")
         let model = try XCTUnwrap(Wire.decode(Capabilities.self, from: data).models.first)

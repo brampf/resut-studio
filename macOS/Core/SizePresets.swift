@@ -9,6 +9,20 @@ public struct SizePreset: Identifiable {
 
     public static let likelyRefusal = "The Engine is likely to refuse this size at its current budget."
 
+    public static func selectingRatio(_ ratio: String, from presets: [Self], width: Int?, height: Int?) -> Self? {
+        let available = presets.filter { $0.ratio == ratio }
+        if let current = presets.first(where: { $0.width == width && $0.height == height }),
+           let sameStep = available.first(where: { $0.name == current.name }) {
+            return sameStep
+        }
+        // Use the typed area even if the dimensions miss the model’s grid.
+        // An empty or nonpositive dimension falls back to the smallest step.
+        let area = Double(max(0, width ?? 0)) * Double(max(0, height ?? 0))
+        return available.min {
+            abs(Double($0.width) * Double($0.height) - area) < abs(Double($1.width) * Double($1.height) - area)
+        }
+    }
+
     public static func choices(for model: ModelCapability) -> [Self] {
         // Start from familiar resolutions, transpose them for portrait, and round each axis
         // to the nearest dimension the model accepts. Halfway values round up (1080 to 1088

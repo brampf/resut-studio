@@ -94,6 +94,8 @@ final class StudioJourneys: XCTestCase {
         XCTAssertTrue(mainWindow.textFields.matching(NSPredicate(format: "label BEGINSWITH %@", "Steps (")).firstMatch.exists)
         XCTAssertTrue(mainWindow.popUpButtons["Model"].exists)
         XCTAssertTrue(mainWindow.popUpButtons["Precision"].exists)
+        XCTAssertTrue(mainWindow.popUpButtons["Aspect ratio"].exists)
+        XCTAssertTrue(mainWindow.popUpButtons["Size"].exists)
         XCTAssertTrue(mainWindow.switches["Lock seed"].exists || mainWindow.checkBoxes["Lock seed"].exists)
         for label in ["Preview", "Metrics", "Provenance"] {
             // macOS reports these radio buttons as tabs to XCUITest.
@@ -130,10 +132,18 @@ final class StudioJourneys: XCTestCase {
         }
         XCTAssertFalse(files.fileExists(atPath: history.path))
 
-        mainWindow.descendants(matching: .any)["Size preset"].firstMatch.click()
+        width.click()
+        XCTAssertTrue(hasFocus(width))
+        mainWindow.popUpButtons["Aspect ratio"].click()
         let ratio = app.menuItems["3:2"]
-        try wait("The size menu offers 3:2") { ratio.exists }
-        ratio.hover()
+        try wait("The aspect ratio picker offers 3:2") { ratio.exists && ratio.isHittable }
+        ratio.click()
+        try wait("The ratio selects the closest valid size for the typed area") {
+            width.value as? String == "768" && height.value as? String == "512"
+        }
+        width.click()
+        XCTAssertTrue(hasFocus(width))
+        mainWindow.popUpButtons["Size"].click()
         let medium = app.menuItems["Medium · 1152 × 768"]
         try wait("The 3:2 preset is available") { medium.exists && medium.isHittable }
         medium.click()
@@ -147,6 +157,9 @@ final class StudioJourneys: XCTestCase {
 
         let request = mockData.appending(path: "request")
         let submitted = try Data(contentsOf: request)
+        let settings = try XCTUnwrap(JSONSerialization.jsonObject(with: submitted) as? [String: Any])
+        XCTAssertEqual(settings["width"] as? Int, 1152)
+        XCTAssertEqual(settings["height"] as? Int, 768)
         replace(prompt, with: "A different prompt")
         mainWindow.buttons["Swap width and height"].click()
         try wait("Swap reverses both dimensions") {

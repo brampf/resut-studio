@@ -65,6 +65,8 @@ private struct StudioView: View {
     @Bindable var studio: StudioModel
     @Environment(\.openWindow) private var openWindow
     @FocusState private var promptFocused: Bool
+    @FocusState private var widthFocused: Bool
+    @FocusState private var heightFocused: Bool
     @State private var showHistory = false
     @State private var historySearch = ""
     @State private var confirmClearHistory = false
@@ -238,20 +240,31 @@ private struct StudioView: View {
                         Text(notice).font(.caption).foregroundStyle(.secondary)
                     }
                     if let model = studio.selectedModel {
-                        FormRow("Size") {
+                        FormRow("Aspect ratio", labelWidth: 90) {
                             Spacer(minLength: 0)
+                            ratioPicker(presets, selected: selectedSize)
+                        }
+                        FormRow("Size", labelWidth: 90) {
+                            Spacer(minLength: 0)
+                            sizePicker(presets, selected: selectedSize, model: model)
+                        }
+                    }
+                    FormRow("Width", labelWidth: 90) {
+                        FormInput("Width", text: $studio.width, focus: $widthFocused)
+                    }
+                    FormRow("Height", labelWidth: 90) {
+                        FormInput("Height", text: $studio.height, focus: $heightFocused)
+                        if studio.selectedModel != nil {
                             Button {
+                                finishDimensionEditing()
                                 (studio.width, studio.height) = (studio.height, studio.width)
                             } label: {
                                 Image(systemName: "arrow.left.arrow.right")
                             }
                             .accessibilityLabel("Swap width and height")
                             .help("Swap width and height")
-                            sizeMenu(presets, selected: selectedSize, model: model)
                         }
                     }
-                    FormRow("Width") { FormInput("Width", text: $studio.width) }
-                    FormRow("Height") { FormInput("Height", text: $studio.height) }
                     if let model = studio.selectedModel {
                         if selectedSize == nil {
                             Text("Width \(model.width.min)–\(model.width.max), multiples of \(model.width.multipleOf). Height \(model.height.min)–\(model.height.max), multiples of \(model.height.multipleOf).")
@@ -308,32 +321,65 @@ private struct StudioView: View {
         }
     }
 
-    private func sizeMenu(_ presets: [SizePreset], selected: SizePreset?, model: ModelCapability) -> some View {
+    private func ratioPicker(_ presets: [SizePreset], selected: SizePreset?) -> some View {
         let ratios = presets.map(\.ratio).reduce(into: [String]()) { ratios, ratio in
             if ratios.last != ratio { ratios.append(ratio) }
         }
-        return Menu {
-            ForEach(ratios, id: \.self) { ratio in
-                Menu(ratio) {
-                    ForEach(presets.filter { $0.ratio == ratio }) { preset in
-                        let warned = model.exceedsAdmissibleSquare(width: preset.width, height: preset.height,
-                                                                   precision: studio.selectedPrecision)
-                        Button {
-                            studio.width = String(preset.width)
-                            studio.height = String(preset.height)
-                        } label: {
-                            Text(warned ? "\(preset.label) · \(SizePreset.likelyRefusal)" : preset.label)
-                        }
-                    }
-                }
+        return Picker("Aspect ratio", selection: Binding(
+            get: { selected?.ratio },
+            set: { ratio in
+                guard let ratio, let preset = SizePreset.selectingRatio(
+                    ratio, from: presets, width: Int(studio.width), height: Int(studio.height)
+                ) else { return }
+                applyPreset(preset)
             }
-        } label: {
-            Text(selected.map { "\($0.ratio) · \($0.name)" } ?? "Custom")
+        )) {
+            if selected == nil { Text("Custom").tag(String?.none) }
+            ForEach(ratios, id: \.self) { ratio in
+                Text(ratio).tag(Optional(ratio))
+            }
         }
-        .accessibilityLabel("Size preset")
-        .accessibilityIdentifier("Size preset")
-        .accessibilityValue(selected.map { "\($0.ratio) · \($0.label)" } ?? "Custom")
+        .pickerStyle(.menu)
+        .labelsHidden()
+        .accessibilityLabel("Aspect ratio")
         .disabled(presets.isEmpty)
+    }
+
+    private func sizePicker(_ presets: [SizePreset], selected: SizePreset?, model: ModelCapability) -> some View {
+        let choices = presets.filter { $0.ratio == selected?.ratio }
+        return Picker("Size", selection: Binding(
+            get: { selected?.id },
+            set: { id in
+                if let preset = choices.first(where: { $0.id == id }) { applyPreset(preset) }
+            }
+        )) {
+            if selected == nil { Text("Custom").tag(String?.none) }
+            ForEach(choices) { preset in
+                let warned = model.exceedsAdmissibleSquare(width: preset.width, height: preset.height,
+                                                           precision: studio.selectedPrecision)
+                Text(warned ? "\(preset.label) · \(SizePreset.likelyRefusal)" : preset.label)
+                    .tag(Optional(preset.id))
+            }
+        }
+        .pickerStyle(.menu)
+        .labelsHidden()
+        .accessibilityLabel("Size")
+        .frame(maxWidth: 180)
+        .disabled(selected == nil)
+    }
+
+    private func applyPreset(_ preset: SizePreset) {
+        finishDimensionEditing()
+        studio.width = String(preset.width)
+        studio.height = String(preset.height)
+    }
+
+    private func finishDimensionEditing() {
+        guard widthFocused || heightFocused else { return }
+        // Let AppKit commit the shared field editor before replacing its text.
+        NSApp.keyWindow?.makeFirstResponder(nil)
+        widthFocused = false
+        heightFocused = false
     }
 
     private var historyPopover: some View {
@@ -611,12 +657,14 @@ private struct FormRow<Content: View>: View {
 private struct FormInput: View {
     let title: String
     @Binding var text: String
-    var prompt: Text?
+    let prompt: Text?
+    let focus: FocusState<Bool>.Binding?
 
-    init(_ title: String, text: Binding<String>, prompt: Text? = nil) {
+    init(_ title: String, text: Binding<String>, prompt: Text? = nil, focus: FocusState<Bool>.Binding? = nil) {
         self.title = title
         _text = text
         self.prompt = prompt
+        self.focus = focus
     }
 
     var body: some View {
@@ -625,7 +673,7 @@ private struct FormInput: View {
             .multilineTextAlignment(.leading)
             .frame(minWidth: 0, maxWidth: .infinity)
             .accessibilityLabel(Text(title))
-            .modifier(VisibleTextFocus())
+            .modifier(VisibleTextFocus(binding: focus))
     }
 }
 

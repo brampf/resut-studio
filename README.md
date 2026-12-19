@@ -94,8 +94,9 @@ smaller than the reported logical sizes.
 
 1. Click **Start** to start the selected Engine. Select an available model and
    installed **Precision**, enter a prompt, and click **Generate** or press Command-Return.
-2. Choose a **Size preset** by aspect ratio, type a custom width and height, or
-   swap the two dimensions. Studio marks sizes the Engine is likely to refuse
+2. Choose an **Aspect ratio** and **Size** from separate pickers, type a custom
+   width and height, or swap the two dimensions. Changing the ratio keeps the
+   size step when available. Studio marks sizes the Engine is likely to refuse
    at its current budget for the selected precision.
 3. Watch progress or cancel with **Cancel** or Command-period once the Engine
    acknowledges the job. If the Engine refuses a size at its current memory
