@@ -1,5 +1,7 @@
 import Darwin
 import Foundation
+import ImageIO
+import UniformTypeIdentifiers
 
 public struct PromptHistoryEntry: Codable, Identifiable, Sendable {
     public let id: UUID
@@ -12,8 +14,12 @@ public struct PromptHistoryEntry: Codable, Identifiable, Sendable {
     public let seed: String
     public let lockSeed: Bool
     public let precision: String?
+    public let completedAt: Date?
+    public let jobID: String?
+    public let preview: Data?
 
-    public init(request: GenerationRequest, lockSeed: Bool) {
+    public init(request: GenerationRequest, lockSeed: Bool, jobID: String? = nil,
+                completedAt: Date? = nil, preview: Data? = nil) {
         id = UUID()
         prompt = request.prompt
         modelID = "\(request.model)@\(request.revision)"
@@ -24,17 +30,15 @@ public struct PromptHistoryEntry: Codable, Identifiable, Sendable {
         seed = request.seed
         self.lockSeed = lockSeed
         precision = request.parameters.precision
+        self.completedAt = completedAt
+        self.jobID = jobID
+        self.preview = preview.flatMap { $0.count <= PromptHistory.previewLimit ? $0 : nil }
     }
 
     public var modelName: String {
         modelID.split(separator: "@", maxSplits: 1).first?.split(separator: "/").last.map(String.init) ?? modelID
     }
 
-    fileprivate func matches(_ other: Self) -> Bool {
-        prompt == other.prompt && modelID == other.modelID && width == other.width && height == other.height &&
-        steps == other.steps && guidance == other.guidance && precision == other.precision && lockSeed == other.lockSeed &&
-        (!lockSeed || seed == other.seed)
-    }
 }
 
 public struct PromptHistory {
@@ -43,10 +47,10 @@ public struct PromptHistory {
         let entries: [PromptHistoryEntry]
     }
 
-    private static let revision = 1
+    private static let revision = 2
     private static let limit = 200
-    // Each admitted request fits inside the 64 KiB wire limit.
-    private static let fileLimit = limit * 65_536
+    fileprivate static let previewLimit = 64 * 1024
+    private static let fileLimit = limit * (65_536 + 2 * previewLimit)
     private let directory: URL
     private var file: URL { directory.appending(path: "prompt-history.json") }
 
@@ -66,11 +70,11 @@ public struct PromptHistory {
               info.st_uid == geteuid(), info.st_size <= Self.fileLimit,
               let bytes = try handle.read(upToCount: Self.fileLimit + 1), bytes.count <= Self.fileLimit,
               let stored = try? JSONDecoder().decode(Stored.self, from: bytes),
-              stored.entries.count <= Self.limit,
+              stored.entries.count <= Self.limit, stored.entries.allSatisfy({ ($0.preview?.count ?? 0) <= Self.previewLimit }),
               Set(stored.entries.map(\.id)).count == stored.entries.count else {
             throw EngineFailure.input("Studio could not read prompt history. The file was preserved.")
         }
-        guard stored.revision == Self.revision else {
+        guard stored.revision == 1 || stored.revision == Self.revision else {
             throw EngineFailure.input("This prompt history version is unsupported. The file was preserved.")
         }
         return stored.entries
@@ -78,7 +82,7 @@ public struct PromptHistory {
 
     public func record(_ entry: PromptHistoryEntry) throws -> [PromptHistoryEntry] {
         try update { entries in
-            entries.removeAll { $0.matches(entry) }
+            entries.removeAll { $0.id == entry.id }
             entries.insert(entry, at: 0)
             if entries.count > Self.limit { entries.removeLast() }
         }
@@ -90,6 +94,21 @@ public struct PromptHistory {
 
     public func clear() throws -> [PromptHistoryEntry] {
         try update { $0.removeAll() }
+    }
+
+    public static func preview(from png: Data) -> Data? {
+        let options: [CFString: Any] = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceThumbnailMaxPixelSize: 256
+        ]
+        guard let source = CGImageSourceCreateWithData(png as CFData, nil),
+              let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else { return nil }
+        let bytes = NSMutableData()
+        guard let writer = CGImageDestinationCreateWithData(bytes, UTType.jpeg.identifier as CFString, 1, nil) else { return nil }
+        CGImageDestinationAddImage(writer, image, [kCGImageDestinationLossyCompressionQuality: 0.72] as CFDictionary)
+        guard CGImageDestinationFinalize(writer), bytes.length <= previewLimit else { return nil }
+        return bytes as Data
     }
 
     private func update(_ change: (inout [PromptHistoryEntry]) -> Void) throws -> [PromptHistoryEntry] {
@@ -107,7 +126,16 @@ public struct PromptHistory {
         }
         var entries = try load()
         change(&entries)
-        let bytes = try JSONEncoder().encode(Stored(revision: Self.revision, entries: entries))
+        // Inline previews disappear atomically with their entries. Remove temporary
+        // manifests left by an interrupted write while we hold the writer lock.
+        for item in try files.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)
+            where item.lastPathComponent.hasPrefix(".history-") &&
+                UUID(uuidString: String(item.lastPathComponent.dropFirst(".history-".count))) != nil {
+            try? files.removeItem(at: item)
+        }
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = .withoutEscapingSlashes
+        let bytes = try encoder.encode(Stored(revision: Self.revision, entries: entries))
 
         // Stage on the same volume, with private permissions before publishing the replacement.
         let staging = directory.appending(path: ".history-\(UUID().uuidString)", directoryHint: .isDirectory)

@@ -141,3 +141,15 @@
   `5915b77eea50cb54a708d982c66e03c2c9103353`. All 42 vendored files match the
   release tree and the [pinned source record](../../tests/fixtures/engine/v1/SOURCE.md).
 - Verification used the mock CLI and synthetic cache and store folders.
+
+## 2026-12-19 · S10 main window implementation
+
+- Role: IMPLEMENTATION. Studio baseline `a3f2a61`. Inputs were the Studio
+  instructions, requirements, milestone plan, selected `DESIGN.md`, runnable
+  interface reference and its sample assets, app icon drawing, source and tests.
+- Consulted the pinned Engine release’s public command and lifecycle documentation
+  for starting, job records, queue information and export. The pinned machine
+  contracts are unchanged.
+- Verification used the local mock CLI, isolated review profiles and synthetic
+  state. No research handoff or exposure to Engine implementation or private
+  stores occurred.

@@ -19,6 +19,15 @@ struct PreviewDrag: NSViewRepresentable {
         var image: NSImage?
         fileprivate var promise: PNGPromise?
 
+        override func hitTest(_ point: NSPoint) -> NSView? {
+            if let event = NSApp.currentEvent,
+               event.type == .rightMouseDown || (event.type == .leftMouseDown && event.modifierFlags.contains(.control)) {
+                // Let the SwiftUI canvas present its context menu.
+                return nil
+            }
+            return super.hitTest(point)
+        }
+
         override func mouseDown(with event: NSEvent) {}
 
         override func mouseDragged(with event: NSEvent) {

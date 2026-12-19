@@ -11,7 +11,7 @@ final class StudioJourneys: XCTestCase {
     private var profile: URL { root.appending(path: "profile") }
     // The sandboxed runner quarantines files it writes, so Studio runs the mock from the test bundle.
     private var executable: URL { Bundle(for: Self.self).resourceURL!.appending(path: "mock-engine/resut") }
-    private var mainWindow: XCUIElement { app.windows["Resut Studio"] }
+    private var mainWindow: XCUIElement { app.windows.containing(.button, identifier: "New Image").firstMatch }
     private var settingsWindow: XCUIElement {
         app.windows.containing(.button, identifier: "Apply").firstMatch
     }
@@ -24,10 +24,10 @@ final class StudioJourneys: XCTestCase {
     func testFirstRunAndSettingsLabels() throws {
         try launch()
         try wait("Studio shows first-run guidance") {
-            self.staticText(in: self.mainWindow, containing: "Studio needs the Resut Engine").exists
+            self.staticText(in: self.mainWindow, containing: "Connect the Resut Engine").exists
         }
-        XCTAssertTrue(mainWindow.links["Open Engine README"].exists)
-        XCTAssertTrue(mainWindow.buttons["Choose resut…"].exists)
+        XCTAssertTrue(mainWindow.links["Open Guide"].exists)
+        XCTAssertTrue(mainWindow.buttons["Choose Engine…"].exists)
 
         try openSettings()
         let settings = settingsWindow
@@ -50,9 +50,10 @@ final class StudioJourneys: XCTestCase {
         try launch()
         try connect()
         replace(prompt, with: "A pear")
-        let generate = mainWindow.buttons["Generate"]
+        let generate = mainWindow.buttons["Create"]
         let preview = mainWindow.images["Generated image"]
-        let savePNG = mainWindow.buttons["Save PNG…"]
+        let savePNG = mainWindow.buttons["Save PNG"]
+        XCTAssertFalse(files.fileExists(atPath: mockData.appending(path: "running").path))
         generate.click()
         try wait("The generated preview can be saved") { preview.exists && savePNG.isEnabled }
         savePNG.click()
@@ -77,7 +78,7 @@ final class StudioJourneys: XCTestCase {
         }
         cancel.click()
         try wait("The job ends as Cancelled") {
-            self.staticText(in: self.mainWindow, containing: "Cancelled").exists && !cancel.isEnabled
+            self.staticText(in: self.mainWindow, containing: "Creation cancelled").exists && !cancel.isEnabled
         }
         XCTAssertTrue(preview.exists)
     }
@@ -85,74 +86,60 @@ final class StudioJourneys: XCTestCase {
     func testKeyboardGenerationAndMainWindowLabels() throws {
         try launch()
         try connect()
-        for name in ["Refresh", "Stop", "Generate", "Cancel", "Save PNG…", "Prompt History", "Swap width and height"] {
+        for name in ["New Image", "Share", "Save PNG", "Details", "Create", "Aspect ratio and size", "More options"] {
             XCTAssertTrue(mainWindow.buttons[name].exists, "Missing button label: \(name)")
         }
-        for name in ["Width", "Height", "Seed"] {
-            XCTAssertTrue(mainWindow.textFields[name].exists, "Missing field label: \(name)")
-        }
-        XCTAssertTrue(mainWindow.textFields.matching(NSPredicate(format: "label BEGINSWITH %@", "Steps (")).firstMatch.exists)
-        XCTAssertTrue(mainWindow.popUpButtons["Model"].exists)
-        XCTAssertTrue(mainWindow.popUpButtons["Precision"].exists)
-        XCTAssertTrue(mainWindow.popUpButtons["Aspect ratio"].exists)
-        XCTAssertTrue(mainWindow.popUpButtons["Size"].exists)
-        XCTAssertTrue(mainWindow.switches["Lock seed"].exists || mainWindow.checkBoxes["Lock seed"].exists)
-        for label in ["Preview", "Metrics", "Provenance"] {
-            // macOS reports these radio buttons as tabs to XCUITest.
-            XCTAssertTrue(mainWindow.tabs[label].exists || mainWindow.radioButtons[label].exists, "Missing tab label: \(label)")
-        }
-
+        XCTAssertTrue(mainWindow.descendants(matching: .any)["Model and precision"].firstMatch.exists)
         XCTAssertTrue(prompt.exists)
-        // After Settings closes, Tab reaches the prompt without the pointer.
-        for _ in 0..<8 where !hasFocus(prompt) { app.typeKey(.tab, modifierFlags: []) }
+        for _ in 0..<12 where !hasFocus(prompt) { app.typeKey(.tab, modifierFlags: []) }
         XCTAssertTrue(hasFocus(prompt), "Tab does not reach the prompt")
-        app.typeText("A pear by a window")
-        try wait("Typing without clicking edits the prompt") {
-            self.prompt.value as? String == "A pear by a window"
+        app.typeText("A pear")
+        app.typeKey(.return, modifierFlags: .option)
+        app.typeText("by a window")
+        try wait("Option-Return inserts a new line") {
+            self.prompt.value as? String == "A pear\nby a window"
         }
-        app.typeKey(.return, modifierFlags: .command)
-        try wait("Command-Return generates an image") { self.mainWindow.images["Generated image"].exists }
+        XCTAssertFalse(files.fileExists(atPath: mockData.appending(path: "request").path))
+        app.typeKey(.return, modifierFlags: [])
+        try wait("Return generates an image") { self.mainWindow.images["Generated image"].exists }
         let request = try Data(contentsOf: mockData.appending(path: "request"))
         let submitted = try XCTUnwrap(JSONSerialization.jsonObject(with: request) as? [String: Any])
-        XCTAssertEqual(submitted["prompt"] as? String, "A pear by a window")
+        XCTAssertEqual(submitted["prompt"] as? String, "A pear\nby a window")
     }
 
     func testSizePresetAndPromptHistoryRestore() throws {
         try launch()
         try connect()
-        let width = mainWindow.textFields["Width"]
-        let height = mainWindow.textFields["Height"]
-        let generate = mainWindow.buttons["Generate"]
+        try engineCommand("Start Engine")
+        let size = mainWindow.buttons["Aspect ratio and size"]
+        let width = app.textFields["Width"]
+        let height = app.textFields["Height"]
+        let create = mainWindow.buttons["Create"]
         let history = profile.appending(path: "prompt-history.json")
-        replace(prompt, with: "A pear")
-        replace(width, with: "257")
-        generate.click()
-        try wait("Studio rejects invalid dimensions") {
-            self.staticText(in: self.mainWindow, containing: "advertised limits").exists
+        try wait("The Engine is ready") {
+            self.files.fileExists(atPath: self.mockData.appending(path: "running").path) && size.isEnabled
         }
+        replace(prompt, with: "A pear")
+        size.click()
+        try wait("Image size opens") { width.exists }
+        replace(width, with: "257")
+        XCTAssertTrue(hasFocus(width))
+        try wait("Studio rejects invalid dimensions") { !create.isEnabled }
         XCTAssertFalse(files.fileExists(atPath: history.path))
 
-        width.click()
-        XCTAssertTrue(hasFocus(width))
-        mainWindow.popUpButtons["Aspect ratio"].click()
-        let ratio = app.menuItems["3:2"]
-        try wait("The aspect ratio picker offers 3:2") { ratio.exists && ratio.isHittable }
-        ratio.click()
+        app.buttons["3:2"].click()
         try wait("The ratio selects the closest valid size for the typed area") {
             width.value as? String == "768" && height.value as? String == "512"
         }
         width.click()
-        XCTAssertTrue(hasFocus(width))
-        mainWindow.popUpButtons["Size"].click()
-        let medium = app.menuItems["Medium · 1152 × 768"]
-        try wait("The 3:2 preset is available") { medium.exists && medium.isHittable }
-        medium.click()
-        try wait("The 3:2 preset sets both dimensions") {
+        app.buttons["Medium · 1152 × 768"].click()
+        try wait("The preset sets both dimensions") {
             width.value as? String == "1152" && height.value as? String == "768"
         }
-        generate.click()
-        try wait("The mock job is acknowledged and produces a preview") {
-            self.files.fileExists(atPath: history.path) && self.mainWindow.images["Generated image"].exists && generate.isEnabled
+        app.typeKey(.escape, modifierFlags: [])
+        app.typeKey(.return, modifierFlags: .command)
+        try wait("The finished image is saved in history") {
+            self.files.fileExists(atPath: history.path) && self.mainWindow.images["Generated image"].exists && create.isEnabled
         }
 
         let request = mockData.appending(path: "request")
@@ -160,21 +147,22 @@ final class StudioJourneys: XCTestCase {
         let settings = try XCTUnwrap(JSONSerialization.jsonObject(with: submitted) as? [String: Any])
         XCTAssertEqual(settings["width"] as? Int, 1152)
         XCTAssertEqual(settings["height"] as? Int, 768)
-        replace(prompt, with: "A different prompt")
-        mainWindow.buttons["Swap width and height"].click()
+        size.click()
+        app.buttons["Swap width and height"].click()
         try wait("Swap reverses both dimensions") {
             width.value as? String == "768" && height.value as? String == "1152"
         }
-        mainWindow.buttons["Prompt History"].click()
-        let search = app.textFields["Search History"]
-        try wait("The history popover opens") { search.exists }
-        replace(search, with: "pear")
-        let restore = app.buttons.matching(identifier: "Restore history entry").firstMatch
-        try wait("The saved prompt can be restored") { restore.exists && restore.isHittable }
-        restore.click()
-        try wait("History restores the prompt and both dimensions") {
-            self.prompt.value as? String == "A pear" &&
-                width.value as? String == "1152" && height.value as? String == "768"
+        app.typeKey(.escape, modifierFlags: [])
+        mainWindow.buttons["New Image"].click()
+        let row = staticText(in: mainWindow, containing: "A pear")
+        try wait("The saved image is in the sidebar") { row.exists && row.isHittable }
+        row.click()
+        try wait("History restores the prompt and full image") {
+            self.prompt.value as? String == "A pear" && self.mainWindow.images["Generated image"].exists
+        }
+        size.click()
+        try wait("History restores both dimensions") {
+            width.value as? String == "1152" && height.value as? String == "768"
         }
         XCTAssertEqual(try Data(contentsOf: request), submitted)
     }
@@ -182,7 +170,8 @@ final class StudioJourneys: XCTestCase {
     func testModelPlanCancelResumeAndRemove() throws {
         try launch(scenario: "models-list-wait")
         try connect()
-        let open = mainWindow.buttons["Open Models"]
+        try engineCommand("Start Engine")
+        let open = mainWindow.buttons["Choose a Model…"]
         try wait("Studio offers Models before the first installation") { open.exists && open.isHittable }
         open.click()
         let models = app.windows["Models"]
@@ -257,30 +246,28 @@ final class StudioJourneys: XCTestCase {
         try launch(scenario: "error:resource_refused")
         try connect()
         replace(prompt, with: "A pear")
-        mainWindow.buttons["Generate"].click()
+        mainWindow.buttons["Create"].click()
         let guidance = staticText(in: mainWindow, containing: "Try a smaller image")
         try wait("The refusal includes its next step") { guidance.exists }
         XCTAssertFalse(mainWindow.images["Generated image"].exists)
 
         try Data().write(to: mockData.appending(path: "queued"))
-        let stop = mainWindow.buttons["Stop"]
-        try wait("Studio can request a stop") { stop.exists && stop.isEnabled }
-        stop.click()
+        try engineCommand("Stop Engine")
         try wait("Stopping with queued work requires confirmation") {
             self.panel(containingButton: "Stop Engine").buttons["Cancel"].exists
         }
         panel(containingButton: "Stop Engine").buttons["Cancel"].click()
         try wait("Stop can be dismissed") {
-            !self.panel(containingButton: "Stop Engine").exists && stop.isEnabled && stop.isHittable
+            !self.panel(containingButton: "Stop Engine").exists
         }
         XCTAssertTrue(files.fileExists(atPath: mockData.appending(path: "running").path))
-        stop.click()
+        try engineCommand("Stop Engine")
         try wait("Stop can be confirmed") {
             let confirm = self.panel(containingButton: "Stop Engine").buttons["Stop Engine"]
             return confirm.exists && confirm.isEnabled
         }
         panel(containingButton: "Stop Engine").buttons["Stop Engine"].click()
-        try wait("The Engine reports stopped") { self.mainWindow.buttons["Start"].exists }
+        try wait("The Engine stops") { !self.files.fileExists(atPath: self.mockData.appending(path: "running").path) }
         XCTAssertFalse(files.fileExists(atPath: mockData.appending(path: "running").path))
     }
 
@@ -344,15 +331,14 @@ final class StudioJourneys: XCTestCase {
             selected.exists && !apply.isEnabled
         }
         app.typeKey("w", modifierFlags: .command)
-        let start = mainWindow.buttons["Start"]
-        try wait("Settings closes and Studio can start the mock Engine") {
-            !settings.exists && start.exists && start.isEnabled && start.isHittable
-        }
-        start.click()
-        let stop = mainWindow.buttons["Stop"]
-        try wait("The mock Engine is ready") {
-            stop.exists && stop.isEnabled
-        }
+        try wait("Settings closes") { !settings.exists && self.mainWindow.exists }
+    }
+
+    private func engineCommand(_ title: String) throws {
+        app.menuBars.menuBarItems["Engine"].click()
+        let action = app.menuItems[title]
+        try wait("The Engine command is available") { action.exists && action.isEnabled }
+        action.click()
     }
 
     private func openSettings() throws {
