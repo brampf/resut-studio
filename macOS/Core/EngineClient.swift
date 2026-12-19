@@ -212,12 +212,12 @@ public struct EngineClient: Sendable {
         return plan
     }
 
-    public func downloadModel(_ plan: ModelDownloadPlan, cancellation: ModelTransferCancellation,
+    public func downloadModel(_ plan: ModelDownloadPlan, offline: Bool = false, cancellation: ModelTransferCancellation,
                               onProgress: @Sendable (ModelOperationEvent.Event) async -> Void) async throws {
         let source = "https://huggingface.co/\(plan.model)/tree/\(plan.revision)"
         let model = CatalogModel(model: plan.model, revision: plan.revision)
         var arguments = try downloadArguments(source: source, precisions: plan.precisions)
-        if plan.transferBytes == 0 { arguments.append("--offline") }
+        if offline || plan.transferBytes == 0 { arguments.append("--offline") }
         let output: ModelOperationEvent.Result.Output
         do {
             output = try await modelOperation(arguments, cancellation: cancellation, onProgress: onProgress)

@@ -53,6 +53,8 @@ private struct MockCLI {
         case ["status", "--json"]:
             try emit(status())
         case ["start", "--json"]:
+            let starts = (try? String(contentsOf: state("starts"), encoding: .utf8)).flatMap(Int.init) ?? 0
+            try String(starts + 1).write(to: state("starts"), atomically: true, encoding: .utf8)
             if scenario == "start-failed" { return try failure("unavailable") }
             if scenario == "slow-start" {
                 try Data().write(to: state("starting"))
@@ -105,7 +107,8 @@ private struct MockCLI {
         guard managing, arguments.count > 3 else { return try failure("invalid_input") }
         if arguments[1] == "download" {
             let source = arguments[2]
-            guard source == managedModel || source == "https://huggingface.co/\(managedModel)/tree/\(managedRevision)" else {
+            guard [managedModel, "https://huggingface.co/\(managedModel)",
+                   "https://huggingface.co/\(managedModel)/tree/\(managedRevision)"].contains(source) else {
                 return try modelFailure("unsupported-download-source", events: false)
             }
             var selected: [String] = []
@@ -214,7 +217,7 @@ private struct MockCLI {
         try emit(fixture("model-operation-event", "resumed-file-progress"))
         try Data().write(to: partial)
         if !staged {
-            for _ in 0..<320 {
+            for _ in 0..<(scenario == "models-installing" ? 1_800 : 320) {
                 if cancelled.withLock({ $0 }) { return try modelFailure("cancelled", events: true) }
                 usleep(25_000)
             }
@@ -345,7 +348,8 @@ private struct MockCLI {
               model["revision"] as? String == request["revision"] as? String,
               request["task"] as? String == "text_to_image", request["request_revision"] as? Int == 1,
               request["output_directory"] == nil else { return try failure("unsupported_capability") }
-        if request["width"] as? Int == 2048 && request["height"] as? Int == 2048 {
+        if (request["width"] as? Int == 2048 && request["height"] as? Int == 2048) ||
+            (scenario == "review-resource" && request["width"] as? Int == 1536 && request["height"] as? Int == 1024) {
             return try failure("resource_refused")
         }
         if scenario == "lost-submit" {

@@ -100,6 +100,10 @@ from source and are not byte-identical across directories.
 | macOS 27.0, other macOS 27 builds and earlier Apple Silicon chips | Deployment target is 27.0. | Physical support unverified. Hosted macOS 27 is documented by GitHub and has no run result. |
 | Other configurations | FLUX.2 Klein 4B in U8 and U4 on the reference Mac, in the [S9 review](../../PLAN.md#s9--model-manager). | Z-Image-Turbo in U8 and U4, and Observable and Research Engines, remain unverified for Studio. Intel and macOS earlier than 27 are outside the build target. |
 
+S10 replaces the main window, Models and Settings. The runtime evidence above
+covers the earlier layouts. Updated journeys and the six eye variants are
+described in the [S10 review record](S10-main-window.md).
+
 ## Reviewer checks
 
 **Core and UI.** On the candidate in a logged-in macOS session, run the
@@ -114,18 +118,19 @@ xcodebuild -project 'macOS/Resut Studio.xcodeproj' -scheme 'Resut Studio UI Test
   test
 ```
 
-**Accessibility.** Use the [isolated mock profile](S4-source-engine.md#debug-screenshot-states).
+**Accessibility.** Use the [S10 mock scenes](S10-main-window.md#launch-mock-scenes).
 Record the following with the actual appearance and settings used.
 
 - **VoiceOver.** In first run, read the status, instructions, README link and
-  chooser in order. With the mock connected, traverse Engine actions, model,
-  prompt, dimensions, seed, Generate/Cancel, job status, tabs and Save PNG.
-  Check Settings field labels and errors, and the busy Stop dialog’s title,
+  chooser in order. With the mock connected, traverse the history sidebar,
+  prompt, Model, Aspect ratio and size, More options, Create/Cancel, Sharing,
+  Save PNG and Details. Check Models, the Engine and Storage settings, and
+  the busy Stop dialog’s title,
   explanation and controls. Verify focus returns after dismissing the dialog.
 - **Keyboard.** Tab and Shift-Tab through the main window and Settings. Check
   focus on each editable field, a stable left-aligned multiline prompt, and a
-  long Settings path that stays in its row with the end reachable. At minimum
-  width, check the shared left edge of the single-line fields and full labels.
+  truncated Settings path whose full value is available in help. At minimum
+  width, check the whole prompt and its controls with the inspector open.
   Check Command-Return,
   Command-period, Command-S, and Escape from chooser and Stop confirmation.
   In Settings, submit an invalid budget and correct it. The old error clears
@@ -134,8 +139,8 @@ Record the following with the actual appearance and settings used.
   estimated/unavailable metrics in light and dark. Resize to minimum width and
   inspect readability with larger text and increased contrast on a session
   already configured for them. With reduced motion already enabled, inspect
-  progress feedback and tab changes. Studio uses native progress indicators
-  and has no custom transitions. Record unavailable configurations as open.
+  progress feedback and tab changes. The eye follows progress without interpolating
+  its movement under Reduce Motion. Record unavailable configurations as open.
 
 **Second account and real Engine.** In a separate account on the reference Mac,
 use a clean checkout and build from the README. Verify the app and About

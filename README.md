@@ -46,15 +46,14 @@ in a logged-in macOS session. Xcode's test service is unavailable in a terminal 
 Build Resut Engine with the
 [official Engine instructions](https://github.com/brampf/resut-engine).
 Leave `resut`, `resutd` and `mlx.metallib` together in the build directory.
-In Studio, click **Choose resut…** on the first-run screen or in **Settings**
-and pick the `resut` executable, typically in the Engine checkout’s
-`build/target/release` directory. Click **Apply** if you used Settings.
-For a custom model store, set its absolute path in **Settings → Advanced
-environment → RESUT_MODEL_STORE_ROOT**.
+In Studio, click **Choose Engine…** on the first-run screen or **Change…**
+in **Settings → Engine → Location**. Pick the `resut` executable, typically
+in the Engine checkout’s `build/target/release` directory. Put any custom
+model store or cache location in **Settings → Storage**. **Engine → Advanced**
+holds overrides for the data folder, runtime folder and memory limit.
 
 Studio accepts Engine `>=0.1.0, <0.2.0` with CLI and discovery revision 1.
-It shows the selected build’s version, variant and commit and marks dirty
-builds. If a build is missing, moved or incompatible, follow the message in
+Settings shows the version and build, with the exact identity in its help text. If a build is missing, moved or incompatible, follow the message in
 Studio and choose a complete, supported build. Until 1.0, breaking public
 changes bump the minor version and document migration, and compatible fixes
 bump the patch version.
@@ -66,59 +65,58 @@ Optimized precision, OS and hardware coverage are listed in the
 
 ## Manage models
 
-Open **Models** beside the model picker or press Command-Shift-M. Studio supports
-the pinned FLUX.2 Klein 4B and Z-Image-Turbo bundles. Paste a Hugging Face link or
-enter an `owner/name`, choose one or more precisions, and click **Check Link**.
-The check shows the license, local cache reuse, transfer and free space. On an
-installed model, **Add Precision…** preselects the missing precisions.
-Choose **Install** to use local files, including verified files left staged
-by an earlier download, or **Download and Install** to transfer the displayed
-amount. If local files disappear before installation, check the link again.
-Cancel a transfer to keep staged files for **Resume Download and Install**.
-Closing Models leaves the operation running.
+Open **Manage Models…** from the model menu or press Command-Shift-M.
+The **Models** window lists FLUX.2 klein and Z-Image Turbo. Choose **Install…**
+beside the precision you want, or use **Add from Link**, enter a Hugging Face
+link or `owner/name`, and click **Check Link**. You can check several
+precisions at once from a link. The check shows the license, estimated
+installed size when known, space needed and anything that must be downloaded.
 
-The Engine can download while it runs. If publication or removal needs a
-stopped daemon, Studio asks before stopping the idle Engine and restarts it
-afterward. The **Manage** menu removes a precision, originals, partial downloads
-or the entire bundle after confirmation. A later conversion may need the
-originals again.
+Confirm with **Install** to use local files, or **Download and Install** to
+allow a transfer. If local files go missing before an installation, check
+again. **Cancel** keeps completed download work for **Resume…**. Closing
+Models leaves the operation running. When an installation or removal needs
+the Engine to restart, the confirmation explains the stop and restart.
+Studio checks that the Engine is idle before stopping it.
 
-Models also shows other repositories in the Hugging Face cache. Use
-**Settings → Hugging Face cache** to share a custom cache folder with the Engine,
-especially when launching Studio from Finder. A cache removal moves the selected
-repository to the Trash and leaves shared blobs in place. Space is reclaimed
-after emptying the Trash. APFS clones and shared blobs can make disk use
-smaller than the reported logical sizes.
+Use **Remove…** beside an installed precision. The ellipsis beside a model
+offers removal of originals, partial downloads or the entire bundle. A new
+precision may need the originals again.
+
+Expand **Other models on this Mac** to see other Hugging Face repositories.
+In **Settings → Storage**, choose a shared **Hugging Face cache** folder if
+your shell uses a different location. **Move to Trash…** moves only the
+confirmed repository and leaves common blobs in place. Space is freed after
+emptying the Trash. Shared files and APFS clones can use less space than the
+listed sizes.
 
 ## Generate an image
 
-1. Click **Start** to start the selected Engine. Select an available model and
-   installed **Precision**, enter a prompt, and click **Generate** or press Command-Return.
-2. Choose an **Aspect ratio** and **Size** from separate pickers, type a custom
-   width and height, or swap the two dimensions. Changing the ratio keeps the
-   size step when available. Studio marks sizes the Engine is likely to refuse
-   at its current budget for the selected precision.
-3. Watch progress or cancel with **Cancel** or Command-period once the Engine
-   acknowledges the job. If the Engine refuses a size at its current memory
-   budget, try a smaller image.
-4. Drag the preview to Finder, the desktop or an app that accepts promised
-   files. Click **Save PNG…** or press Command-S to choose a destination.
-   Both actions export the verified PNG using a suggested name based on the
-   submitted prompt and the output digest.
-   **Metrics** shows reported measurements, including estimates and missing
-   telemetry. **Provenance** shows effective settings and the output digest.
+1. Enter a prompt, select a model and an installed precision in **Model**,
+   and click **Create** or press Return or Command-Return. Option-Return adds a
+   line. Create starts a stopped Engine and checks its available models
+   before submitting. **Settings → Engine** also offers Start and Stop.
+2. Open **Aspect ratio and size** for presets, custom pixels or the swap
+   control. Open **More options** to set steps, guidance when available,
+   and a fixed seed. Studio flags sizes the Engine may decline. After a
+   memory refusal, choosing the suggested smaller size creates it again.
+3. Watch progress or use **Cancel** or Command-period during creation.
+4. Save the verified PNG with **Save PNG** or Command-S, drag it to Finder
+   or another app, or use **Copy Image** or **Share**. **Details** shows the
+   settings and reported performance. **Technical Details** holds exact
+   model, request and Engine information.
 
-Open **Prompt History** beside the prompt to search up to 200 recent entries.
-Studio records prompts and submitted settings when the Engine acknowledges a
-job. Select an entry to fill the form, use the trash button to delete one, or
-choose **Clear History…** to remove all entries. History stays in the app’s
-Application Support folder in a private JSON file and survives relaunch.
+The sidebar searches up to 200 finished images, grouped by date. Select
+one to see its image and restore the prompt and settings. If the Engine
+is stopped, click **Open Full Image**. If the Engine has pruned the image,
+Studio shows the saved preview when available. Delete a selected entry
+or choose **History → Clear History…**. Prompts and small previews stay
+in a private file in the app’s Application Support folder.
 
-To reproduce the output, click **Copy CLI invocation** in **Provenance**,
-review the copied command, and paste it into a terminal while the same
-Engine build is running with the same model conversion. The command includes
-the selected executable, submitted request and explicit environment overrides.
-For a read-only check of your chosen executable, enter its path when prompted:
+In **Details → Reproduce**, choose **Copy Command** or **Copy Request**.
+Review the command before running it with the same Engine build and model
+conversion. It includes the selected executable, submitted request and
+explicit environment overrides. To check a built executable from a terminal:
 
 ```sh
 (
@@ -139,8 +137,7 @@ Engine. Model transfers require an explicit action in Models and run through
 the Engine CLI. Opening the Engine README needs a browser and network connection.
 
 Studio calls the public CLI with argument arrays. The Engine owns the daemon,
-models and job records. Studio verifies the staged PNG before previewing it
-or exporting a copy. Studio clears its session cache at launch. Saved files stay
+models and job records. Studio verifies the PNG before previewing it or exporting a copy. Studio clears its session cache at launch. Saved files stay
 where you put them. Studio supports text-to-image generation and PNG export.
 Full Engine controls remain available through the CLI.
 
@@ -152,7 +149,7 @@ The bundle identifier `de.brampf.resut.studio` keeps your preferences and
 Engine selection across builds. The Engine is updated separately.
 
 After rebuilding the Engine at the same path, return to Studio or click
-**Refresh**. To switch paths, choose the new `resut` in Settings and **Apply**.
+**Engine → Refresh Engine Status**. To switch paths, use **Settings → Engine → Location**.
 If a different compatible daemon is already running, Studio displays both
 builds. Use **Stop** and then **Start** to switch the daemon. Studio asks for
 confirmation when work is queued or running. Quitting Studio leaves the daemon

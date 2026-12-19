@@ -50,7 +50,7 @@ public enum EngineFailure: LocalizedError, Sendable {
         case .notExecutable:
             "The selected item isn’t an executable file. Choose the resut file from a complete Engine build."
         case .wrongCLI:
-            "The selected file isn’t the Resut Engine CLI. Choose resut next to resutd in the Engine build."
+            "The selected file isn’t the Resut Engine. Choose the resut file from a complete Engine build."
         case .invalidVersionOutput:
             "The selected file returned invalid version information. Rebuild the Engine or choose another resut file."
         case .versionTimeout:
@@ -81,7 +81,7 @@ public enum EngineFailure: LocalizedError, Sendable {
         case .modelFilesChanged:
             "The local model files changed. Check the link again before installing."
         case .timeout:
-            "The Engine CLI stopped responding. Check Engine status and any admitted job."
+            "The Engine stopped responding. Check its status before trying again."
         case .exitStatus(let code, let unconfirmed):
             Self.exitMessage(code, unconfirmed: unconfirmed)
         case .storageFull(let operation):
@@ -121,16 +121,16 @@ extension StructuredError {
         case .unsupportedField: "The Engine doesn’t support a request field. Refresh Engine capabilities and review the generation settings."
         case .unsupportedCapability: "The Engine doesn’t support this model or mode. Refresh capabilities and select an available model."
         case .incompatibleVersion: "This Engine interface is incompatible. Choose an Engine 0.1.x CLI with revision 1 in Settings."
-        case .unavailable: "Engine unavailable. Check its status and start it if stopped. If it is draining or locked, wait for it to become ready."
-        case .notFound: "The Engine couldn’t find the requested job, artifact or model. Check the configured Engine and refresh its status."
+        case .unavailable: "The Engine is unavailable. Check its status and wait for any active work to finish."
+        case .notFound: "The Engine couldn’t find the requested image or model. Check its status."
         case .permissionDenied: "The Engine denied access. Check ownership and write access for the configured paths or export destination."
         case .executionFailed: "Generation failed. Check the Engine diagnostic log and available disk space."
-        case .integrityFailed: "The Engine found an integrity error. Validate the model or artifact using the Engine CLI."
+        case .integrityFailed: "The Engine couldn’t verify the image or model. Check the Engine’s diagnostics."
         case .deadlineExceeded: "The Engine deadline expired. Check its job status. A smaller image or fewer steps may help."
         case .cancelled: "Generation cancelled. Generate again when ready."
         case .interrupted: "Generation interrupted. Check that the Engine is ready before generating again."
         case .queueFull: "The Engine queue is full. Wait for a job to finish before retrying."
-        case .resourceRefused: "The Engine refused the job under its current resource limits. Try a smaller image or review RESUT_MEMORY_BUDGET_BYTES in Settings."
+        case .resourceRefused: "The Engine does not have enough resources right now. Try a smaller image."
         case .sizeLimitExceeded: "The Engine size limit was exceeded. Shorten the prompt or choose a smaller image."
         }
     }

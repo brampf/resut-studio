@@ -141,7 +141,9 @@ final class MockCLITests: XCTestCase {
         let stopped = try await client.stopForModelChange(expectedBuild: identity)
         XCTAssertEqual(stopped?.state, .stopped)
         try Data().write(to: harness.data.appending(path: "record-commands"))
-        try await client.downloadModel(staged, cancellation: ModelTransferCancellation()) { event in
+        // The confirmation for a transfer also permits publishing its verified files.
+        // Reuse the original transfer plan without allowing a second download.
+        try await client.downloadModel(plan, offline: true, cancellation: ModelTransferCancellation()) { event in
             XCTAssertNotEqual(event.phase, .download)
         }
         let offlineCommands = try String(contentsOf: harness.data.appending(path: "commands"), encoding: .utf8)
@@ -223,7 +225,7 @@ final class MockCLITests: XCTestCase {
         try Data().write(to: nonExecutable)
         for (url, message) in [(bin, "isn’t an executable"), (nonExecutable, "isn’t an executable"),
                                (bin.appending(path: "missing"), "selected file is missing"),
-                               (bin.appending(path: "resutd"), "isn’t the Resut Engine CLI")] {
+                               (bin.appending(path: "resutd"), "isn’t the Resut Engine")] {
             var configuration = harness.configuration
             configuration.cliPath = url.path
             try await assertSelectionProblem(configuration, session: session, contains: message)
@@ -250,7 +252,7 @@ final class MockCLITests: XCTestCase {
         defer { harness.remove() }
         try Data().write(to: harness.data.appending(path: "record-commands"))
         try await assertSelectionProblem(harness.configuration, session: harness.client.session,
-                                         contains: "isn’t the Resut Engine CLI")
+                                         contains: "isn’t the Resut Engine")
         for command in [harness.client.status, harness.client.start, harness.client.stop] {
             do {
                 _ = try await command()

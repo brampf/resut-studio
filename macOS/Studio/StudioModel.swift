@@ -87,11 +87,18 @@ final class StudioModel {
     }
 
     func populateReviewScene() async {
-        guard let scene = reviewScene, ["result", "generating", "error"].contains(scene), !needsEngine else { return }
+        guard let scene = reviewScene, ["result", "generating", "error", "models-installing"].contains(scene),
+              !needsEngine else { return }
         let deadline = ContinuousClock.now.advanced(by: .seconds(5))
         while client == nil || connecting {
             guard !Task.isCancelled, ContinuousClock.now < deadline else { return }
             try? await Task.sleep(for: .milliseconds(50))
+        }
+        if scene == "models-installing" {
+            models.choose(CatalogModel.supported.first)
+            await models.prepare(using: self)
+            if let plan = models.plan { models.begin(.download(plan), using: self) }
+            return
         }
         await start()
         guard selectedModel != nil else { return }
@@ -218,6 +225,12 @@ final class StudioModel {
                 configuration.cliPath = reviewRoot.appending(path: "mock-engine/resut").path
                 configuration.overrides[EngineConfiguration.Override.dataRoot.rawValue] = reviewRoot.appending(path: "data").path
                 configuration.overrides[EngineConfiguration.Override.runtimeRoot.rawValue] = reviewRoot.appending(path: "runtime").path
+            }
+            #endif
+            #if STUDIO_UI_TESTING
+            if let reviewRoot, let executable = ProcessInfo.processInfo.environment["RESUT_STUDIO_UI_MOCK_CLI"] {
+                configuration.cliPath = executable
+                configuration.overrides[EngineConfiguration.Override.dataRoot.rawValue] = reviewRoot.appending(path: "data").path
             }
             #endif
             if !needsEngine { selection = .checking }

@@ -153,3 +153,12 @@
 - Verification used the local mock CLI, isolated review profiles and synthetic
   state. No research handoff or exposure to Engine implementation or private
   stores occurred.
+
+
+## 2026-12-19 · S10 review follow-up and auxiliary windows
+
+- Role: IMPLEMENTATION. Continued from `19f341a` with the reviewer’s findings,
+  the selected design and its runnable reference, Studio source, public
+  vendored contract and tests. The Engine contract and fixture pins are unchanged.
+- Verification used the mock CLI, synthetic folders and an offscreen render of
+  the eye. The reviewer’s reference-Mac evidence covers the part 1 candidate.

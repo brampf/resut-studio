@@ -11,7 +11,7 @@ struct StudioInspector: View {
                     Section("Prompt") { Text(studio.displayedPrompt).textSelection(.enabled) }
                 }
                 Section("Image") {
-                    if let model = studio.effective.map { CatalogModel.displayName(of: $0.model) } ?? studio.selectedHistory?.modelName {
+                    if let model = studio.effective.map({ CatalogModel.displayName(of: $0.model) }) ?? studio.selectedHistory?.modelName {
                         LabeledContent("Model", value: model)
                     }
                     if let precision = studio.displayedPrecision {
@@ -29,7 +29,7 @@ struct StudioInspector: View {
                 if studio.displayedDuration != nil || !performance.isEmpty {
                     Section("Performance") {
                         if let duration = studio.displayedDuration {
-                            LabeledContent("Total time", value: duration.formatted(.units(allowed: [.hours, .minutes, .seconds], width: .abbreviated)))
+                            LabeledContent("Total time", value: studioDuration(duration))
                         }
                         ForEach(performance, id: \.offset) { _, sample in
                             LabeledContent(measurementName(sample.metric), value: measurementValue(sample))
@@ -94,7 +94,7 @@ struct StudioInspector: View {
             LabeledContent("Engine warnings", value: warnings.joined(separator: "\n"))
         }
         if let elapsed = studio.displayedDuration {
-            LabeledContent("Reported elapsed", value: elapsed.formatted(.units(allowed: [.hours, .minutes, .seconds], width: .abbreviated)))
+            LabeledContent("Reported elapsed", value: studioDuration(elapsed))
         }
         if let samples = studio.measurements, !samples.isEmpty {
             ForEach(Array(samples.enumerated()), id: \.offset) { _, sample in

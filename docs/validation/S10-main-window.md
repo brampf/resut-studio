@@ -1,7 +1,7 @@
-# S10 part 1 review
+# S10 review
 
 The native main window implements the selected [design](../../DESIGN.md).
-Models and Settings keep their S9 content for part 2.
+Models and Settings use grouped native forms. The launch recipes use an isolated mock, including for store and cache changes.
 
 ## Launch mock scenes
 
@@ -36,9 +36,29 @@ case "$studio_scene" in
     sips -s format png design/ui/samples/fox-3.jpg --out "$studio_profile/data/review.png"
     ;;
   generating) studio_scenario=review-generating ;;
-  error) studio_scenario=error:resource_refused ;;
-  nomodel) studio_scenario=models ;;
-  ready|firstrun|models|settings) studio_scenario=default ;;
+  error) studio_scenario=review-resource ;;
+  models|models-installed)
+    studio_scenario=models
+    mkdir -p "$studio_profile/store"
+    printf 'bf16,u8' > "$studio_profile/store/installed"
+    : > "$studio_profile/store/originals"
+    ;;
+  models-interrupted)
+    studio_scenario=models
+    mkdir -p "$studio_profile/store"
+    : > "$studio_profile/store/partial"
+    ;;
+  models-other)
+    studio_scenario=models
+    studio_snapshot="$studio_profile/hub/models--example--language-model/snapshots/sample"
+    mkdir -p "$studio_snapshot"
+    mkfile -n 25m "$studio_snapshot/weights-q4.gguf"
+    printf '%s\n' '{"model_type":"qwen3_5"}' > "$studio_snapshot/config.json"
+    ;;
+  models-installing) studio_scenario=models-installing ;;
+  nomodel|models-installable) studio_scenario=models ;;
+  ready|firstrun|settings|settings-storage) studio_scenario=default ;;
+  *) printf 'Unknown scene: %s\n' "$studio_scene"; exit 2 ;;
 esac
 printf '%s\n' "$studio_scenario" > "$studio_profile/data/scenario"
 
@@ -49,10 +69,30 @@ RESUT_STUDIO_REVIEW_FRAME="$studio_frame" \
 "$studio_products/Resut Studio.app/Contents/MacOS/Resut Studio"
 ```
 
-Use `result`, `ready`, `generating`, `error`, `firstrun`, `nomodel`,
-`models` or `settings` for the scene. The appearance is `light` or `dark`.
-Use `small` for the 780 × 560 frame. Close each review app before starting
-the next comparison.
+The main scenes are `result`, `ready`, `generating`, `error`, `firstrun`
+and `nomodel`. `models` is an alias for `models-installed`. Use
+`models-installable`, `models-installing`, `models-interrupted` or
+`models-other` to see the other Models states. Use `settings` for Engine
+settings and `settings-storage` for Storage. The appearance is `light` or
+`dark`. The app uses a 780 × 560 review frame for `small` and 1180 × 760
+otherwise. Close each review copy before starting the next comparison.
+
+## Render the eye
+
+From the checkout root, render progress 0, 0.5 and 1 in each appearance.
+The helper uses SwiftUI’s ImageRenderer and writes only to the given folder.
+
+```sh
+mkdir -p build/s10-eye
+xcrun swiftc -swift-version 6 -module-cache-path build/EyeModuleCache \
+  -parse-as-library macOS/Studio/StudioEye.swift tools/render-studio-eye.swift \
+  -o build/render-studio-eye
+build/render-studio-eye build/s10-eye
+```
+
+The six PNGs were compared with the reference SVG geometry and appearance
+colors. For the SVG comparison, AppKit omits the filter layers, so the
+reference shadows were checked against the reference’s filter settings.
 
 ## Native choices
 
@@ -65,9 +105,15 @@ the next comparison.
 - An older history entry has no completed date or saved preview and appears in
   Earlier. A history entry falls back to its saved preview if the full image
   was pruned. If the Engine is stopped, the preview is available and the full
-  image can open after an explicit Start.
+  image can open with **Open Full Image**, which starts the Engine.
 - A bounded JPEG preview is stored inline in the private history file. The
   first history change writes revision 2 and preserves the earlier entries.
   Removing an entry removes its preview in the same atomic replacement.
+- The AppKit Return hook leaves marked text with the text input system.
+  Actual input-method composition, VoiceOver and minimum-width layout
+  still need a running-app check with the reviewer.
+- The model installation confirmation describes any expected restart.
+  Transfer can happen first. An unexpected running Engine requires a
+  separate choice before Studio stops it.
 - The high-contrast accent variants are `#39368B` in light appearance and
   `#4D47AD` in dark appearance. Both exceed 4.5:1 against a white label.

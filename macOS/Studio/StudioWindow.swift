@@ -57,8 +57,8 @@ struct StudioWindow: View {
             await studio.connect()
             #if DEBUG
             switch studio.reviewScene {
-            case "models": openWindow(id: "models")
-            case "settings": openSettings()
+            case let scene? where scene.hasPrefix("models"): openWindow(id: "models")
+            case "settings", "settings-storage": openSettings()
             default: break
             }
             await studio.populateReviewScene()
@@ -138,7 +138,10 @@ struct StudioCommands: Commands {
         CommandGroup(replacing: .newItem) {
             Button("New Image") { openWindow(id: "studio"); studio.newImage() }
                 .keyboardShortcut("n")
-            Button("Create") { Task { await studio.generate() } }
+            Button("Create") {
+                guard (NSApp.keyWindow?.firstResponder as? NSTextView)?.hasMarkedText() != true else { return }
+                Task { await studio.generate() }
+            }
                 .keyboardShortcut(.return, modifiers: .command)
                 .disabled(!studio.canGenerate || studio.validationMessage != nil)
             Button("Cancel Creation") { Task { await studio.cancel() } }

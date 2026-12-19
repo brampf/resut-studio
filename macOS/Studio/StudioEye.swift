@@ -50,7 +50,9 @@ private struct PaperEye: View, @MainActor Animatable {
                     }
                     layer.fill(lower, with: .color(color(0xF3A978)))
                 }
-                cut(in: clipped) { $0.fill(sheet(y, edge: 100), with: gradient(0x33357F, 0x5E5BBE)) }
+                cut(in: clipped) {
+                    $0.fill(sheet(y, edge: 100), with: gradient(0x33357F, 0x5E5BBE, from: -60, to: max(100, (100 + y) / 2)))
+                }
                 cut(in: clipped) { $0.fill(sheet(y - 72, edge: 60), with: .color(color(0x282A6E))) }
             }
             cut(in: paper) { layer in
@@ -109,9 +111,9 @@ private struct PaperEye: View, @MainActor Animatable {
         shadow.drawLayer { draw($0) }
     }
 
-    private func gradient(_ top: UInt32, _ bottom: UInt32) -> GraphicsContext.Shading {
+    private func gradient(_ top: UInt32, _ bottom: UInt32, from start: Double = 0, to end: Double = 216) -> GraphicsContext.Shading {
         .linearGradient(Gradient(colors: [color(top), color(bottom)]),
-                        startPoint: point(0, 0), endPoint: point(0, 216))
+                        startPoint: point(0, start), endPoint: point(0, end))
     }
 
     private func color(_ rgb: UInt32) -> Color {

@@ -9,30 +9,25 @@ First source release. Build it with Xcode; there are no binaries and no updater.
 - App icon: a closed eyelid in layered paper, after the Eye of Horus.
 - Native macOS app for generating images with a locally built Resut Engine, using the
   Engine's public command line.
-- First-run file chooser for the Engine, with its version, variant and commit shown and
-  clear messages for missing, moved or incompatible builds.
-- Explicit Start and Stop of the Engine's daemon, with a confirmation while work is
-  queued or running, and a notice when the running Engine is a different build.
-- Models, precision and sizes come from the running Engine.
-- A Models window with Check Link, offline installation, resumable downloads, disk use,
-  targeted store removal, and read-only Hugging Face cache inventory with a
-  separate Move to Trash action.
-- Generation remembers each model’s selected installed precision and uses its
-  capacity warning. Prompt history recalls the selected conversion.
-- Searchable local prompt history with settings recall, individual deletion and
-  Clear History.
-- Separate model-aware Aspect ratio and Size pickers, plus custom dimensions and a swap
-  button. The Precision menu shows Full (BF16), 8-bit or 4-bit for known conversions.
-- Queue and run progress, cancellation, retry where the Engine allows it, and recovery
-  of acknowledged jobs after a restart.
-- PNGs are verified before preview and saving. The last successful image stays available
-  after a later job fails.
-- Drag the preview out as a verified PNG. Dragging and saving suggest the same
-  prompt-based filename.
-- Metrics with estimated and unavailable values marked, and provenance with the effective
-  settings, the exact request and a command that reproduces the image.
-- Keyboard operation for generating, cancelling and saving, and accessibility names for
-  every control in the main window and Settings.
+- First-run Engine chooser, with build identity and diagnostics in Settings.
+  Create starts the Engine when needed. Settings and the Engine menu offer
+  separate Start and Stop controls.
+- Native main window with a searchable image history sidebar, a glass prompt
+  bar and a Details inspector. Finished images keep a small local preview.
+  Restoring an entry recalls its settings and opens the full image when available.
+- One aspect ratio and size control with presets, custom dimensions and swap.
+  The Model menu shows installed Full quality, 8-bit and 4-bit conversions.
+  The Engine checks size and precision before generation.
+- Animated eye, stage and step progress, cancellation and a smaller-size
+  suggestion for memory refusals.
+- Verified PNG preview, drag-out, Save PNG, Copy Image and Share. Details
+  shows reported performance, reproduction commands and technical provenance.
+- Models lists per-precision sizes and installs, resumes or removes models
+  after confirmation. Add from Link checks the license, space and transfer.
+  Other Hugging Face repositories are listed separately with Move to Trash.
+- Engine and Storage settings cover model folders, advanced overrides and
+  clearing history. Main window controls support keyboard navigation and
+  have accessibility names.
 
 ### Compatibility
 
