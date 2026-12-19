@@ -177,3 +177,16 @@
 - Role: IMPLEMENTATION. Continued from merged Studio `5436ac2` with the
   reviewer’s real-Engine observations, Studio source and the pinned public
   contract fixtures. Checks here used only the mock CLI and synthetic state.
+
+## 2026-12-19 · S11 QHD
+
+- Role: IMPLEMENTATION. Studio baseline `59bf3c0`. Inputs were the Studio
+  instructions, requirements, plan, selected design, source, tests and
+  validation notes.
+- Engine inputs were restricted to the public `schemas/` tree, including
+  the Image dimensions section, and `docs/validation/P4-qhd.md` at
+  `bf39ec373f31bbb347d3b5013a7eee3e92004f2d`. The
+  [pinned source record](../../tests/fixtures/engine/v1/SOURCE.md) contains
+  the revision and hashes of the 42 files copied from that tree.
+- Verification used the mock CLI and synthetic state. No research handoff
+  or exposure to Engine implementation, research or private stores occurred.

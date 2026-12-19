@@ -18,6 +18,9 @@ First source release. Build it with Xcode; there are no binaries and no updater.
 - One aspect ratio and size control with presets, custom dimensions and swap.
   The Model menu shows installed Full quality, 8-bit and 4-bit conversions.
   The Engine checks size and precision before generation.
+- QHD landscape and portrait presets when the selected model allows them.
+  Studio blocks sizes above the advertised pixel cap and shows a separate
+  advisory for memory. Z-Image Turbo has an edge-detail note at QHD.
 - Animated eye, stage and step progress, cancellation and a smaller-size
   suggestion for memory refusals.
 - Verified PNG preview, drag-out, Save PNG, Copy Image and Share. Details

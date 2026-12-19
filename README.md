@@ -98,9 +98,13 @@ listed sizes.
    before submitting. You can write a prompt while Studio verifies the models
    for the first time. **Settings → Engine** also offers Start and Stop.
 2. Open **Aspect ratio and size** for presets, custom pixels or the swap
-   control. Open **More options** to set steps, guidance when available,
-   and a fixed seed. Studio flags sizes the Engine may decline. After a
-   memory refusal, choosing the suggested smaller size creates it again.
+   control. Compatible Engine builds offer **QHD** at 2560 × 1440 and
+   1440 × 2560. Studio blocks sizes above the model’s advertised pixel
+   limit. Its separate memory warning is advisory. At QHD, Z-Image Turbo
+   may lose detail towards the right edge in landscape or the bottom
+   edge in portrait. Open **More options** to set steps, guidance when
+   available, and a fixed seed. After a memory refusal, choosing the
+   suggested smaller size creates it again.
 3. Watch progress or use **Cancel** or Command-period during creation.
 4. Save the verified PNG with **Save PNG** or Command-S, drag it to Finder
    or another app, or use **Copy Image** or **Share**. **Details** shows the

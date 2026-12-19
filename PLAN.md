@@ -2,9 +2,9 @@
 
 Requirements: [docs/requirements/Resut_Studio_Requirements.md](docs/requirements/Resut_Studio_Requirements.md).
 Roles and review flow: [AGENTS.md](AGENTS.md). Engine interface baseline:
-`brampf/resut-engine` `release/0.1.0` at `5915b77`. S9 uses the release's public
-model management CLI, `schemas/v1` and fixtures. Earlier milestones used the
-G10 part A baseline `af6d603`.
+`brampf/resut-engine` P4 at `bf39ec3`. S11 uses its public `schemas/v1` and
+fixtures. S9 used the release’s public model management CLI at `5915b77`.
+Earlier milestones used the G10 part A baseline `af6d603`.
 Studio uses only that public interface.
 (The plan was first written against G6, commit `c5b8643` before the history
 rewrite, `9330b49` after it.)
@@ -19,8 +19,8 @@ The user decisions at the end only block the milestones named there.
 **Engine changes since the first draft (G7–G8), binding for S1 onward:**
 - Capabilities report `admissible_max_square` per model next to the registered
   limits (Engine decision D1, G7a). It reflects the running daemon's budget and
-  residency. Studio offers every size the limits allow, marks sizes above
-  `admissible_max_square` as likely to be refused, and still handles
+  residency. S11 also honors the optional hard pixel cap. Studio marks otherwise
+  valid sizes above the admissible square area as a memory advisory and handles
   `resource_refused` as a normal outcome. E1 stays an optional improvement.
 - A model store can hold multiple installed precisions after E4: BF16
   (`reference`/`bf16`), 8-bit (`optimized`/`u8`) and 4-bit (`optimized`/`u4`).
@@ -50,6 +50,7 @@ build the app with Xcode. There is no app download, updater or signing key.
 | S8 | Everyday use: prompt history, size presets, dragging the image out | S6 | `done` (2026-12-19) |
 | S9 | Model manager: disk use, supported models, download by link, precision, removal | S8; Engine E4 | `done` (2026-12-19) |
 | S10 | Interface redesign | S9 | `done` (2026-12-19) |
+| S11 | QHD presets, pixel cap and Z-Image quality note | S10; Engine P4 | `review` |
 
 Each milestone is implemented by a Codex **implementation** session on its own branch
 and closed by a Claude review before merge (AGENTS.md). The implementer makes the
@@ -89,8 +90,8 @@ reads the Engine's private store.
    and `RESUT_MEMORY_BUDGET_BYTES` (absolute paths or an integer). Studio also sets
    `HF_HUB_CACHE` to match its cache scan. Studio applies these settings
    identically to every invocation, so all calls reach the same daemon. Development
-   needs this setting to use the verified store on the reference Mac. It is also the
-   documented path to 2048 for users who choose a larger budget.
+   needs this setting to use the verified store on the reference Mac. Users can
+   choose a custom memory budget here.
 6. **Artifacts.** Studio takes the artifact ID from the result. It exports the image with
    `resut artifact export ID --directory <Studio session dir> --json` into
    `~/Library/Application Support/de.brampf.resut.studio/session/` and shows that copy
@@ -103,45 +104,20 @@ reads the Engine's private store.
    The user can stop and start the daemon to use the selected build.
    See [ADR 0006](docs/adr/0006-source-engine-builds.md).
 
-## Decision: 2048 capability versus budget
+## Decision: geometry and memory limits
 
-**Recommendation.** Capabilities keep the model's registered limits (256–2048). Studio
-handles `resource_refused` as a normal outcome. The Engine adds a read-only admission
-preflight (E1) so that clients can ask before submitting. Do not make `width`/`height`
-in capabilities depend on the budget.
+Capabilities advertise each model’s width and height ranges and can include
+a hard `max_image_area` in pixels. Engine P4 advertises 256–2560 in increments
+of 16 for Klein and Z-Image, with a 4,194,304-pixel cap. Studio uses live
+geometry for presets, custom sizes and history restoration. Older Engine
+responses can omit the cap.
 
-Why capabilities should not report "the largest admissible size":
-
-- **Per-dimension limits cannot express the real constraint.** Admission depends on
-  pixel area (ADR 0012/0015: activation allowance per image location). One `max` per
-  axis would either still allow refused combinations or hide sizes that fit, for example
-  2048×1024.
-- **Admissibility changes between jobs.** It depends on whether the other model stays
-  resident, on macOS memory pressure and on the daemon's start-time budget (ADR 0015
-  re-plans at FIFO dispatch). A discovery document that changes with residency is not a
-  stable capability, and clients would cache stale values.
-- **Clients must handle refusal anyway.** Pressure or residency can refuse any size at
-  any time (NFR-004, ADR 0012). The refusal arrives before queueing and allocation, so it
-  is immediate and cheap. Handling it costs Studio nothing extra.
-- **The model limits are true and tested.** 2048 succeeds on the reference Mac with a
-  56 GiB (FLUX) or 61 GiB (Z-Image) budget. Lowering the advertised maximum would make the
-  interface wrong for users who choose that budget.
-
-What Studio does (S2):
-
-- Studio offers every size the capabilities allow. When a job is refused, it shows that
-  the size needs more memory than the Engine's current budget, names the budget setting
-  and keeps the user's other settings.
-- Studio never reimplements the Engine's memory estimator, because it is private and
-  changes between builds.
-- Once E1 exists, Studio checks the selected size when it changes and marks sizes the
-  Engine would refuse before the user clicks Generate.
-- Studio does not change the budget itself. The advanced environment setting is the
-  user's explicit choice.
-
-The open Engine item is answered as **"clients handle the refusal, and the Engine helps
-with E1"**. No Engine change is required for Studio S1/S2. E1 improves the experience
-and is additive.
+The Engine also reports `admissible_max_square`, an estimate for the selected
+precision under its current memory plan. Studio uses it as an advisory and
+handles `resource_refused` as a normal outcome. At the default 48 GiB budget,
+P4 reports 2048 for Klein BF16 and 2000 for Z-Image BF16. The Engine checks
+the actual rectangle and memory plan at submission, and re-plans at FIFO
+dispatch. E1 remains an optional preflight improvement.
 
 ## Proposed Engine follow-ups (not edited here; for the Engine plan)
 
@@ -319,8 +295,8 @@ does not depend on Engine internals for any of them.
     the session.
   - Errors: map every structured error code and exit code (ADR 0001) to an actionable
     message. Retry is offered only when `retryable` is true, and never automatically
-    after a broken submission acknowledgement. Implement the 2048 handling described
-    above. If E1 has landed, add the preflight indicator.
+    after a broken submission acknowledgement. Implement the 2048 memory-refusal
+    handling for the S2 Engine baseline. If E1 has landed, add the preflight indicator.
   - Daemon interplay: Studio reflects jobs and daemon state changed by other CLI clients
     and recovers from a daemon restart (orphaned job shown as `interrupted`).
   - Accessibility (UI-007): standard controls, labels, focus order and a keyboard-only
@@ -708,6 +684,28 @@ does not depend on Engine internals for any of them.
   a waiting count without an individual image position.
 - **Release gate:** repeat the release checks on the merged commit.
 
+## S11 — QHD sizes
+
+- **Status:** review · **Role:** Codex implementation session · **Branch:** `m/s11-qhd`
+  · **Candidate:** `b16dbd8`.
+- **Scope:** honor Engine P4’s optional pixel cap in request validation and
+  history restoration. Offer landscape and portrait QHD where geometry allows,
+  keep memory advisory, and show Z-Image Turbo’s orientation-specific quality
+  caption. Pin the updated Engine contract and provide five mock review scenes
+  (UI-001, UI-003, UI-004, UI-011).
+- **Checks:** 55 core and mock tests passed through direct XCTest, with one
+  real-Engine opt-in skipped. All 42 fixture and schema files matched the Engine
+  pin and recorded hashes. The arm64 Release build and the UI build-for-testing
+  passed. The mock CLI reported the expected capabilities for all five scenes
+  and separately refused excessive area and memory before queueing.
+- **Limits:** no real-Engine Studio run, GPU use, UI tests or accessibility
+  tests. QHD presets need a running Engine, because Studio has no live limits
+  while it is stopped. See [S11 validation](docs/validation/S11-qhd.md).
+- **Review:** no blocking findings at `b16dbd8` (Claude, 2026-12-19). The core suite
+  passed with the normal test runner and all five mock scenes matched the
+  design. The branch is not merged. The final interface run and a real-Engine
+  run with user approval are open.
+
 ## Decisions for the user
 
 Only product and identity choices. Each has a recommendation. Everything technical is
@@ -726,5 +724,6 @@ decided above.
 
 ## Next action
 
-Repeat the release checks on the merged commit. Publication (U4) follows. The hosted CI run
-follows publication and precedes the tag.
+Run the S11 real-Engine check after user approval and the final interface run,
+then integrate `m/s11-qhd`. Repeat the release checks on the merged commit. Publication (U4) follows. The hosted CI
+run follows publication and precedes the tag.

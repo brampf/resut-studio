@@ -37,6 +37,9 @@ case "$studio_scene" in
     ;;
   generating) studio_scenario=review-generating ;;
   error) studio_scenario=review-resource ;;
+  size-qhd|size-qhd-portrait|size-qhd-klein|size-over-cap|size-memory)
+    studio_scenario="$studio_scene"
+    ;;
   models|models-installed)
     studio_scenario=models
     mkdir -p "$studio_profile/store"
