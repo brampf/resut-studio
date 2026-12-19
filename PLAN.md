@@ -2,7 +2,7 @@
 
 Requirements: [docs/requirements/Resut_Studio_Requirements.md](docs/requirements/Resut_Studio_Requirements.md).
 Roles and review flow: [AGENTS.md](AGENTS.md). Engine interface baseline:
-`brampf/resut-engine` `release/0.1.0` at `fe3db74`. S9 uses the release's public
+`brampf/resut-engine` `release/0.1.0` at `5915b77`. S9 uses the release's public
 model management CLI, `schemas/v1` and fixtures. Earlier milestones used the
 G10 part A baseline `af6d603`.
 Studio uses only that public interface.
@@ -603,16 +603,17 @@ does not depend on Engine internals for any of them.
 ## S9 — Model manager
 
 - **Status:** review (2026-12-19) · **Role:** Codex implementation session ·
-  **Branch:** `m/s9-models` · **Candidate:** `589aa57`
+  **Branch:** `m/s9-models` · **Candidate:** `d9e857d`
 - **Outcome:** requested by the user on 2026-12-19. One window lists the models in the
   Engine's store and in the local Hugging Face cache with type, precision and disk use.
   Models Resut can run are highlighted; others appear from their metadata, disabled, with
   the reason. A pasted Hugging Face link and a chosen precision download, verify and
   convert a supported model with progress. Models can be deleted after a confirmation
   that names the size and what else may use them.
-- **Engine first (E4):** complete at `fe3db74`. Uses offline planning, resumable
-  model operations, multiple installed precisions and targeted removal through
-  the public Engine CLI.
+- **Engine first (E4):** complete at `fe3db74`, with offline installation added
+  by the release revision `5915b77`. Studio uses offline planning, local
+  installation, resumable model operations, multiple installed precisions and
+  targeted removal through the public Engine CLI.
 - **Design:** [model management](docs/adr/0008-model-management.md).
 - **Review of `62aede7` (2026-12-19):** The reviewer accepted the structure,
   cache scan, Trash safety, Engine stop consent and CLI use. All builds and
@@ -621,13 +622,17 @@ does not depend on Engine internals for any of them.
   with stop and restart. The reviewer found that hashing at first inventory
   could exceed the client timeout and requested the follow-up wording,
   cache classification and volume display changes.
+- **Review of `589aa57`:** The reviewer accepted the follow-up in the real Engine
+  and cache. The remaining request was to use the Engine’s new `--offline` option
+  for staged-only installation, show the initial inventory as pending or unknown
+  until the Engine reports it, and simplify the shared free-space label.
 - **Candidate checks:**
-  - **Contract tier:** all pinned conformance fixtures passed. The 42 vendored
-    schema and fixture files are unchanged from the prior candidate.
+  - **Contract tier:** all 42 vendored schemas and fixtures match the Engine
+    release tree and pinned digests. The conformance fixtures passed.
   - **CPU and mock tier:** 42 passed, one real-Engine opt-in skipped, zero failures.
-    Added coverage for cancellable inventory with rehash progress, cache loss
-    before offline installation, already-installed and mixed precision checks,
-    and cache classification and ordering.
+    Verified offline installation using only staged files after a deferred
+    publication, and mapped `download_required` to a new link check when
+    local files disappear.
     The README test command hit the sandbox macro loader restriction. With the
     documented in-process flags, the test build completed and the sandbox denied
     `com.apple.testmanagerd.control`. Ran the resulting bundle with the
@@ -635,11 +640,8 @@ does not depend on Engine internals for any of them.
   - **Build tier:** Debug, Release and UI `build-for-testing` passed using the
     documented in-process macro flags.
 - **Known limits:** UI tests compiled and await execution in a logged-in review
-  session. The follow-up’s event-based inventory and local import and conversion
-  flow await live Engine review. This run used synthetic folders and a mock CLI.
-  A local-only install needs a complete Hugging Face snapshot or stored originals.
-  The Engine exposes publication from its private staging area through the download
-  command used for an explicitly authorized transfer or resume.
+  session. This candidate’s staged-only installation and inventory states await
+  live review. This run used synthetic folders and a mock CLI.
 - **Release gate:** finish independent S9 review before the first public release.
 - **Known facts:** the Engine runs two pinned models, so most links are unsupported.
   Nothing is downloaded before an explicit click (NFR-005, MOD-007). The Hugging Face
