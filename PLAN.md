@@ -699,9 +699,10 @@ does not depend on Engine internals for any of them.
   both models generate in BF16 on `5436ac2` with Engine `5915b77`.
   [Real-Engine observations](docs/validation/S10-main-window.md#real-engine-follow-up-on-5436ac2).
   Branch `m/s10-first-check` adds first-inventory feedback and retry, and
-  shows decimal memory sizes in Performance. The follow-up passed 51 core
-  and mock tests via direct XCTest with one real-Engine opt-in skip. Release
-  and UI build-for-testing passed. The updated UI journey awaits a run.
+  shows decimal memory sizes in Performance. Approved at `9072ea5` (Claude,
+  2026-12-19): 51 core and mock tests and all six UI journeys passed on the
+  reference Mac, with the real-Engine test skipped. The reviewer also checked
+  cancelling and repeating the first model check in the running app.
 - **Known limits:** VoiceOver, sharing, dragging an image to Finder by hand
   and input methods that use Return were not tested. The public CLI reports
   a waiting count without an individual image position.
@@ -725,5 +726,5 @@ decided above.
 
 ## Next action
 
-Create an image with the redesigned Studio and the real Engine, then repeat the release checks on the merged commit. Publication (U4) follows. The hosted CI run
+Repeat the release checks on the merged commit. Publication (U4) follows. The hosted CI run
 follows publication and precedes the tag.
