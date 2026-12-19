@@ -321,11 +321,12 @@ private struct StudioView: View {
         }
     }
 
+    // Like Model and Precision, these pickers use FormRow for the visible title and accessibilityLabel to name the pop-up.
     private func ratioPicker(_ presets: [SizePreset], selected: SizePreset?) -> some View {
         let ratios = presets.map(\.ratio).reduce(into: [String]()) { ratios, ratio in
             if ratios.last != ratio { ratios.append(ratio) }
         }
-        return Picker("Aspect ratio", selection: Binding(
+        return Picker("", selection: Binding(
             get: { selected?.ratio },
             set: { ratio in
                 guard let ratio, let preset = SizePreset.selectingRatio(
@@ -339,7 +340,6 @@ private struct StudioView: View {
                 Text(ratio).tag(Optional(ratio))
             }
         }
-        .pickerStyle(.menu)
         .labelsHidden()
         .accessibilityLabel("Aspect ratio")
         .disabled(presets.isEmpty)
@@ -347,7 +347,7 @@ private struct StudioView: View {
 
     private func sizePicker(_ presets: [SizePreset], selected: SizePreset?, model: ModelCapability) -> some View {
         let choices = presets.filter { $0.ratio == selected?.ratio }
-        return Picker("Size", selection: Binding(
+        return Picker("", selection: Binding(
             get: { selected?.id },
             set: { id in
                 if let preset = choices.first(where: { $0.id == id }) { applyPreset(preset) }
@@ -361,7 +361,6 @@ private struct StudioView: View {
                     .tag(Optional(preset.id))
             }
         }
-        .pickerStyle(.menu)
         .labelsHidden()
         .accessibilityLabel("Size")
         .frame(maxWidth: 180, alignment: .trailing)
