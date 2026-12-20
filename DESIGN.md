@@ -39,6 +39,29 @@ shows the same limit in the notice and the popover. Other sizes may show
 the advisory memory warning. At QHD, Z-Image Turbo shows a secondary
 caption about detail towards the right or bottom edge.
 
+## S12 model controls
+
+The model menu has one item for a single installed conversion and a group
+of choices when several are available. Size, steps, guidance, precision
+and seed options belong to the selected model revision. A fixed step count
+is a value in More Options. Guidance appears only when supported. Switching
+models retains the typed prompt. Unavailable history models restore the
+prompt without applying their controls to another model.
+
+FLUX 3 adds a short caption below the prompt. Its help uses the live token
+limit when supplied. Errors above the prompt retain the Engine’s counts
+and size details. The canvas keeps the stage, progress and elapsed clock
+during long jobs. Cancel stays in the prompt bar. Viewing history during
+a run keeps the stage and clock there too. No finish time is predicted.
+
+The existing Models confirmation shows local-only instructions, a publisher
+link, the required revision and space. Cache import and folder selection
+replace the transfer action. Verification and conversion use the same
+progress row and stop consent as other installations.
+
+The [S12 review scenes](docs/validation/S12-new-models.md) cover the model
+menu, ready state, import, refusals, slow progress and a finished image.
+
 ## Look
 
 System font, semantic colors and system materials. Liquid Glass only on the toolbar,

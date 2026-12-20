@@ -190,3 +190,27 @@
   the revision and hashes of the 42 files copied from that tree.
 - Verification used the mock CLI and synthetic state. No research handoff
   or exposure to Engine implementation, research or private stores occurred.
+
+## 2026-12-20 · S12 new image models
+
+- Role IMPLEMENTATION. Studio baseline `9154e56`. Inputs included the S12
+  assignment, project instructions, requirements, plan, selected design and
+  demo markup, ADR 0008, Studio source, tests, pinned fixtures, previous
+  validation and release notes, and public SwiftUI and AppKit declarations
+  in the macOS 27.3 SDK for native menu presentation.
+- Engine inputs were limited to the following public documents and the
+  [public contract snapshot](../../tests/fixtures/engine/v1/SOURCE.md)
+  on `m/n4-flux3-inference`. SHA-256 identifies the working files while
+  the branch was changing.
+
+```text
+cc8e5596dd7c41489589b009268351a043facac86d72c6507822bc27db3564b2  README.md
+0783af2638268701a80228dd41a3d4b23bb244cdd29fc2093478cdb6e26db96f  schemas/README.md
+9e11df7cbde2c1a90c757a0a4cb8f1f1223a5b2d1ae7452f86db82b46a45a25c  docs/adr/0026-flux3-local-store.md
+9ef4014ecb49be3e49d5d619890f0e40898fcecb16e0596343825e463e5de5fb  docs/adr/0028-flux3-fp32.md
+c50d520e8afd3c2104af1b5962638cfa58eaccf9bb5d7528e46e9b302eb5f863  docs/validation/N4-flux3-inference.md
+```
+
+- Checks used Studio’s mock CLI and synthetic state. No research handoff,
+  exposure to third-party target source or Engine implementation, access to
+  real model files, Engine execution or GPU work occurred.

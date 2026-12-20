@@ -2,7 +2,9 @@
 
 Requirements: [docs/requirements/Resut_Studio_Requirements.md](docs/requirements/Resut_Studio_Requirements.md).
 Roles and review flow: [AGENTS.md](AGENTS.md). Engine interface baseline:
-`brampf/resut-engine` P4 at `bf39ec3`. S11 uses its public `schemas/v1` and
+`brampf/resut-engine` N4 working snapshot for S12, identified by the
+[public contract hashes](tests/fixtures/engine/v1/SOURCE.md).
+S11 used P4 at `bf39ec3` with its public `schemas/v1` and
 fixtures. S9 used the release’s public model management CLI at `5915b77`.
 Earlier milestones used the G10 part A baseline `af6d603`.
 Studio uses only that public interface.
@@ -51,6 +53,7 @@ build the app with Xcode. There is no app download, updater or signing key.
 | S9 | Model manager: disk use, supported models, download by link, precision, removal | S8; Engine E4 | `done` (2026-12-19) |
 | S10 | Interface redesign | S9 | `done` (2026-12-19) |
 | S11 | QHD presets, pixel cap and Z-Image quality note | S10; Engine P4 | `done` |
+| S12 | New image models and local FLUX 3 import | S11, Engine N4 | `review` |
 
 Each milestone is implemented by a Codex **implementation** session on its own branch
 and closed by a Claude review before merge (AGENTS.md). The implementer makes the
@@ -711,6 +714,23 @@ does not depend on Engine internals for any of them.
   and the arm64 Release build passed. The merged tree equals the reviewed branch,
   so the UI suite was not repeated.
 
+## S12 — New image models
+
+- **Status** `review` · **Role** Codex implementation · **Branch** `m/s12-new-models`
+- **Candidate** Uncommitted changes over `9154e56`. Git index writes were
+  denied. The [validation record](docs/validation/S12-new-models.md) identifies
+  the checked code and fixtures by digest.
+- **Scope** Engine-driven catalog, per-model settings and history, FLUX 3
+  generation, gated local installation, clear refusals, long jobs and mock
+  scenes (UI-001, UI-003, UI-004, UI-011, UI-012, UI-014–016).
+- **Checks** All 42 contract files matched. Core and mock CLI passed 65 tests
+  via direct XCTest with two real-Engine opt-ins skipped. Release and UI
+  build-for-testing passed. The UI build’s mock CLI returned the expected
+  inventory and limits for all eight scenes.
+- **Limits** No app launch, UI or accessibility tests, real Engine or GPU.
+  The new isolated cache import and single-image test compiled. Independent
+  review and any approved live checks remain open.
+
 ## Decisions for the user
 
 Only product and identity choices. Each has a recommendation. Everything technical is
@@ -729,5 +749,7 @@ decided above.
 
 ## Next action
 
-S11 is merged and its release checks passed. Publication (U4) is the next user decision. The hosted CI
-run follows publication and precedes the tag.
+Claude reviews S12 against the [validation record](docs/validation/S12-new-models.md).
+Before integration, record the candidate commit and rerun the full suite on it.
+A real cache import and image require separate approval and the shared GPU lock.
+Publication remains subject to U4.

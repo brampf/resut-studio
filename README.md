@@ -66,7 +66,8 @@ Optimized precision, OS and hardware coverage are listed in the
 ## Manage models
 
 Open **Manage Models…** from the model menu or press Command-Shift-M.
-The **Models** window lists FLUX.2 klein and Z-Image Turbo. Choose **Install…**
+**Models** lists the models your Engine supports. For models that allow
+downloads, choose **Install…**
 beside the precision you want, or use **Add from Link**, enter a Hugging Face
 link or `owner/name`, and click **Check Link**. You can check several
 precisions at once from a link. The check shows the license, estimated
@@ -90,6 +91,22 @@ confirmed repository and leaves common blobs in place. Space is freed after
 emptying the Trash. Shared files and APFS clones can use less space than the
 listed sizes.
 
+### Import FLUX 3 Image Klein
+
+Use an Engine that advertises FLUX 3. Request access and accept the
+[FLUX Kommunity License v1.0 on Hugging Face](https://huggingface.co/black-forest-labs/flux-3-image-klein).
+The language assets have separate terms. Obtain the complete snapshot at
+the revision shown in Models. Studio and the Engine cannot download this
+model or accept the terms for you. Studio never asks for an access token.
+
+Choose **Import…** beside FLUX 3. Check the revision, conversion size and
+free space. Allow 36 GiB for a full copy and conversion. The plan reflects
+the Engine’s local files and cache. A folder on another drive may require
+a full copy. Choose **Import from Hugging Face cache** or **Choose Folder…**
+and select the snapshot root. The Engine verifies the files and converts
+them locally. If verification fails, check for missing files or a different
+revision. For a shared cache, check **Settings → Storage**.
+
 ## Generate an image
 
 1. Enter a prompt, select a model and an installed precision in **Model**,
@@ -110,6 +127,21 @@ listed sizes.
    or another app, or use **Copy Image** or **Share**. **Details** shows the
    settings and reported performance, with memory in the same decimal units
    as Models. **Technical Details** holds exact measurements and Engine information.
+
+Studio remembers size, step and guidance settings, seed options and precision
+for each model revision. The model menu offers precision choices when multiple
+conversions are installed. Models with fixed steps show the count in More
+Options. Switching models leaves the prompt alone.
+
+For FLUX 3, describe the full scene, placement, lighting and any lettering
+in quotes. Longer prompts take more time. The Engine checks the token count
+including formatting. If it refuses the prompt, shorten it yourself using
+the reported counts. Some Engine builds also restrict specific width and
+height pairs inside the advertised ranges. Try another size if prompted.
+FLUX 3 uses 16 steps, no guidance, BF16 storage and FP32 arithmetic.
+Only the last eight hexadecimal seed digits affect the noise. At 1024 × 1024
+it can use about 20 GB of memory and take several minutes. Elapsed time
+counts up while you work.
 
 The sidebar searches up to 200 finished images, grouped by date. Select
 one to see its image and restore the prompt and settings. If the Engine
@@ -139,7 +171,7 @@ Choose an executable you trust. Compatibility checks cannot establish the
 origin or integrity of that executable. Studio sends no cloud telemetry and
 makes no update checks. It never downloads, builds, installs or updates the
 Engine. Model transfers require an explicit action in Models and run through
-the Engine CLI. Opening the Engine README needs a browser and network connection.
+the Engine CLI. Opening the Engine guide or publisher terms needs a browser and network connection.
 
 Studio calls the public CLI with argument arrays. The Engine owns the daemon,
 models and job records. Studio verifies the PNG before previewing it or exporting a copy. Studio clears its session cache at launch. Saved files stay
