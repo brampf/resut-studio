@@ -224,3 +224,15 @@ xcodebuild -project 'macOS/Resut Studio.xcodeproj' -scheme 'Resut Studio UI Test
 
 Use the [manual accessibility checklist](S6-qualification.md#reviewer-checks)
 for spoken VoiceOver, reading order, larger text, contrast and reduced motion.
+
+## Real-Engine results and review
+
+Claude reviewed the 0.3.0 changes at `ec41dda` on 2026-12-20 and found no blocking defect. On the reference Mac, with
+Engine 0.3.0 at `c32c932` (clean Standard release build) and the GPU lock held:
+
+- `testFlux3CacheImportAndImage` passed in 173.5 seconds: offline cache import, conversion, start, one verified
+  1024 × 1024 PNG, stop. The image matches its description.
+- `testRealEngineJourney` passed with FLUX.2 and Z-Image.
+
+These tests drive Studio's Core code, not its windows. The UI and accessibility suite is still pending because it needs
+an unlocked screen.
