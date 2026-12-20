@@ -717,19 +717,19 @@ does not depend on Engine internals for any of them.
 ## S12 — New image models
 
 - **Status** `review` · **Role** Codex implementation · **Branch** `m/s12-new-models`
-- **Candidate** Uncommitted changes over `9154e56`. Git index writes were
-  denied. The [validation record](docs/validation/S12-new-models.md) identifies
-  the checked code and fixtures by digest.
+- **Candidate** `b56f2f7`, `663e18e` and `1a1014d`, with the review follow-up
+  awaiting a coordinator commit. The [validation record](docs/validation/S12-new-models.md)
+  identifies the checked changes by digest.
 - **Scope** Engine-driven catalog, per-model settings and history, FLUX 3
   generation, gated local installation, clear refusals, long jobs and mock
   scenes (UI-001, UI-003, UI-004, UI-011, UI-012, UI-014–016).
-- **Checks** All 42 contract files matched. Core and mock CLI passed 65 tests
-  via direct XCTest with two real-Engine opt-ins skipped. Release and UI
-  build-for-testing passed. The UI build’s mock CLI returned the expected
-  inventory and limits for all eight scenes.
-- **Limits** No app launch, UI or accessibility tests, real Engine or GPU.
-  The new isolated cache import and single-image test compiled. Independent
-  review and any approved live checks remain open.
+- **Checks** Direct XCTest passed 68 tests with two real-Engine opt-ins
+  skipped. Release and UI build-for-testing passed. The reviewer checked
+  all eight scenes. A headless mock check covered both Models startup
+  orders after the fix.
+- **Limits** The two Models windows need visual confirmation. The new UI
+  journeys and real cache import test compiled only. Fixtures stay pinned
+  until the Engine finalizes its size and prompt schemas.
 
 ## Decisions for the user
 
@@ -749,7 +749,7 @@ decided above.
 
 ## Next action
 
-Claude reviews S12 against the [validation record](docs/validation/S12-new-models.md).
+Claude rechecks both Models scenes against the [validation record](docs/validation/S12-new-models.md).
 Before integration, record the candidate commit and rerun the full suite on it.
 A real cache import and image require separate approval and the shared GPU lock.
 Publication remains subject to U4.

@@ -48,6 +48,11 @@ is a value in More Options. Guidance appears only when supported. Switching
 models retains the typed prompt. Unavailable history models restore the
 prompt without applying their controls to another model.
 
+The menu and Models share short descriptions of speed and image quality.
+New model settings start at 1024 × 1024 when the limits allow it.
+Saved sizes take precedence. The FLUX 3 seed caption appears with the
+seed field only while Keep the same seed is on.
+
 FLUX 3 adds a short caption below the prompt. Its help uses the live token
 limit when supplied. Errors above the prompt retain the Engine’s counts
 and size details. The canvas keeps the stage, progress and elapsed clock

@@ -24,8 +24,9 @@ First source release. Build it with Xcode; there are no binaries and no updater.
 - Model discovery follows the selected Engine. FLUX 3 Image Klein can be
   imported from an authorized local cache or snapshot folder. Models shows
   publisher terms, space requirements and verification progress.
-- Per-model settings, fixed steps, a scene-writing hint and prompt and
-  size refusals with the Engine’s reported numbers.
+- Model comparisons and per-model settings that start at 1024 × 1024 when
+  supported. Fixed steps, a scene-writing hint and prompt and size refusals
+  with the Engine’s reported numbers.
 - Animated eye, stage and step progress, cancellation and a smaller-size
   suggestion for memory refusals.
 - Verified PNG preview, drag-out, Save PNG, Copy Image and Share. Details

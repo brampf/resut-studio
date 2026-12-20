@@ -128,8 +128,9 @@ revision. For a shared cache, check **Settings → Storage**.
    settings and reported performance, with memory in the same decimal units
    as Models. **Technical Details** holds exact measurements and Engine information.
 
-Studio remembers size, step and guidance settings, seed options and precision
-for each model revision. The model menu offers precision choices when multiple
+Studio starts each model at 1024 × 1024 when supported. It remembers size,
+step and guidance settings, seed options and precision for each model
+revision. The model menu offers precision choices when multiple
 conversions are installed. Models with fixed steps show the count in More
 Options. Switching models leaves the prompt alone.
 

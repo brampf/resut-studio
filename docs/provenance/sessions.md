@@ -214,3 +214,20 @@ c50d520e8afd3c2104af1b5962638cfa58eaccf9bb5d7528e46e9b302eb5f863  docs/validatio
 - Checks used Studio’s mock CLI and synthetic state. No research handoff,
   exposure to third-party target source or Engine implementation, access to
   real model files, Engine execution or GPU work occurred.
+
+## 2026-12-20 · S12 review follow-up
+
+- Role IMPLEMENTATION, continuing on Studio `1a1014d`. Inputs were the
+  independent review findings, Studio instructions, design and plan, source,
+  tests, pinned fixtures and validation records including S10, S11 and S12.
+  Model comparisons used the public Engine README and N4 validation record
+  on `m/n4-flux3-inference` with these SHA-256 digests.
+
+```text
+f7af619f1407045f60af978aefa91bbeea81e08c19bdba9afacdb276761b22bb  README.md
+c50d520e8afd3c2104af1b5962638cfa58eaccf9bb5d7528e46e9b302eb5f863  docs/validation/N4-flux3-inference.md
+```
+
+- The startup checks used isolated mock profiles. No new research handoff,
+  third-party source or Engine implementation exposure, real Engine run
+  or GPU use occurred. The contract snapshot stayed unchanged.
