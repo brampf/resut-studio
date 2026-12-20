@@ -71,6 +71,9 @@ struct ModelsView: View {
     var body: some View {
         Form {
             Section("For Resut") {
+                if manager.installed == nil && manager.catalog.isEmpty {
+                    LabeledContent("Installed models", value: manager.checkingStore ? "Checking…" : "Unknown")
+                }
                 if manager.checkingStore {
                     HStack {
                         ProgressView(value: manager.inventoryProgress) { Text("Checking installed models…") }
@@ -125,7 +128,21 @@ struct ModelsView: View {
             .accessibilityLabel("Add from Link")
             .disabled(studio.client == nil || manager.locksConfiguration)
         }
-        .task(id: studio.configuration) { await manager.refresh(using: studio) }
+        .task(id: studio.configuration) {
+            await manager.refresh(using: studio)
+            #if DEBUG
+            if let scene = studio.reviewScene, ["models-flux3", "models-flux3-import"].contains(scene),
+               let model = manager.catalog.first(where: \.isFlux3) {
+                manager.choose(model)
+                installSheet = .catalog(model)
+                await manager.prepare(using: studio)
+                if scene == "models-flux3-import", let plan = manager.plan, plan.canInstallFromCache {
+                    installSheet = nil
+                    manager.begin(.download(plan), using: studio)
+                }
+            }
+            #endif
+        }
         .onAppear {
             #if DEBUG
             otherModels = studio.reviewScene == "models-other"
@@ -167,7 +184,7 @@ struct ModelsView: View {
     }
 
     private var otherRepositories: [HuggingFaceCache.Repository] {
-        let supported = Set(CatalogModel.supported.map { $0.model.lowercased() })
+        let supported = Set(manager.catalog.map { $0.model.lowercased() })
         return (manager.cache?.repositories ?? []).filter { !supported.contains($0.model.lowercased()) }
     }
 
@@ -180,8 +197,10 @@ struct ModelsView: View {
             HStack {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(model.name).font(.headline)
-                    if let note = Self.reviewDetails[model.id]?.description {
-                        Text(note).foregroundStyle(.secondary)
+                    Text(model.summary).foregroundStyle(.secondary)
+                    if model.isFlux3 {
+                        Text("Local import only. Accept the publisher’s terms on Hugging Face.")
+                            .font(.caption).foregroundStyle(.secondary)
                     }
                     if manager.cacheReady.contains(model.id) {
                         Text("Available in the cache. Nothing needs to be downloaded.")
@@ -199,18 +218,18 @@ struct ModelsView: View {
                 Spacer()
                 if stored != nil || cached != nil { fileMenu(model, stored: stored, cached: cached) }
             }
-            ForEach(InstalledPrecision.choices, id: \.self) { precision in
+            ForEach(model.installPrecisions, id: \.self) { precision in
                 precisionRow(model, stored: stored, precision: precision)
             }
         }
     }
 
-    // Rounded store sizes and full-quality timings from the reference runs recorded in the S10 review notes.
-    private static let reviewDetails: [String: (description: String, sizes: [String: Double])] = [
+    // Rounded sizes from the reference runs recorded in the S10 review notes.
+    private static let reviewSizes: [String: [String: Double]] = [
         "black-forest-labs/FLUX.2-klein-4B@e7b7dc27f91deacad38e78976d1f2b499d76a294":
-            ("The faster of the two.", ["bf16": 14.1, "u8": 10.6, "u4": 8.8]),
+            ["bf16": 14.1, "u8": 10.6, "u4": 8.8],
         "Tongyi-MAI/Z-Image-Turbo@f332072aa78be7aecdf3ee76d5c247082da564a6":
-            ("Takes about twice as long.", ["bf16": 20.3])
+            ["bf16": 20.3]
     ]
 
     private func precisionRow(_ model: CatalogModel, stored: StoreModel?, precision: String) -> some View {
@@ -223,7 +242,7 @@ struct ModelsView: View {
             Spacer()
             if let installed {
                 Text(ModelStorageText.bytes(installed.storeBytes)).foregroundStyle(.secondary)
-            } else if let size = Self.reviewDetails[model.id]?.sizes[precision] {
+            } else if let size = Self.reviewSizes[model.id]?[precision] {
                 Text("About \(size.formatted()) GB").foregroundStyle(.secondary)
             }
             if active, let activity = manager.activity {
@@ -242,8 +261,8 @@ struct ModelsView: View {
             } else if manager.installed == nil {
                 Text(manager.checkingStore ? "Checking…" : "Unknown").foregroundStyle(.secondary)
             } else {
-                Button(resume ? "Resume…" : "Install…") { showPlan(model, precision: precision) }
-                    .accessibilityLabel(resume ? "Resume \(model.name) \(InstalledPrecision.label(precision))" :
+                Button(model.isFlux3 ? "Import…" : resume ? "Resume…" : "Install…") { showPlan(model, precision: precision) }
+                    .accessibilityLabel(model.isFlux3 ? "Import \(model.name)" : resume ? "Resume \(model.name) \(InstalledPrecision.label(precision))" :
                         "Install \(model.name) \(InstalledPrecision.label(precision))")
                     .disabled(studio.client == nil || manager.locksConfiguration)
             }
@@ -251,8 +270,8 @@ struct ModelsView: View {
     }
 
     private func matches(_ change: ModelManager.Change?, model: CatalogModel, precision: String) -> Bool {
-        guard case .download(let plan) = change else { return false }
-        return plan.model == model.model && plan.precisions.contains(precision)
+        guard case .download(let plan, _) = change else { return false }
+        return plan.catalog == model && plan.precisions.contains(precision)
     }
 
     private func fileMenu(_ model: CatalogModel, stored: StoreModel?, cached: HuggingFaceCache.Repository?) -> some View {
@@ -261,6 +280,7 @@ struct ModelsView: View {
             if let stored, let size = stored.originalBytes, size > 0 {
                 Button("Remove Originals…") {
                     removal = .store(stored, .originals, "originals", size,
+                                     model.isFlux3 ? "To reinstall, supply the local snapshot again." :
                                      "A different precision needs these files. If they’re gone from the cache, they’ll be downloaded again.", restart: needsRestart)
                 }
             }
@@ -328,21 +348,23 @@ struct ModelsView: View {
                         .accessibilityLabel("Hugging Face link or owner/name")
                         .disabled(manager.planning)
                     Button("Check Link") { Task { await manager.prepare(using: studio) } }
-                        .disabled(manager.locksConfiguration || manager.precisions.isEmpty ||
+                        .disabled(manager.locksConfiguration || (manager.sourcePrecisions.count > 1 && manager.precisions.isEmpty) ||
                                   manager.source.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 }
-                HStack {
-                    ForEach(InstalledPrecision.choices, id: \.self) { precision in
-                        Toggle(InstalledPrecision.label(precision), isOn: Binding(
-                            get: { manager.precisions.contains(precision) },
-                            set: { if $0 { manager.precisions.insert(precision) } else { manager.precisions.remove(precision) } }
-                        ))
-                        .toggleStyle(.checkbox)
+                if manager.sourcePrecisions.count > 1 {
+                    HStack {
+                        ForEach(manager.sourcePrecisions, id: \.self) { precision in
+                            Toggle(InstalledPrecision.label(precision), isOn: Binding(
+                                get: { manager.precisions.contains(precision) },
+                                set: { if $0 { manager.precisions.insert(precision) } else { manager.precisions.remove(precision) } }
+                            ))
+                            .toggleStyle(.checkbox)
+                        }
                     }
+                    .disabled(manager.planning)
                 }
-                .disabled(manager.planning)
             }
-            if item.isLink || manager.precisions.contains(where: { $0 != "bf16" }) {
+            if manager.sourcePrecisions.count > 1 && (item.isLink || manager.precisions.contains(where: { $0 != "bf16" })) {
                 Text("Lower precision uses less space and may reduce image quality.").foregroundStyle(.secondary)
             }
             if let error = manager.error { Text(error).foregroundStyle(.secondary).help(manager.errorDetail ?? error) }
@@ -359,37 +381,74 @@ struct ModelsView: View {
                     Button("Cancel Check") { manager.cancelPlanCheck() }
                 }
             }
-            if let plan = manager.plan { planSummary(plan, showModel: item.isLink, restart: restart) }
+            if let plan = manager.plan {
+                if plan.localOnly { localInstructions(plan) }
+                planSummary(plan, showModel: item.isLink, restart: restart)
+            }
             HStack {
                 Spacer()
                 Button("Close") { manager.cancelPlanCheck(); installSheet = nil }
                     .keyboardShortcut(.cancelAction)
                 if let plan = manager.plan, !plan.alreadyInstalled {
-                    Button(plan.transferBytes > 0 ? "Download and Install" : "Install") {
-                        installSheet = nil
-                        manager.begin(.download(plan), using: studio, consent: restart)
+                    Group {
+                        if plan.localOnly {
+                            Button("Choose Folder…") {
+                                let panel = NSOpenPanel()
+                                panel.canChooseFiles = false
+                                panel.canChooseDirectories = true
+                                panel.prompt = "Import"
+                                if panel.runModal() == .OK, let url = panel.url {
+                                    installSheet = nil
+                                    manager.begin(.download(plan, directory: url), using: studio, consent: restart)
+                                }
+                            }
+                        }
+                        Button(plan.localOnly ? "Import from Hugging Face cache" :
+                               plan.transferBytes > 0 ? "Download and Install" : "Install") {
+                            installSheet = nil
+                            manager.begin(.download(plan), using: studio, consent: restart)
+                        }
+                        .keyboardShortcut(.defaultAction)
                     }
-                    .keyboardShortcut(.defaultAction)
-                    .disabled(manager.locksConfiguration || plan.requiredFreeBytes > plan.freeBytes ||
+                    .disabled(manager.locksConfiguration || !plan.hasSpace ||
                               (restart && blocksRestart && plan.transferBytes == 0))
                 }
             }
         }
         .padding(22)
-        .frame(width: 455)
+        .frame(width: manager.plan?.localOnly == true ? 535 : 455)
+    }
+
+    private func localInstructions(_ plan: ModelDownloadPlan) -> some View {
+        VStack(alignment: .leading, spacing: 5) {
+            if plan.catalog.isFlux3 {
+                Text("Accept the FLUX Kommunity License v1.0 on Hugging Face and obtain access. Separate terms apply to the language assets. Allow 36 GiB for a full copy and conversion.")
+            }
+            if let page = plan.modelPage { Link("Review terms on Hugging Face", destination: page) }
+            Text("The Engine can’t download this model. Supply the complete snapshot in your cache or choose its folder.")
+            Text("Required revision \(plan.revision)").font(.caption.monospaced()).textSelection(.enabled)
+            if !plan.supported {
+                Text("The required files weren’t all found locally.").foregroundStyle(.secondary)
+            }
+        }
     }
 
     private func planSummary(_ plan: ModelDownloadPlan, showModel: Bool, restart: Bool) -> some View {
         var rows: [(String, String)] = []
         if showModel { rows.append(("Model", CatalogModel.displayName(of: plan.model))) }
-        rows.append(("License", plan.license))
+        rows.append(("License", plan.licenseLabel))
         if !plan.alreadyInstalled {
             let additions = plan.precisionsToAdd(inventory: manager.installed ?? [])
             rows.append(("Adds", additions.map(InstalledPrecision.label).joined(separator: ", ")))
-            rows.append(("Download", plan.transferBytes > 0 ? ModelStorageText.bytes(plan.transferBytes) : "None"))
+            if !plan.localOnly {
+                rows.append(("Download", plan.transferBytes > 0 ? ModelStorageText.bytes(plan.transferBytes) : "None"))
+            }
             if plan.cacheBytes > 0 { rows.append(("From cache", ModelStorageText.bytes(plan.cacheBytes))) }
+            if plan.localOnly && plan.originalBytesNeeded > 0 {
+                rows.append(("Originals", ModelStorageText.bytes(plan.originalBytesNeeded)))
+            }
             if plan.conversionBytesNeeded > 0 {
-                rows.append(("Installed size", ModelStorageText.bytes(plan.conversionBytesNeeded)))
+                rows.append((plan.localOnly ? "Conversion" : "Installed size", ModelStorageText.bytes(plan.conversionBytesNeeded)))
             }
             rows.append(("Space needed", ModelStorageText.bytes(plan.requiredFreeBytes)))
             rows.append(("Free space", ModelStorageText.bytes(plan.freeBytes)))
@@ -407,10 +466,15 @@ struct ModelsView: View {
                     .padding(.vertical, 5)
                 }
             }
+            if !plan.localOnly, let page = plan.modelPage {
+                Link("Review terms on Hugging Face", destination: page)
+            }
             if plan.alreadyInstalled {
                 Text("Already installed").foregroundStyle(.secondary)
             } else {
-                if plan.transferBytes == 0 {
+                if !plan.hasSpace {
+                    Text("Free more space on the model store drive and check again.").foregroundStyle(.orange)
+                } else if plan.transferBytes == 0 && !plan.localOnly {
                     Text("Nothing needs to be downloaded.").foregroundStyle(.secondary)
                 }
                 if restart {

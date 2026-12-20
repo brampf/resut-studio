@@ -54,14 +54,14 @@ public struct HuggingFaceCache: Sendable {
         return home.appending(path: ".cache/huggingface/hub", directoryHint: .isDirectory)
     }
 
-    public func scan() async throws -> Snapshot {
-        let task = Task.detached(priority: .utility) { try scanLocal() }
+    public func scan(catalog: [CatalogModel] = []) async throws -> Snapshot {
+        let task = Task.detached(priority: .utility) { try scanLocal(catalog: catalog) }
         return try await withTaskCancellationHandler {
             try await task.value
         } onCancel: { task.cancel() }
     }
 
-    private func scanLocal() throws -> Snapshot {
+    private func scanLocal(catalog: [CatalogModel]) throws -> Snapshot {
         try Task.checkCancellation()
         guard let physical = Self.physicalPath(root.path) else {
             if errno == ENOENT {
@@ -79,7 +79,7 @@ public struct HuggingFaceCache: Sendable {
         var limited = false
         var all = FileSizes()
         var otherModels = FileSizes()
-        let supported = Set(CatalogModel.supported.map { $0.model.lowercased() })
+        let supported = Set(catalog.map { $0.model.lowercased() })
         var repositories: [Repository] = []
         for case let child as URL in entries {
             try Task.checkCancellation()

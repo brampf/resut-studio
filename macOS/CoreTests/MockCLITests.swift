@@ -4,6 +4,249 @@ import XCTest
 @testable import ResutStudioCore
 
 final class MockCLITests: XCTestCase {
+    private let legacyModels = [
+        CatalogModel(model: "black-forest-labs/FLUX.2-klein-4B", revision: "e7b7dc27f91deacad38e78976d1f2b499d76a294"),
+        CatalogModel(model: "Tongyi-MAI/Z-Image-Turbo", revision: "f332072aa78be7aecdf3ee76d5c247082da564a6")
+    ]
+
+    func testCatalogTracksTheEngineIncludingLegacyAndUnknownModels() async throws {
+        let harness = try Harness("size-qhd")
+        defer { harness.remove() }
+        _ = try await harness.client.start()
+        for scene in ["size-qhd", "flux3-picker", "default"] {
+            try harness.scenario(scene)
+            let live = try await harness.client.discover().models
+            let rows = try await harness.client.models()
+            let catalog = CatalogModel.catalog(inventory: rows, capabilities: live)
+            XCTAssertEqual(catalog.map(\.id), live.map(\.id))
+            XCTAssertEqual(CatalogModel.catalog(inventory: [], capabilities: live), catalog)
+            XCTAssertTrue(catalog.allSatisfy { !$0.summary.isEmpty })
+            switch scene {
+            case "size-qhd":
+                XCTAssertEqual(catalog, legacyModels)
+                XCTAssertTrue(live.allSatisfy { $0.maxPromptTokens == nil })
+            case "flux3-picker":
+                XCTAssertEqual(catalog.map(\.name), ["FLUX.2 klein", "Z-Image Turbo", "FLUX 3 Image Klein"])
+                XCTAssertEqual(live.filter(\.canGenerate).count, 3)
+                XCTAssertEqual(catalog.last?.installPrecisions, ["bf16"])
+            default:
+                XCTAssertEqual(catalog.first?.name, "example/synthetic-model")
+                XCTAssertNil(live.first?.promptHint)
+            }
+        }
+    }
+
+    func testOfflineCatalogCanRecoverAbsentPinsWithoutAddingFluxToOldEngines() async throws {
+        let harness = try Harness("models")
+        defer { harness.remove() }
+        let client = harness.client
+        let old = try await client.catalogAdditions(to: [])
+        XCTAssertEqual(old, legacyModels)
+        try harness.scenario("models-flux3")
+        let current = try await client.catalogAdditions(to: old)
+        XCTAssertEqual(current.map(\.model), [CatalogModel.flux3])
+        XCTAssertFalse(FileManager.default.fileExists(atPath: harness.root.appending(path: "store").path))
+        let all = CatalogModel.catalog(inventory: [], capabilities: [], planned: old + current)
+        let remaining = try await client.catalogAdditions(to: all)
+        XCTAssertTrue(remaining.isEmpty)
+    }
+
+    func testFlux3RequestPreservesLongTextAndSeedAndExportsResult() async throws {
+        let harness = try Harness("flux3-result")
+        defer { harness.remove() }
+        let client = harness.client
+        let live = try await client.prepareGeneration(GenerationLaunch())
+        let model = try XCTUnwrap(live.models.first { $0.model == CatalogModel.flux3 })
+        XCTAssertEqual(model.fixedSteps, 16)
+        XCTAssertNil(model.guidance)
+        XCTAssertNotNil(model.promptHint)
+        XCTAssertEqual(model.maxPromptTokens, 4096)
+        XCTAssertEqual(model.selectablePrecisions.map(\.precision), ["bf16"])
+        let presets = SizePreset.choices(for: model)
+        XCTAssertTrue(presets.contains { $0.id == "1024x1024" })
+        XCTAssertTrue(presets.allSatisfy { model.allowsSize(width: $0.width, height: $0.height) })
+        let prompt = "  Near the river\n" + String(repeating: "a", count: 17_000) + "  "
+        let seed = "12345678ffffffff"
+        let request = try GenerationRequest(model: model, prompt: prompt, width: 1024, height: 1024, seed: seed)
+        XCTAssertEqual(request.profile, "reference")
+        XCTAssertEqual(request.parameters.steps, 16)
+        XCTAssertEqual(request.parameters.precision, "bf16")
+        XCTAssertFalse(try client.reproduction(of: request).requestJSON.contains("guidance"))
+        XCTAssertThrowsError(try harness.request(model))
+        XCTAssertThrowsError(try GenerationRequest(model: model, prompt: prompt, width: 512, height: 512, seed: seed, guidance: 0))
+        XCTAssertThrowsError(try GenerationRequest(model: model, prompt: prompt, width: 512, height: 512, seed: seed, precision: "u4"))
+        let recorder = EventRecorder()
+        let result = try await client.generate(request) { await recorder.record($0) }
+        let events = await recorder.events
+        XCTAssertEqual(events.compactMap { $0.event.progress?.completed }, Array(0...16))
+        XCTAssertEqual(result.outcome.effectiveSettings?.precision.first?.arithmetic, "f32")
+        let job = try await client.jobStatus(result.jobId)
+        XCTAssertEqual(job.request.prompt, prompt)
+        XCTAssertEqual(job.request.seed, seed)
+        let entry = PromptHistoryEntry(request: request, lockSeed: true, jobID: result.jobId)
+        let history = PromptHistory(directory: harness.root)
+        _ = try history.record(entry)
+        let saved = try XCTUnwrap(history.load().first)
+        XCTAssertEqual(saved.prompt, prompt)
+        XCTAssertEqual(saved.modelName, model.name)
+        let settings = try XCTUnwrap(saved.restoredSettings(in: live.models, live: true))
+        XCTAssertEqual(settings.settings.steps, "16")
+        XCTAssertEqual(settings.settings.guidance, "")
+        XCTAssertEqual(settings.settings.seed, seed)
+        XCTAssertTrue(settings.settings.lockSeed)
+        let restored = try await client.historyImage(saved)
+        XCTAssertNotNil(try restored?.output?.verifiedBytes())
+    }
+
+    func testSwitchAndHistoryRecheckSettingsAgainstCurrentLimits() async throws {
+        let harness = try Harness("flux3-ready")
+        defer { harness.remove() }
+        let live = try await harness.client.prepareGeneration(GenerationLaunch())
+        let flux = try XCTUnwrap(live.models.first { $0.model == CatalogModel.flux3 })
+        let other = try XCTUnwrap(live.models.first { $0.guidance != nil })
+        let request = try GenerationRequest(model: other, prompt: "Keep me", width: 1536, height: 1024,
+                                            seed: "aaaaaaaa00000001", steps: 4, guidance: 3)
+        let entry = PromptHistoryEntry(request: request, lockSeed: true)
+        let defaults = MemoryDefaults()
+        let preferences = Preferences(defaults: defaults)
+        XCTAssertNil(entry.restoredSettings(in: [flux], live: true))
+        let valid = try XCTUnwrap(entry.restoredSettings(in: live.models, live: true))
+        XCTAssertEqual(valid.model.id, other.id)
+        XCTAssertEqual(valid.precision, "bf16")
+        XCTAssertTrue(valid.skipped.isEmpty)
+        let old = ModelSettings(entry)
+        XCTAssertEqual(valid.settings, old)
+        preferences.saveSettings(old, for: other.id)
+        var stale = old
+        XCTAssertEqual(stale.reconcile(with: flux, live: false), [])
+        XCTAssertEqual(stale.reconcile(with: flux, live: true), ["size", "steps", "guidance"])
+        XCTAssertEqual(stale.guidance, "")
+        XCTAssertEqual(stale.steps, "16")
+        XCTAssertTrue(flux.allowsSize(width: try XCTUnwrap(Int(stale.width)), height: try XCTUnwrap(Int(stale.height))))
+        stale.width = "768"
+        preferences.saveSettings(stale, for: flux.id)
+        XCTAssertEqual(Preferences(defaults: defaults).settings(for: other, live: true), old)
+        XCTAssertEqual(preferences.settings(for: flux, live: true), stale)
+        try harness.scenario("size-over-cap")
+        let larger = try await harness.client.discover().models
+        let bounded = try XCTUnwrap(larger.first)
+        stale.width = "2560"
+        stale.height = "2560"
+        XCTAssertTrue(stale.reconcile(with: bounded, live: true).contains("size"))
+        XCTAssertFalse(bounded.exceedsImageArea(width: try XCTUnwrap(Int(stale.width)), height: try XCTUnwrap(Int(stale.height))))
+    }
+
+    func testFlux3LocalOnlyPlanMissingSnapshotAndCacheInstall() async throws {
+        let harness = try Harness("models-flux3")
+        defer { harness.remove() }
+        let client = harness.client
+        try Data().write(to: harness.data.appending(path: "record-commands"))
+        let rows = try await client.models()
+        XCTAssertEqual(rows.count, 3)
+        XCTAssertFalse(try XCTUnwrap(rows.first { $0.catalog.isFlux3 }).ready)
+        let plan = try await client.modelDownloadPlan(source: CatalogModel.flux3, precisions: ["bf16"])
+        XCTAssertFalse(plan.supported)
+        XCTAssertTrue(plan.localOnly)
+        XCTAssertFalse(plan.canInstallFromCache)
+        XCTAssertFalse(plan.alreadyInstalled)
+        XCTAssertTrue(plan.license.contains("Kommunity"))
+        XCTAssertEqual(plan.transferBytes, 0)
+        XCTAssertEqual(plan.requiredFreeBytes, 36_000_000_000)
+        let page = try XCTUnwrap(plan.modelPage?.absoluteString)
+        XCTAssertTrue(CatalogModel.isFlux3Source(page + "/tree/main"))
+        do {
+            try await client.downloadModel(plan, cancellation: .init()) { _ in }
+            XCTFail("Missing snapshot must not trigger a transfer.")
+        } catch let error as StructuredError {
+            XCTAssertTrue(try XCTUnwrap(error.importNotice).contains("tokenizer/tokenizer.json"))
+        }
+        try Data().write(to: harness.data.appending(path: "flux-cache"))
+        let cached = try await client.modelDownloadPlan(source: page, precisions: ["bf16"])
+        XCTAssertTrue(cached.canInstallFromCache)
+        XCTAssertTrue(cached.localOnly)
+        let phases = PhaseRecorder()
+        try await client.downloadModel(cached, cancellation: .init()) { await phases.append($0) }
+        let recorded = await phases.phases
+        XCTAssertEqual(recorded, [.rehash, .import, .convert])
+        let commands = try String(contentsOf: harness.data.appending(path: "commands"), encoding: .utf8)
+        let imports = commands.split(separator: "\n").filter { $0.hasPrefix("model download") && !$0.contains("--plan") }
+        XCTAssertEqual(imports.count, 2)
+        XCTAssertTrue(imports.allSatisfy { $0.contains("--precision bf16 --offline") && $0.contains(plan.revision) })
+        let live = try await client.prepareGeneration(GenerationLaunch())
+        XCTAssertTrue(live.models.contains { $0.id == plan.catalog.id && $0.canGenerate })
+    }
+
+    func testFlux3FolderImportVerifiesBeforeConversionAndHandlesSpace() async throws {
+        let harness = try Harness("models-flux3-revision")
+        defer { harness.remove() }
+        let client = harness.client
+        let folder = harness.root.appending(path: "snapshot ; literal")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
+        try Data().write(to: harness.data.appending(path: "record-commands"))
+        for scenario in ["models-flux3-revision", "models-flux3-space", "models-flux3"] {
+            try harness.scenario(scenario)
+            let plan = try await client.modelDownloadPlan(source: CatalogModel.flux3, precisions: ["bf16"])
+            XCTAssertEqual(plan.hasSpace, scenario != "models-flux3-space")
+            do {
+                try await client.importModel(plan, directory: folder, cancellation: .init()) { _ in }
+                XCTAssertEqual(scenario, "models-flux3")
+            } catch EngineFailure.command(let error) {
+                XCTAssertEqual(scenario, "models-flux3-revision")
+                XCTAssertTrue(try XCTUnwrap(error.importNotice).contains("revision"))
+            } catch EngineFailure.resourceRefused(let error) {
+                XCTAssertEqual(scenario, "models-flux3-space")
+                XCTAssertTrue(try XCTUnwrap(error.importNotice).contains("space"))
+            }
+        }
+        let commands = try String(contentsOf: harness.data.appending(path: "commands"), encoding: .utf8)
+        XCTAssertTrue(commands.contains("--directory \(folder.path) --events jsonl"))
+        XCTAssertEqual(commands.components(separatedBy: "model convert ").count - 1, 1)
+        let rows = try await client.models()
+        XCTAssertTrue(rows.contains { $0.catalog.isFlux3 && $0.ready })
+    }
+
+    func testFlux3PromptAndSizeRefusalsPreserveEngineNumbersBeforeQueueing() async throws {
+        let harness = try Harness()
+        defer { harness.remove() }
+        for scenario in ["flux3-prompt", "flux3-size"] {
+            try harness.scenario(scenario)
+            let live = try await harness.client.prepareGeneration(GenerationLaunch())
+            let model = try XCTUnwrap(live.models.first { $0.model == CatalogModel.flux3 })
+            let request = try GenerationRequest(model: model, prompt: String(repeating: "pear ", count: 330),
+                                                width: 640, height: 480, seed: "000000000000002a")
+            do {
+                _ = try await harness.client.generate(request) { _ in XCTFail("Unexpected job") }
+                XCTFail("Expected refusal")
+            } catch EngineFailure.command(let failure) {
+                let notice = try XCTUnwrap(failure.generationNotice)
+                XCTAssertTrue(notice.contains(failure.message))
+                if scenario == "flux3-prompt" {
+                    XCTAssertEqual(model.maxPromptTokens, 300)
+                    XCTAssertTrue(notice.contains("338") && notice.contains("300"))
+                } else {
+                    XCTAssertTrue(notice.contains("640 × 480"))
+                }
+            }
+        }
+        XCTAssertFalse(FileManager.default.fileExists(atPath: harness.data.appending(path: "request").path))
+    }
+
+    func testFlux3SlowRunCanCancelAtFirstStep() async throws {
+        let harness = try Harness("flux3-slow")
+        defer { harness.remove() }
+        let client = harness.client
+        let live = try await client.prepareGeneration(GenerationLaunch())
+        let model = try XCTUnwrap(live.models.first { $0.model == CatalogModel.flux3 })
+        let request = try GenerationRequest(model: model, prompt: "A snowy clearing", width: 512, height: 512, seed: "000000000000002a")
+        let result = try await client.generate(request) { event in
+            if event.event.progress?.completed == 0 {
+                XCTAssertEqual(event.event.progress?.total, 16)
+                _ = try await client.cancel(event.jobId)
+            }
+        }
+        XCTAssertEqual(result.outcome.state, .cancelled)
+    }
+
     func testCreateUsesStoppedInventoryAndSubmitsOnceAfterStarting() async throws {
         let harness = try Harness()
         defer { harness.remove() }
@@ -38,7 +281,7 @@ final class MockCLITests: XCTestCase {
         for scene in ["size-qhd", "size-qhd-portrait", "size-qhd-klein", "size-over-cap", "size-memory"] {
             try harness.scenario(scene)
             let models = try await client.discover().models
-            XCTAssertEqual(models.map(\.id), CatalogModel.supported.map(\.id))
+            XCTAssertEqual(models.map(\.id), legacyModels.map(\.id))
             XCTAssertEqual(models.compactMap(\.admissibleMaxSquare), [2048, 2000])
             for model in models {
                 XCTAssertEqual(model.maxImageArea, 4_194_304)
@@ -123,7 +366,7 @@ final class MockCLITests: XCTestCase {
         let harness = try Harness("models")
         defer { harness.remove() }
         let client = harness.client
-        let model = try XCTUnwrap(CatalogModel.supported.first)
+        let model = try XCTUnwrap(legacyModels.first)
         let plan = try await client.modelDownloadPlan(source: model.model, precisions: ["bf16", "u8"])
         XCTAssertEqual(plan.license, "Apache-2.0")
         XCTAssertEqual(plan.precisions, ["bf16", "u8"])
@@ -132,7 +375,7 @@ final class MockCLITests: XCTestCase {
             _ = try await client.modelDownloadPlan(source: "example/unsupported", precisions: ["bf16"])
             XCTFail("Expected the Engine to offer its supported model catalog.")
         } catch EngineFailure.command(let failure) {
-            XCTAssertEqual(failure.context.supportedModels, CatalogModel.supported)
+            XCTAssertEqual(failure.context.supportedModels, legacyModels)
         }
 
         let identity = try await client.version()
@@ -214,7 +457,7 @@ final class MockCLITests: XCTestCase {
     func testOfflineInstallationChecksAgainAndNeverStartsDownload() async throws {
         let harness = try Harness("models")
         defer { harness.remove() }
-        let model = try XCTUnwrap(CatalogModel.supported.first)
+        let model = try XCTUnwrap(legacyModels.first)
         let client = harness.client
         let files = FileManager.default
         let snapshot = harness.root.appending(path: "hub/models--black-forest-labs--FLUX.2-klein-4B/snapshots/\(model.revision)")
@@ -911,12 +1154,8 @@ final class MockCLITests: XCTestCase {
     func testExportUsesPhysicalPathWithSymlinkedSessionParent() async throws {
         let harness = try Harness()
         defer { harness.remove() }
-        // Foundation can shorten /private/tmp to /tmp even after resolving symlinks.
-        let parent = URL(fileURLWithPath: "/private/tmp", isDirectory: true)
-            .appending(path: "studio-export-\(UUID().uuidString)")
-        try FileManager.default.createDirectory(at: parent, withIntermediateDirectories: false,
-                                                attributes: [.posixPermissions: 0o700])
-        defer { try? FileManager.default.removeItem(at: parent) }
+        let parent = harness.root.appending(path: "session-link", directoryHint: .isDirectory)
+        try FileManager.default.createSymbolicLink(at: parent, withDestinationURL: harness.root)
         let session = try Session(directory: parent.appending(path: "session"))
         let client = try EngineClient(configuration: harness.configuration, session: session)
         let request = try await harness.startedRequest()
@@ -944,6 +1183,13 @@ final class MockCLITests: XCTestCase {
             }
             XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: harness.client.session.directory.path), [])
         }
+    }
+}
+
+private actor PhaseRecorder {
+    var phases: [ModelOperationEvent.Phase] = []
+    func append(_ event: ModelOperationEvent.Event) {
+        if let phase = event.phase { phases.append(phase) }
     }
 }
 
@@ -1012,13 +1258,17 @@ private struct Harness {
 }
 
 private final class MemoryDefaults: UserDefaults {
-    var bytes: Data?
+    private var values: [String: Data] = [:]
+    var bytes: Data? {
+        get { values["studioPreferences"] }
+        set { values["studioPreferences"] = newValue }
+    }
 
     override func data(forKey defaultName: String) -> Data? {
-        bytes
+        values[defaultName]
     }
 
     override func set(_ value: Any?, forKey defaultName: String) {
-        bytes = value as? Data
+        values[defaultName] = value as? Data
     }
 }

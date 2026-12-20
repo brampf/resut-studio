@@ -139,6 +139,7 @@ public struct ModelCapability: Codable, Identifiable, Sendable {
     public let width: Dimension
     public let height: Dimension
     public let maxImageArea: Int?
+    public let maxPromptTokens: Int?
     public let steps: Steps?
     public let guidance: Guidance?
     public let admissibleMaxSquare: Int?
@@ -146,13 +147,18 @@ public struct ModelCapability: Codable, Identifiable, Sendable {
 
     public var id: String { "\(model)@\(revision)" }
     public var name: String { CatalogModel.displayName(of: model) }
+    public var fixedSteps: Int? { steps.flatMap { $0.min == $0.max ? $0.min : nil } }
+    public var promptHint: String? {
+        guard model.lowercased() == CatalogModel.flux3 else { return nil }
+        return "Describe the full scene, including where things are, the lighting and any text in quotes."
+    }
 
     public static func whileStopped(_ model: StoreModel) -> Self {
         let rows = model.installedPrecisions ?? []
         let dimension = Dimension(min: 256, max: 1024, multipleOf: 16)
         return Self(model: model.model, revision: model.revision, state: model.state, tasks: ["text_to_image"],
                     profiles: rows.map(\.profile), precision: rows.map(\.precision), schedulers: [], optimizations: [],
-                    width: dimension, height: dimension, maxImageArea: nil, steps: nil, guidance: nil,
+                    width: dimension, height: dimension, maxImageArea: nil, maxPromptTokens: nil, steps: nil, guidance: nil,
                     admissibleMaxSquare: nil, installedPrecisions: rows)
     }
 
@@ -208,6 +214,7 @@ extension ModelCapability {
         width = try fields.decode(Dimension.self, forKey: .width)
         height = try fields.decode(Dimension.self, forKey: .height)
         maxImageArea = try fields.decodeIfPresent(Int.self, forKey: .maxImageArea)
+        maxPromptTokens = try fields.decodeIfPresent(Int.self, forKey: .maxPromptTokens)
         if let maxImageArea, maxImageArea <= 0 {
             throw DecodingError.dataCorruptedError(forKey: .maxImageArea, in: fields,
                                                   debugDescription: "The image area limit must be positive.")
@@ -282,8 +289,8 @@ public struct GenerationRequest: Codable, Sendable {
             throw EngineFailure.input("Choose an installed precision for an available text-to-image model.")
         }
         guard !prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
-              prompt.unicodeScalars.count <= 16_384 else {
-            throw EngineFailure.input("Enter a prompt of up to 16,384 characters.")
+              prompt.unicodeScalars.count <= 65_536, !prompt.utf8.contains(0) else {
+            throw EngineFailure.input("Enter a prompt of up to 65,536 characters without null characters.")
         }
         guard model.allowsSize(width: width, height: height) else {
             if model.exceedsImageArea(width: width, height: height), let message = model.imageAreaLimitMessage {
@@ -313,7 +320,7 @@ public struct GenerationRequest: Codable, Sendable {
         self.height = height
         self.seed = seed
         profile = conversion.profile
-        parameters = Parameters(steps: steps, guidance: guidance, precision: conversion.precision)
+        parameters = Parameters(steps: steps ?? model.fixedSteps, guidance: guidance, precision: conversion.precision)
     }
 
     public static func isValidSeed(_ seed: String) -> Bool {
@@ -360,6 +367,33 @@ public struct StructuredError: Codable, Error, Sendable {
     public let message: String
     public let retryable: Bool
     public let context: Context
+
+    public var generationNotice: String? {
+        if context.field?.hasSuffix("/prompt") == true || context.resource == "prompt_tokens" {
+            return "Check the prompt. \(message)"
+        }
+        if let field = context.field, ["/width", "/height", "/size"].contains(where: field.hasSuffix) {
+            return "Choose another image size. \(message)"
+        }
+        switch code {
+        case .invalidInput, .unsupportedCapability, .unsupportedField, .sizeLimitExceeded: return message
+        default: return nil
+        }
+    }
+
+    public var importNotice: String? {
+        let asset = context.field.map { " (\($0))" } ?? ""
+        if context.resource == "disk_space" {
+            return "Free more space on the model store drive and try again. \(message)"
+        }
+        if context.resource == "download_required" || code == .notFound {
+            return "The pinned snapshot is missing or incomplete\(asset). Supply all files for the required revision. \(message)"
+        }
+        if code == .integrityFailed || code == .invalidInput || code == .unsupportedCapability {
+            return "Check the snapshot revision and file contents\(asset). \(message)"
+        }
+        return nil
+    }
 }
 
 public struct Artifact: Codable, Equatable, Sendable {

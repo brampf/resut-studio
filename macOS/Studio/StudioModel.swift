@@ -82,6 +82,7 @@ final class StudioModel {
     }
 
     #if DEBUG
+    var reviewModelPicker = false
     var reviewScene: String? {
         reviewRoot == nil ? nil : ProcessInfo.processInfo.environment["RESUT_STUDIO_REVIEW_SCENE"]
     }
@@ -99,14 +100,15 @@ final class StudioModel {
             "size-memory": ("2016", "2016")
         ]
         guard let scene = reviewScene, !needsEngine,
-              sizeScenes[scene] != nil || ["result", "generating", "error", "models-installing"].contains(scene) else { return }
+              sizeScenes[scene] != nil || scene.hasPrefix("flux3-") || ["result", "generating", "error", "models-installing"].contains(scene) else { return }
         let deadline = ContinuousClock.now.advanced(by: .seconds(5))
         while client == nil || connecting {
             guard !Task.isCancelled, ContinuousClock.now < deadline else { return }
             try? await Task.sleep(for: .milliseconds(50))
         }
         if scene == "models-installing" {
-            models.choose(CatalogModel.supported.first)
+            models.choose(nil)
+            models.source = "black-forest-labs/FLUX.2-klein-4B"
             await models.prepare(using: self)
             if let plan = models.plan { models.begin(.download(plan), using: self) }
             return
@@ -114,15 +116,31 @@ final class StudioModel {
         await start()
         guard selectedModel != nil else { return }
         prompt = "A red fox sitting in fresh snow at sunrise, soft light"
+        if scene.hasPrefix("flux3-") {
+            guard let flux = availableModels.first(where: { $0.model == CatalogModel.flux3 && $0.canGenerate }) else { return }
+            modelID = flux.id
+            settings.width = "1024"
+            settings.height = "1024"
+            prompt = "A red fox sits on the left of a snowy clearing. First light catches the frost on the pines behind it. The snow reflects a soft blue sky."
+            if scene == "flux3-picker" { reviewModelPicker = true; return }
+            if scene == "flux3-ready" { promptControls = .options; return }
+            if scene == "flux3-prompt" { prompt = String(repeating: prompt + " ", count: 10) }
+            if scene == "flux3-size" {
+                settings.width = "640"
+                settings.height = "480"
+            }
+            await generate()
+            return
+        }
         if let size = sizeScenes[scene] {
-            let model = scene == "size-qhd-klein" ? CatalogModel.supported.first : CatalogModel.supported.last
-            modelID = model?.id
-            (width, height) = size
+            let name = scene == "size-qhd-klein" ? "black-forest-labs/FLUX.2-klein-4B" : "Tongyi-MAI/Z-Image-Turbo"
+            modelID = availableModels.first { $0.model == name }?.id
+            (settings.width, settings.height) = size
             promptControls = .size
             return
         }
-        width = scene == "error" ? "1536" : "768"
-        height = scene == "error" ? "1024" : "512"
+        settings.width = scene == "error" ? "1536" : "768"
+        settings.height = scene == "error" ? "1024" : "512"
         await generate()
     }
     #endif
@@ -157,27 +175,22 @@ final class StudioModel {
 
     var modelID: String? {
         didSet {
-            guard oldValue != modelID else { return }
-            steps = ""
-            guidance = ""
-            if let model = selectedModel {
-                if !model.width.contains(Int(width) ?? 0), let fallback = model.width.nearest(to: model.width.min) {
-                    width = String(fallback)
-                }
-                if !model.height.contains(Int(height) ?? 0), let fallback = model.height.nearest(to: model.height.min) {
-                    height = String(fallback)
-                }
-            }
+            guard oldValue != modelID, let model = selectedModel, model.id == modelID else { return }
+            settings = preferences.settings(for: model, live: capabilities != nil)
+            historyRestoreNotice = nil
         }
     }
 
     var prompt = ""
-    var width = "512"
-    var height = "512"
-    var steps = ""
-    var guidance = ""
-    var seed = GenerationRequest.randomSeed()
-    var lockSeed = false
+    var settings = ModelSettings() {
+        didSet {
+            if let modelID { preferences.saveSettings(settings, for: modelID) }
+        }
+    }
+
+    func syncModelSelection() {
+        if let model = selectedModel, modelID != model.id { modelID = model.id }
+    }
 
     var availableModels: [ModelCapability] {
         capabilities?.models ?? (models.installed ?? []).map(ModelCapability.whileStopped)
@@ -498,28 +511,28 @@ final class StudioModel {
     }
 
     var imageAreaValidationMessage: String? {
-        guard let model = selectedModel, let width = Int(width), let height = Int(height),
+        guard let model = selectedModel, let width = Int(settings.width), let height = Int(settings.height),
               model.exceedsImageArea(width: width, height: height) else { return nil }
         return model.imageAreaLimitMessage
     }
 
     var validationMessage: String? {
         guard let model = selectedModel else { return nil }
-        guard let width = Int(width), width > 0, let height = Int(height), height > 0 else {
+        guard let width = Int(settings.width), width > 0, let height = Int(settings.height), height > 0 else {
             return "Enter a positive width and height."
         }
         if let imageAreaValidationMessage { return imageAreaValidationMessage }
         if capabilities != nil, !model.allowsSize(width: width, height: height) {
             return "Choose a size within the limits shown in Image Size."
         }
-        if let range = model.steps, !steps.isEmpty, Int(steps).map({ $0 >= range.min && $0 <= range.max }) != true {
+        if let range = model.steps, !settings.steps.isEmpty, Int(settings.steps).map({ $0 >= range.min && $0 <= range.max }) != true {
             return "Enter between \(range.min) and \(range.max) steps."
         }
-        if let range = model.guidance, !guidance.isEmpty,
-           Double(guidance).map({ $0.isFinite && $0 >= range.min && $0 <= range.max }) != true {
+        if let range = model.guidance, !settings.guidance.isEmpty,
+           Double(settings.guidance).map({ $0.isFinite && $0 >= range.min && $0 <= range.max }) != true {
             return "Enter guidance between \(range.min.formatted()) and \(range.max.formatted())."
         }
-        if lockSeed, !GenerationRequest.isValidSeed(seed.lowercased()) { return "Enter a seed with 16 hexadecimal digits." }
+        if settings.lockSeed, !GenerationRequest.isValidSeed(settings.seed.lowercased()) { return "Enter a seed with 16 hexadecimal digits." }
         return nil
     }
 
@@ -530,18 +543,18 @@ final class StudioModel {
         guard validationMessage == nil else { return }
 
         let inputPrompt = prompt
-        let inputWidth = width
-        let inputHeight = height
-        let inputSteps = steps
-        let inputGuidance = guidance
-        let locked = lockSeed
-        let inputSeed = locked ? seed.lowercased() : GenerationRequest.randomSeed()
+        let inputWidth = settings.width
+        let inputHeight = settings.height
+        let inputSteps = settings.steps
+        let inputGuidance = settings.guidance
+        let locked = settings.lockSeed
+        let inputSeed = locked ? settings.seed.lowercased() : GenerationRequest.randomSeed()
         let precision = selectedPrecision
         let launch = GenerationLaunch()
         generationLaunch = launch
         cancelOnAcknowledgement = false
         generating = true
-        seed = inputSeed
+        settings.seed = inputSeed
         imageSelection.select(nil)
         let revision = imageSelection.revision
         openingHistory = false
@@ -574,8 +587,8 @@ final class StudioModel {
             let request = try GenerationRequest(
                 model: serving, prompt: inputPrompt, width: integer(inputWidth, label: "width"),
                 height: integer(inputHeight, label: "height"), seed: inputSeed,
-                steps: inputSteps.isEmpty ? nil : integer(inputSteps, label: "step count"),
-                guidance: inputGuidance.isEmpty ? nil : decimal(inputGuidance), precision: precision
+                steps: serving.steps == nil || serving.fixedSteps != nil || inputSteps.isEmpty ? nil : integer(inputSteps, label: "step count"),
+                guidance: serving.guidance == nil || inputGuidance.isEmpty ? nil : decimal(inputGuidance), precision: precision
             )
             let reproduction = try client.reproduction(of: request)
             if !cancelling { message = "Submitting…" }
@@ -746,14 +759,22 @@ final class StudioModel {
         guard let effective else { return }
         prompt = displayedPrompt
         let id = "\(effective.model)@\(effective.revision)"
-        if availableModels.contains(where: { $0.id == id && $0.canGenerate }) { modelID = id }
+        guard let model = availableModels.first(where: { $0.id == id && $0.canGenerate }) else {
+            historyRestoreNotice = "This model is unavailable. Only the prompt was restored."
+            return
+        }
+        modelID = id
         if let displayedPrecision { selectedPrecision = displayedPrecision }
-        width = String(effective.width)
-        height = String(effective.height)
-        steps = String(effective.steps)
-        if selectedModel?.guidance != nil { guidance = String(effective.guidance) }
-        seed = effective.seed
-        lockSeed = true
+        var values = settings
+        values.width = String(effective.width)
+        values.height = String(effective.height)
+        values.steps = String(effective.steps)
+        values.guidance = model.guidance == nil ? "" : String(effective.guidance)
+        values.seed = effective.seed
+        values.lockSeed = true
+        let skipped = values.reconcile(with: model, live: capabilities != nil)
+        settings = values
+        if !skipped.isEmpty { historyRestoreNotice = "Could not restore: \(skipped.joined(separator: ", "))." }
     }
 
     func copyImage() async {
@@ -780,7 +801,7 @@ final class StudioModel {
         issueAction = nil
         issueDetail = error.localizedDescription
         switch error as? EngineFailure {
-        case .resourceRefused(let failure) where requestedSize != nil && failure.context.resource != "disk_space":
+        case .resourceRefused(let failure) where failure.generationNotice == nil && requestedSize != nil && failure.context.resource != "disk_space":
             if let (width, height) = requestedSize {
                 self.error = "This image is too large right now."
                 issueAction = .smallerImage(width: width, height: height)
@@ -788,9 +809,9 @@ final class StudioModel {
             }
         case .failed(let failure), .command(let failure), .resourceRefused(let failure):
             issueDetail = failure.message
+            if let notice = failure.generationNotice { self.error = notice; return }
             switch failure.code {
             case .queueFull: self.error = "The Engine is busy. Wait for the other images to finish and try again."
-            case .sizeLimitExceeded: self.error = "This size is outside the model’s limits. Choose a smaller image."
             case .permissionDenied, .unsafePath: self.error = "The Engine couldn’t access a file. Check its location in Settings."
             case .cancelled, .interrupted: self.error = "Creation stopped. Try again when ready."
             case .deadlineExceeded: self.error = "The Engine took too long to reply. Check its status and try again."
@@ -851,52 +872,14 @@ final class StudioModel {
 
     func restore(_ entry: PromptHistoryEntry) {
         prompt = entry.prompt
-        var skipped: [String] = []
-        if availableModels.contains(where: { $0.id == entry.modelID && $0.canGenerate }) {
-            modelID = entry.modelID
-        } else {
-            skipped.append("model")
+        guard let restored = entry.restoredSettings(in: availableModels, live: capabilities != nil) else {
+            historyRestoreNotice = "This model is unavailable. Only the prompt was restored."
+            return
         }
-        let model = selectedModel
-        let hasLiveLimits = capabilities != nil
-        if let precision = entry.precision {
-            if model?.selectablePrecisions.contains(where: { $0.precision == precision }) == true {
-                selectedPrecision = precision
-            } else {
-                skipped.append("precision")
-            }
-        }
-        let exceedsArea = model?.exceedsImageArea(width: entry.width, height: entry.height) == true
-        if !hasLiveLimits || (!exceedsArea && model?.width.contains(entry.width) == true) { width = String(entry.width) }
-        else { skipped.append("width") }
-        if !hasLiveLimits || (!exceedsArea && model?.height.contains(entry.height) == true) { height = String(entry.height) }
-        else { skipped.append("height") }
-
-        if let savedSteps = entry.steps {
-            if !hasLiveLimits || model?.steps.map({ savedSteps >= $0.min && savedSteps <= $0.max }) == true {
-                steps = String(savedSteps)
-            } else {
-                skipped.append("steps")
-            }
-        } else {
-            steps = ""
-        }
-        if let savedGuidance = entry.guidance {
-            if !hasLiveLimits || model?.guidance.map({ savedGuidance >= $0.min && savedGuidance <= $0.max }) == true {
-                guidance = String(savedGuidance)
-            } else {
-                skipped.append("guidance")
-            }
-        } else {
-            guidance = ""
-        }
-        if GenerationRequest.isValidSeed(entry.seed) {
-            seed = entry.seed
-            lockSeed = entry.lockSeed
-        } else {
-            skipped.append("seed")
-        }
-        historyRestoreNotice = skipped.isEmpty ? nil : "Could not restore: \(skipped.joined(separator: ", "))."
+        modelID = restored.model.id
+        if let precision = restored.precision { selectedPrecision = precision }
+        settings = restored.settings
+        historyRestoreNotice = restored.skipped.isEmpty ? nil : "Could not restore: \(restored.skipped.joined(separator: ", "))."
     }
 
     func deleteHistoryEntry(_ id: PromptHistoryEntry.ID) {
@@ -920,9 +903,16 @@ final class StudioModel {
     }
 
     private func updateCapabilities(_ new: Capabilities) {
+        let wasStopped = capabilities == nil
         capabilities = new
-        if let modelID, new.models.contains(where: { $0.id == modelID }) { return }
-        modelID = new.models.first(where: \.canGenerate)?.id ?? new.models.first?.id
+        if let model = selectedModel, modelID == model.id, wasStopped {
+            var values = settings
+            let changed = values.reconcile(with: model, live: true)
+            settings = values
+            if !changed.isEmpty { historyRestoreNotice = "Updated for this model: \(changed.joined(separator: ", "))." }
+        } else {
+            syncModelSelection()
+        }
     }
 
     private func receive(_ event: JobEvent) async {
@@ -942,7 +932,7 @@ final class StudioModel {
         case .progress:
             if !cancelling {
                 message = switch event.event.stage {
-                case "model_load": "Loading model…"
+                case "model_load", "load": "Loading model…"
                 case "text_encode", "text_encoding": "Reading prompt…"
                 case "denoise", "denoising": "Creating image…"
                 case "decode", "vae_decode": "Finishing image…"

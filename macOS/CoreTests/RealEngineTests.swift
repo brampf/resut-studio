@@ -4,6 +4,56 @@ import XCTest
 @testable import ResutStudioCore
 
 final class RealEngineTests: XCTestCase {
+    func testFlux3CacheImportAndImage() async throws {
+        let environment = ProcessInfo.processInfo.environment
+        guard environment["RESUT_STUDIO_REAL_ENGINE"] == "1", environment["RESUT_STUDIO_FLUX3"] == "1" else {
+            throw XCTSkip("FLUX 3 requires separate approval, a local snapshot and the shared GPU lock.")
+        }
+        let root = URL(fileURLWithPath: try XCTUnwrap(environment["RESUT_STUDIO_TEST_ROOT"]))
+            .resolvingSymlinksInPath().appending(path: "flux3")
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: false,
+                                                attributes: [.posixPermissions: 0o700])
+        var overrides = [
+            "RESUT_MODEL_STORE_ROOT": root.appending(path: "store").path,
+            "RESUT_DATA_ROOT": root.appending(path: "d").path,
+            "RESUT_RUNTIME_ROOT": root.appending(path: "r").path
+        ]
+        overrides["HF_HUB_CACHE"] = environment["HF_HUB_CACHE"]
+        let configuration = EngineConfiguration(cliPath: try XCTUnwrap(environment["RESUT_STUDIO_TEST_CLI"]),
+                                                overrides: overrides)
+        let client = try EngineClient(configuration: configuration, session: Session(directory: root.appending(path: "session")))
+        let initial = try await client.status()
+        guard initial.state == .stopped else { return XCTFail("Expected a fresh private Engine.") }
+        let plan = try await client.modelDownloadPlan(source: CatalogModel.flux3, precisions: ["bf16"])
+        guard plan.catalog.isFlux3, plan.canInstallFromCache, plan.hasSpace else {
+            return XCTFail("Supply the pinned snapshot in the cache and enough space for import and conversion.")
+        }
+        try await client.downloadModel(plan, offline: true, cancellation: ModelTransferCancellation()) { _ in }
+        _ = try await client.start()
+        do {
+            let models = try await client.discover().models
+            let model = try XCTUnwrap(models.first { $0.id == plan.catalog.id && $0.canGenerate })
+            XCTAssertEqual(model.fixedSteps, 16)
+            XCTAssertNil(model.guidance)
+            let request = try GenerationRequest(model: model,
+                prompt: "A green pear rests on a white plate near the left edge of an oak table. Soft window light casts a shadow to the right. A blue wall fills the background.",
+                width: 1024, height: 1024, seed: "000000000000002a", precision: "bf16")
+            let result = try await client.generate(request) { _ in }
+            XCTAssertEqual(result.outcome.effectiveSettings?.model, model.model)
+            XCTAssertEqual(result.outcome.effectiveSettings?.profile, "reference")
+            XCTAssertEqual(result.outcome.effectiveSettings?.steps, 16)
+            let image = try await client.exportPNG(result)
+            XCTAssertEqual(image.artifact.image?.width, 1024)
+            XCTAssertEqual(image.artifact.image?.height, 1024)
+            XCTAssertFalse(try image.verifiedBytes().isEmpty)
+        } catch {
+            _ = try await client.stop()
+            throw error
+        }
+        let stopped = try await client.stop()
+        XCTAssertEqual(stopped.state, .stopped)
+    }
+
     func testRealEngineJourney() async throws {
         let environment = ProcessInfo.processInfo.environment
         guard environment["RESUT_STUDIO_REAL_ENGINE"] == "1" else {

@@ -3,6 +3,28 @@ import XCTest
 @testable import ResutStudioCore
 
 final class ContractTests: XCTestCase {
+    func testElapsedTimeAcrossMinutesAndHours() {
+        XCTAssertEqual(studioDuration(.seconds(0)), "0 s")
+        XCTAssertEqual(studioDuration(.seconds(135)), "2 min 15 s")
+        XCTAssertEqual(studioDuration(.seconds(3661)), "1 h 1 min 1 s")
+    }
+
+    func testResearchOnlyTermsAndContradictoryTransferPlans() throws {
+        let data = try Data(contentsOf: Self.directory.appending(path: "model-download-plan.json"))
+        let fixtures = try JSONDecoder().decode([Fixture].self, from: data)
+        var plan = try XCTUnwrap(fixtures.first?.instance.members)
+        plan["license"] = .string("Example research-use-only license")
+        plan["supported"] = .boolean(false)
+        let refused = try Wire.decode(ModelDownloadPlan.self, from: JSONEncoder().encode(plan))
+        XCTAssertTrue(refused.licenseLabel.hasPrefix("Research only"))
+        XCTAssertFalse(refused.matches(refused.precisions))
+        plan["model"] = .string(CatalogModel.flux3)
+        plan["supported"] = .boolean(true)
+        plan["precisions"] = .array([.string("bf16")])
+        let conflicting = try Wire.decode(ModelDownloadPlan.self, from: JSONEncoder().encode(plan))
+        XCTAssertFalse(conflicting.matches(["bf16"]))
+    }
+
     func testInitialInventoryCheckStaysHiddenForQuickSuccess() {
         var check = ModelInventoryCheck.idle
         check.begin()
@@ -313,7 +335,7 @@ final class ContractTests: XCTestCase {
         let supported = root.appending(path: "models--Tongyi-MAI--Z-Image-Turbo")
         try write(Data(repeating: 0, count: 13), supported.appending(path: "weights.safetensors"))
         let cache = HuggingFaceCache(root: root)
-        let snapshot = try await cache.scan()
+        let snapshot = try await cache.scan(catalog: [CatalogModel(model: "Tongyi-MAI/Z-Image-Turbo", revision: "fixture")])
         XCTAssertEqual(snapshot.repositories.count, 4)
         let otherBytes = UInt64(config.count + 11 + 23 + broken.count + oversized.count)
         XCTAssertEqual(snapshot.bytes, otherBytes + 13)

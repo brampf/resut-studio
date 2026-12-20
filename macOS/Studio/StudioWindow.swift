@@ -35,6 +35,7 @@ struct StudioWindow: View {
             if compact { columns = .detailOnly }
         }
         .onAppear { if studio.reviewSmallWindow { compact = true; columns = .detailOnly } }
+        .onChange(of: studio.selectedModel?.id, initial: true) { studio.syncModelSelection() }
         .onChange(of: studio.daemon?.state) { _, state in
             if state == .ready, studio.historyImageState == .engineStopped, !studio.openingHistory,
                let id = studio.imageSelection.historyID {

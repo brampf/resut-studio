@@ -24,6 +24,12 @@ struct PromptBar: View {
                             if studio.canCreate { Task { await studio.generate() } }
                         }
                     }
+                if let hint = studio.selectedModel?.promptHint, !studio.generating {
+                    Text(hint).font(.caption).foregroundStyle(.secondary)
+                        .help(studio.selectedModel?.maxPromptTokens.map {
+                            "Up to \($0.formatted()) tokens including formatting. Longer prompts take more time."
+                        } ?? "Longer prompts take more time.")
+                }
                 HStack(spacing: 8) {
                     modelMenu
                     sizeButton
@@ -41,6 +47,12 @@ struct PromptBar: View {
                     }
                 }
                 .controlSize(.small)
+                if studio.generating, !studio.showingCreation, let start = studio.startedAt {
+                    TimelineView(.periodic(from: .now, by: 1)) { _ in
+                        Text("\(studio.message ?? "Creating image…") · Elapsed \(studioDuration(start.duration(to: .now)))")
+                            .font(.caption).monospacedDigit().foregroundStyle(.secondary)
+                    }
+                }
                 if let reason = studio.createBlocker {
                     Text(reason).font(.caption).foregroundStyle(.secondary)
                 }
@@ -101,9 +113,9 @@ struct PromptBar: View {
     }
 
     private var presets: [SizePreset] { studio.selectedModel.map(SizePreset.choices) ?? [] }
-    private var preset: SizePreset? { presets.first { $0.width == Int(studio.width) && $0.height == Int(studio.height) } }
+    private var preset: SizePreset? { presets.first { $0.width == Int(studio.settings.width) && $0.height == Int(studio.settings.height) } }
     private var tooLarge: Bool {
-        guard let model = studio.selectedModel, let width = Int(studio.width), let height = Int(studio.height),
+        guard let model = studio.selectedModel, let width = Int(studio.settings.width), let height = Int(studio.settings.height),
               model.allowsSize(width: width, height: height) else { return false }
         return model.exceedsAdmissibleSquare(width: width, height: height, precision: studio.selectedPrecision)
     }
@@ -121,11 +133,13 @@ struct PromptBar: View {
 
     private var promptControlColor: Color { Color(nsColor: .secondaryLabelColor) }
 
+    @ViewBuilder private var modelItems: some View {
+        ModelChoices(studio: studio)
+        Button("Manage Models…") { openWindow(id: "models") }
+    }
+
     private var modelMenu: some View {
-        Menu {
-            ModelChoices(studio: studio)
-            Button("Manage Models…") { openWindow(id: "models") }
-        } label: {
+        Menu { modelItems } label: {
             Label {
                 Text(modelLabel).lineLimit(1).truncationMode(.tail)
             } icon: { Image(systemName: "cube") }
@@ -137,6 +151,13 @@ struct PromptBar: View {
         .layoutPriority(1)
         .accessibilityLabel("Model")
         .accessibilityValue(modelLabel)
+        #if DEBUG
+        .background {
+            if studio.reviewModelPicker {
+                ReviewModelMenu(items: modelItems)
+            }
+        }
+        #endif
     }
 
     private var modelLabel: String {
@@ -147,9 +168,9 @@ struct PromptBar: View {
 
     private var sizeButton: some View {
         let namedSize = studio.selectedModel == nil ? SizePreset.choices().first {
-            $0.width == Int(studio.width) && $0.height == Int(studio.height)
+            $0.width == Int(studio.settings.width) && $0.height == Int(studio.settings.height)
         } : preset
-        let title = namedSize.map { "\($0.ratio) · \($0.name)" } ?? "\(studio.width) × \(studio.height)"
+        let title = namedSize.map { "\($0.ratio) · \($0.name)" } ?? "\(studio.settings.width) × \(studio.settings.height)"
         return Button {
             studio.promptControls = studio.promptControls == .size ? nil : .size
         } label: {
@@ -178,7 +199,7 @@ struct PromptBar: View {
         .buttonStyle(.borderless)
         .modifier(PromptControlHover())
         .accessibilityLabel("More options")
-        .help(studio.lockSeed ? "Options · Seed kept" : "More Options")
+        .help(studio.settings.lockSeed ? "Options · Seed kept" : "More Options")
         .popover(isPresented: shown(.options), arrowEdge: .top) { optionsPanel }
     }
 
@@ -198,7 +219,7 @@ struct PromptBar: View {
                 ForEach(ratios, id: \.self) { ratio in
                     Button {
                         if let choice = SizePreset.selectingRatio(ratio, from: presets,
-                                                                  width: Int(studio.width), height: Int(studio.height)) {
+                                                                  width: Int(studio.settings.width), height: Int(studio.settings.height)) {
                             apply(choice)
                         }
                     } label: {
@@ -226,12 +247,12 @@ struct PromptBar: View {
             HStack {
                 Text("Pixels").foregroundStyle(.secondary)
                 Spacer()
-                TextField("Width", text: $studio.width).accessibilityLabel("Width").frame(width: 56)
+                TextField("Width", text: $studio.settings.width).accessibilityLabel("Width").frame(width: 56)
                 Text("×").accessibilityHidden(true)
-                TextField("Height", text: $studio.height).accessibilityLabel("Height").frame(width: 56)
+                TextField("Height", text: $studio.settings.height).accessibilityLabel("Height").frame(width: 56)
                 Button("Swap width and height", systemImage: "arrow.left.arrow.right") {
                     endEditing()
-                    (studio.width, studio.height) = (studio.height, studio.width)
+                    (studio.settings.width, studio.settings.height) = (studio.settings.height, studio.settings.width)
                 }
                 .labelStyle(.iconOnly)
                 .accessibilityLabel("Swap width and height")
@@ -247,7 +268,7 @@ struct PromptBar: View {
                 Label("May be too large for the memory available now.", systemImage: "exclamationmark.triangle")
                     .font(.caption).foregroundStyle(.orange)
             }
-            if let model = studio.selectedModel, let width = Int(studio.width), let height = Int(studio.height),
+            if let model = studio.selectedModel, let width = Int(studio.settings.width), let height = Int(studio.settings.height),
                let note = SizePreset.qualityNote(for: model, width: width, height: height) {
                 Text(note).font(.caption).foregroundStyle(.secondary)
             }
@@ -269,16 +290,21 @@ struct PromptBar: View {
 
     private var optionsPanel: some View {
         Form {
-            if let range = studio.selectedModel?.steps {
-                TextField("Steps", text: $studio.steps, prompt: Text("Automatic"))
+            if let fixed = studio.selectedModel?.fixedSteps {
+                LabeledContent("Steps", value: "\(fixed) (fixed)")
+            } else if let range = studio.selectedModel?.steps {
+                TextField("Steps", text: $studio.settings.steps, prompt: Text("Automatic"))
                     .accessibilityLabel("Steps").help("\(range.min) to \(range.max)")
             }
             if studio.selectedModel?.guidance != nil {
-                TextField("Guidance", text: $studio.guidance, prompt: Text("Automatic"))
+                TextField("Guidance", text: $studio.settings.guidance, prompt: Text("Automatic"))
                     .accessibilityLabel("Guidance")
             }
-            Toggle("Keep the same seed", isOn: $studio.lockSeed)
-            if studio.lockSeed { TextField("Seed", text: $studio.seed).accessibilityLabel("Seed") }
+            Toggle("Keep the same seed", isOn: $studio.settings.lockSeed)
+            if studio.settings.lockSeed { TextField("Seed", text: $studio.settings.seed).accessibilityLabel("Seed") }
+            if studio.selectedModel?.model.lowercased() == CatalogModel.flux3 {
+                Text("Only the last eight seed digits affect this image.").font(.caption).foregroundStyle(.secondary)
+            }
             Text("The same seed and settings give the same image again.")
                 .font(.caption).foregroundStyle(.secondary)
         }
@@ -289,8 +315,8 @@ struct PromptBar: View {
 
     private func apply(_ size: SizePreset) {
         endEditing()
-        studio.width = String(size.width)
-        studio.height = String(size.height)
+        studio.settings.width = String(size.width)
+        studio.settings.height = String(size.height)
     }
 
     private func endEditing() {
@@ -329,21 +355,58 @@ struct ModelChoices: View {
 
     var body: some View {
         ForEach(studio.availableModels.filter(\.canGenerate)) { model in
-            Section(model.name) {
-                ForEach(model.selectablePrecisions) { conversion in
-                    Toggle(InstalledPrecision.label(conversion.precision), isOn: Binding(
-                        get: { model.id == studio.selectedModel?.id && conversion.precision == studio.selectedPrecision },
-                        set: { selected in
-                            guard selected else { return }
-                            studio.modelID = model.id
-                            studio.selectedPrecision = conversion.precision
-                        }
-                    ))
+            if model.selectablePrecisions.count == 1, let conversion = model.conversion() {
+                choice(model, conversion, label: model.name)
+            } else {
+                Section(model.name) {
+                    ForEach(model.selectablePrecisions) { conversion in
+                        choice(model, conversion, label: InstalledPrecision.label(conversion.precision))
+                    }
                 }
             }
         }
     }
+
+    private func choice(_ model: ModelCapability, _ conversion: InstalledPrecision, label: String) -> some View {
+        Toggle(label, isOn: Binding(
+            get: { model.id == studio.selectedModel?.id && conversion.precision == studio.selectedPrecision },
+            set: { selected in
+                guard selected else { return }
+                studio.modelID = model.id
+                studio.selectedPrecision = conversion.precision
+            }
+        ))
+    }
 }
+
+#if DEBUG
+/// Present the same items as a native menu without synthesizing input.
+private struct ReviewModelMenu<Items: View>: NSViewRepresentable {
+    let items: Items
+
+    func makeNSView(context: Context) -> Anchor {
+        let view = Anchor()
+        view.menuToShow = NSHostingMenu(rootView: items)
+        return view
+    }
+
+    func updateNSView(_ view: Anchor, context: Context) {}
+
+    final class Anchor: NSView {
+        var menuToShow: NSMenu?
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            guard window != nil, let menuToShow else { return }
+            self.menuToShow = nil
+            Task { @MainActor [weak self] in
+                guard let self, window != nil else { return }
+                menuToShow.popUp(positioning: nil, at: NSPoint(x: 0, y: bounds.maxY), in: self)
+            }
+        }
+    }
+}
+#endif
 
 /// The multiline field's AppKit editor receives Return before SwiftUI shortcuts.
 private struct PromptReturnKey: NSViewRepresentable {

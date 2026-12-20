@@ -32,15 +32,42 @@ public struct CatalogModel: Codable, Identifiable, Equatable, Sendable {
     public static func displayName(of repository: String) -> String {
         switch repository.lowercased() {
         case "black-forest-labs/flux.2-klein-4b": "FLUX.2 klein"
+        case flux3: "FLUX 3 Image Klein"
         case "tongyi-mai/z-image-turbo": "Z-Image Turbo"
         default: repository
         }
     }
 
-    public static let supported = [
-        Self(model: "black-forest-labs/FLUX.2-klein-4B", revision: "e7b7dc27f91deacad38e78976d1f2b499d76a294"),
-        Self(model: "Tongyi-MAI/Z-Image-Turbo", revision: "f332072aa78be7aecdf3ee76d5c247082da564a6")
-    ]
+    public static let flux3 = "black-forest-labs/flux-3-image-klein"
+    public var isFlux3: Bool { model.lowercased() == Self.flux3 }
+
+    public var summary: String {
+        switch model.lowercased() {
+        case Self.flux3: "Detailed scenes · BF16 storage, FP32 arithmetic · about 20 GB of memory at 1024 × 1024."
+        case "black-forest-labs/flux.2-klein-4b": "Fast image creation with several precision options."
+        case "tongyi-mai/z-image-turbo": "Text-to-image generation with a wide range of sizes."
+        default: "Image model from \(model.split(separator: "/").first.map(String.init) ?? model)."
+        }
+    }
+
+    public var installPrecisions: [String] { isFlux3 ? ["bf16"] : InstalledPrecision.choices }
+
+    public static func isFlux3Source(_ source: String) -> Bool {
+        let value = source.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        if value == flux3 { return true }
+        guard let url = URL(string: value), url.host == "huggingface.co" else { return false }
+        return url.pathComponents.dropFirst().prefix(2).joined(separator: "/") == flux3
+    }
+
+    public static func catalog(inventory: [StoreModel]?, capabilities: [ModelCapability], planned: [Self] = []) -> [Self] {
+        var catalog = inventory?.map(\.catalog) ?? []
+        var ids = Set(catalog.map(\.id))
+        for model in capabilities where model.tasks.contains("text_to_image") && ids.insert(model.id).inserted {
+            catalog.append(Self(model: model.model, revision: model.revision))
+        }
+        for model in planned where ids.insert(model.id).inserted { catalog.append(model) }
+        return catalog
+    }
 }
 
 public struct InstalledPrecision: Codable, Identifiable, Sendable {
@@ -117,8 +144,18 @@ public struct ModelDownloadPlan: Decodable, Sendable, ContractDocument {
     public let requiredFreeBytes: UInt64
     public let freeBytes: UInt64
 
-    public var canInstallFromCache: Bool { transferBytes == 0 && cacheBytes > 0 }
-    public var alreadyInstalled: Bool { transferBytes == 0 && originalBytesNeeded == 0 && conversionBytesNeeded == 0 }
+    public var catalog: CatalogModel { CatalogModel(model: model, revision: revision) }
+    public var localOnly: Bool { catalog.isFlux3 || !supported }
+    public var canInstallFromCache: Bool { supported && transferBytes == 0 && cacheBytes > 0 }
+    public var alreadyInstalled: Bool { supported && transferBytes == 0 && originalBytesNeeded == 0 && conversionBytesNeeded == 0 }
+    public var hasSpace: Bool { requiredFreeBytes <= freeBytes }
+    public var licenseLabel: String {
+        let terms = license.lowercased().replacingOccurrences(of: "-", with: " ")
+        return terms.contains("research only") || terms.contains("research use only")
+            ? "Research only · \(license)" : license
+    }
+
+    public var modelPage: URL? { URL(string: "https://huggingface.co/\(model)") }
 
     public func precisionsToAdd(inventory: [StoreModel]) -> [String] {
         guard !alreadyInstalled else { return [] }
@@ -128,7 +165,9 @@ public struct ModelDownloadPlan: Decodable, Sendable, ContractDocument {
     }
 
     public func matches(_ requestedPrecisions: [String]) -> Bool {
-        supported && Set(precisions) == Set(requestedPrecisions)
+        !requestedPrecisions.isEmpty && Set(precisions) == Set(requestedPrecisions)
+            && (!localOnly || transferBytes == 0)
+            && (!catalog.isFlux3 || precisions == ["bf16"])
     }
 }
 

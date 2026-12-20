@@ -196,6 +196,26 @@ public struct EngineClient: Sendable {
         return models
     }
 
+    /// Some inventories list only local files. An offline plan can also
+    /// identify an absent model or return the Engine's supported pins.
+    public func catalogAdditions(to catalog: [CatalogModel]) async throws -> [CatalogModel] {
+        let known = [CatalogModel.flux3, "black-forest-labs/FLUX.2-klein-4B", "Tongyi-MAI/Z-Image-Turbo"]
+        let names = Set(catalog.map { $0.model.lowercased() })
+        var additions: [CatalogModel] = []
+        for source in known where !names.contains(source.lowercased()) {
+            try Task.checkCancellation()
+            do {
+                let plan = try await modelDownloadPlan(source: source, precisions: ["bf16"])
+                if plan.model == source { additions.append(plan.catalog) }
+            } catch EngineFailure.command(let failure) where failure.code == .unsupportedCapability {
+                if let supported = failure.context.supportedModels {
+                    return additions + supported.filter { !catalog.contains($0) && !additions.contains($0) }
+                }
+            }
+        }
+        return additions
+    }
+
     public func removeModel(_ model: CatalogModel, removal: ModelRemoval, cancellation: ModelTransferCancellation? = nil,
                             onProgress: @Sendable (ModelOperationEvent.Event) async -> Void = { _ in }) async throws {
         try await changeModel(["model", "remove", model.model, "--revision", model.revision] + removal.arguments,
@@ -214,20 +234,36 @@ public struct EngineClient: Sendable {
 
     public func downloadModel(_ plan: ModelDownloadPlan, offline: Bool = false, cancellation: ModelTransferCancellation,
                               onProgress: @Sendable (ModelOperationEvent.Event) async -> Void) async throws {
+        guard plan.matches(plan.precisions) else {
+            throw EngineFailure.input("This model requires a local snapshot.")
+        }
         let source = "https://huggingface.co/\(plan.model)/tree/\(plan.revision)"
-        let model = CatalogModel(model: plan.model, revision: plan.revision)
         var arguments = try downloadArguments(source: source, precisions: plan.precisions)
         if offline || plan.transferBytes == 0 { arguments.append("--offline") }
         let output: ModelOperationEvent.Result.Output
         do {
             output = try await modelOperation(arguments, cancellation: cancellation, onProgress: onProgress)
-        } catch let error as StructuredError where error.context.resource == "download_required" {
+        } catch let error as StructuredError where error.context.resource == "download_required" && !plan.localOnly {
             throw EngineFailure.modelFilesChanged
         }
         guard case .download(let finished, let response) = output,
-              finished.model == plan.model, finished.revision == plan.revision, finished.matches(plan.precisions),
-              response.reply.kind == .model, response.reply.model?.catalog == model else {
+              finished.supported, finished.model == plan.model, finished.revision == plan.revision, finished.matches(plan.precisions),
+              response.reply.kind == .model, response.reply.model?.catalog == plan.catalog else {
             throw EngineFailure.protocolError("The Engine did not confirm the requested model installation.")
+        }
+    }
+
+    public func importModel(_ plan: ModelDownloadPlan, directory: URL, cancellation: ModelTransferCancellation,
+                            onProgress: @Sendable (ModelOperationEvent.Event) async -> Void) async throws {
+        guard directory.isFileURL, plan.localOnly, plan.matches(plan.precisions) else {
+            throw EngineFailure.input("Choose a local snapshot folder for this model.")
+        }
+        let pin = [plan.model, "--revision", plan.revision]
+        try await changeModel(["model", "import"] + pin + ["--directory", directory.path],
+                              model: plan.catalog, cancellation: cancellation, onProgress: onProgress)
+        for precision in plan.precisions {
+            try await changeModel(["model", "convert"] + pin + ["--precision", precision],
+                                  model: plan.catalog, cancellation: cancellation, onProgress: onProgress)
         }
     }
 
@@ -433,8 +469,8 @@ public struct EngineClient: Sendable {
                          onEvent: @Sendable (JobEvent) async throws -> Void) async throws -> GenerationResult {
         let capabilities = try await discover()
         let bytes = try Wire.encode(request)
-        guard bytes.count <= min(capabilities.limits.requestBytes, 65_536) else {
-            throw EngineFailure.input("This request exceeds the Engine’s JSON size limit.")
+        guard bytes.count <= capabilities.limits.requestBytes else {
+            throw EngineFailure.input("Shorten the prompt. The request uses \(bytes.count) bytes and the Engine allows \(capabilities.limits.requestBytes).")
         }
         let directory = try session.makeDirectory(prefix: "request")
         defer { try? FileManager.default.removeItem(at: directory) }

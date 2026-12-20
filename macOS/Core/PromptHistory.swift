@@ -35,6 +35,16 @@ public struct PromptHistoryEntry: Codable, Identifiable, Sendable {
         self.preview = preview.flatMap { $0.count <= PromptHistory.previewLimit ? $0 : nil }
     }
 
+    public func restoredSettings(in models: [ModelCapability], live: Bool)
+        -> (model: ModelCapability, settings: ModelSettings, precision: String?, skipped: [String])? {
+        guard let model = models.first(where: { $0.id == modelID && $0.canGenerate }) else { return nil }
+        var values = ModelSettings(self)
+        var skipped = values.reconcile(with: model, live: live)
+        let selected = precision.flatMap { model.conversion(precision: $0)?.precision }
+        if precision != nil && selected == nil { skipped.append("precision") }
+        return (model, values, selected, skipped)
+    }
+
     public var modelName: String {
         CatalogModel.displayName(of: modelID.split(separator: "@", maxSplits: 1).first.map(String.init) ?? modelID)
     }
@@ -50,7 +60,8 @@ public struct PromptHistory {
     private static let revision = 2
     private static let limit = 200
     fileprivate static let previewLimit = 64 * 1024
-    private static let fileLimit = limit * (65_536 + 2 * previewLimit)
+    // JSON can escape a single control character as six ASCII bytes.
+    private static let fileLimit = limit * (6 * 65_536 + 2 * previewLimit)
     private let directory: URL
     private var file: URL { directory.appending(path: "prompt-history.json") }
 

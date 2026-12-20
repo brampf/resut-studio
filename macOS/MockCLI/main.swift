@@ -13,6 +13,10 @@ private struct MockCLI {
     private let job = "job-fixture"
     private let managedModel = "black-forest-labs/FLUX.2-klein-4B"
     private let managedRevision = "e7b7dc27f91deacad38e78976d1f2b499d76a294"
+    private let flux = "black-forest-labs/flux-3-image-klein"
+    private let fluxRevision = "3b767ff9b5261d71645e2ec49d87d298d955238d"
+    private var fluxScene: Bool { scenario.hasPrefix("flux3-") || scenario.hasPrefix("models-flux3") }
+    private var fluxInstalled: Bool { scenario.hasPrefix("flux3-") || exists("flux-installed") }
     private let png: Data
 
     init(arguments: [String], root: URL) throws {
@@ -20,7 +24,7 @@ private struct MockCLI {
         self.root = root
         scenario = try String(contentsOf: root.appending(path: "scenario"), encoding: .utf8)
             .trimmingCharacters(in: .whitespacesAndNewlines)
-        png = (scenario == "review-result" ? try? Data(contentsOf: root.appending(path: "review.png")) : nil)
+        png = (["review-result", "flux3-result"].contains(scenario) ? try? Data(contentsOf: root.appending(path: "review.png")) : nil)
             ?? Data(base64Encoded: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGPwmG4PAAJJAR+AOmYmAAAAAElFTkSuQmCC")!
     }
 
@@ -87,7 +91,18 @@ private struct MockCLI {
                 try modelProgress("rehash")
                 if scenario == "models-list-wait" { sleep(20) }
             }
-            if managing {
+            if fluxScene {
+                let models = try require(capabilities()["models"] as? [Object])
+                let rows = models.map { row in
+                    if row["model"] as? String == flux { return fluxRow }
+                    return ["model": row["model"]!, "revision": row["revision"]!, "state": row["state"]!,
+                     "store_bytes": 64, "referenced": false,
+                     "installed_precisions": row["installed_precisions"]!] as Object
+                }
+                // Keep the import row visible at the top of the review window.
+                let visible = scenario.hasPrefix("models-flux3") ? Array(rows.reversed()) : rows
+                try modelResult(reply(kind: "models", values: ["models": visible]), events: events)
+            } else if managing {
                 try modelResult(reply(kind: "models", values: ["models": [storeModel()]]), events: events)
             } else {
                 let rows = try require(capabilities()["models"] as? [Object])
@@ -103,6 +118,9 @@ private struct MockCLI {
                 try modelResult(reply(kind: "models", values: ["models": summaries]), events: events)
             }
             return 0
+        }
+        if fluxScene, arguments.count > 3, arguments[2].contains(flux) {
+            return try fluxCommand(events: events)
         }
         guard managing, arguments.count > 3 else { return try failure("invalid_input") }
         if arguments[1] == "download" {
@@ -181,6 +199,82 @@ private struct MockCLI {
             return 0
         }
         return try failure("invalid_input")
+    }
+
+    private func fluxCommand(events: Bool) throws -> Int32 {
+        _ = try modelStore()
+        let cached = scenario == "models-flux3-import" || exists("flux-cache")
+        let bytes = 18_000_000_000
+        var plan = try fixture("model-download-plan", "resume-with-same-volume-clone")
+        plan["model"] = flux
+        plan["revision"] = fluxRevision
+        plan["license"] = "FLUX Kommunity License v1.0 and component terms"
+        plan["supported"] = cached || fluxInstalled
+        plan["precisions"] = ["bf16"]
+        plan["free_bytes"] = scenario == "models-flux3-space" ? 1_000 : 60_000_000_000
+        plan["required_free_bytes"] = fluxInstalled ? 0 : 2 * bytes
+        plan["original_bytes_needed"] = fluxInstalled ? 0 : bytes
+        plan["conversion_bytes_needed"] = fluxInstalled ? 0 : bytes
+        plan["cache_bytes"] = cached && !fluxInstalled ? bytes : 0
+        plan["transfer_bytes"] = 0
+        plan["staged_bytes"] = 0
+        var file = try require((plan["files"] as? [Object])?.first)
+        file["file"] = "weights.safetensors"
+        file["size_bytes"] = bytes
+        for key in ["transfer_bytes", "staged_bytes", "cache_bytes"] { file[key] = plan[key] }
+        plan["files"] = [file]
+
+        let download = arguments[1] == "download"
+        if download {
+            guard arguments.count >= 5, arguments[3...4] == ["--precision", "bf16"],
+                  [flux, "https://huggingface.co/\(flux)", "https://huggingface.co/\(flux)/tree/\(fluxRevision)"].contains(arguments[2])
+            else { return try modelFailure("unsupported-download-source", events: false) }
+            if arguments.contains("--plan") {
+                try modelResult(plan, events: events)
+                return 0
+            }
+            guard arguments.contains("--offline") else { return try failure("unsupported_capability") }
+            guard cached else { return try modelFailure("offline-install-download-required", events: false) }
+        } else {
+            guard arguments.count >= 7, arguments[2...4] == [flux, "--revision", fluxRevision] else {
+                return try failure("invalid_input", field: "/revision", message: "Wrong snapshot revision.")
+            }
+        }
+        if exists("running") { return try modelFailure("daemon-running-during-publication", events: false) }
+        if scenario == "models-flux3-space" {
+            return try modelFailure("resource_refused", resource: "disk_space", events: false)
+        }
+        if arguments[1] == "import" {
+            guard arguments[5] == "--directory", arguments[6].hasPrefix("/") else { return try failure("invalid_input") }
+            if scenario == "models-flux3-revision" {
+                return try failure("integrity_failed", field: "weights.safetensors", message: "File does not match the pinned revision.")
+            }
+            try Data().write(to: state("flux-originals"))
+        } else if !download {
+            guard arguments[1] == "convert", arguments[5...6] == ["--precision", "bf16"],
+                  exists("flux-originals") else { return try failure("invalid_input") }
+        }
+        if events {
+            try modelProgress("rehash")
+            if download || arguments[1] == "import" { try modelProgress("import") }
+            if scenario == "models-flux3-import" { sleep(20) }
+        }
+        if download || arguments[1] == "convert" {
+            if events { try modelProgress("convert") }
+            try Data().write(to: state("flux-installed"))
+        }
+        let response = reply(kind: "model", values: ["model": fluxRow, "manifest": NSNull()])
+        try modelResult(download ? ["download": plan, "response": response] : response, events: events)
+        return 0
+    }
+
+    private var fluxRow: Object {
+        let conversions: [Object] = fluxInstalled ? [
+            ["profile": "reference", "precision": "bf16", "state": "available", "store_bytes": 18_000_000_000]
+        ] : []
+        return ["model": flux, "revision": fluxRevision, "state": fluxInstalled ? "available" : "absent",
+                "referenced": false, "store_bytes": fluxInstalled ? 36_000_000_000 : 0,
+                "installed_precisions": conversions]
     }
 
     private func cachedModelFile() throws -> URL {
@@ -348,6 +442,19 @@ private struct MockCLI {
               model["revision"] as? String == request["revision"] as? String,
               request["task"] as? String == "text_to_image", request["request_revision"] as? Int == 1,
               request["output_directory"] == nil else { return try failure("unsupported_capability") }
+        if request["model"] as? String == flux {
+            guard fluxInstalled, parameters["guidance"] == nil, parameters["steps"] as? Int == 16 else {
+                return try failure("unsupported_capability")
+            }
+            if scenario == "flux3-prompt" {
+                return try failure("invalid_input", field: "/prompt",
+                                   message: "The prompt uses 338 tokens including formatting. This model allows 300. Shorten the prompt.")
+            }
+            if scenario == "flux3-size" {
+                return try failure("invalid_input", field: "/width",
+                                   message: "This model does not accept 640 × 480. Try 512 × 512.")
+            }
+        }
         if let cap = model["max_image_area"] as? Int,
            let width = request["width"] as? Int, let height = request["height"] as? Int,
            width > 0, height > 0 {
@@ -375,6 +482,24 @@ private struct MockCLI {
         try emit(fixture("job-event", "queued"))
         try emit(fixture("job-event", "running"))
         try emit(fixture("job-event", "progress-unknown"))
+        if request["model"] as? String == flux {
+            try Data().write(to: state("active"), options: .atomic)
+            defer { try? files.removeItem(at: state("active")) }
+            for step in 0...16 {
+                try emit(event(["type": "progress", "stage": "denoise",
+                                "progress": ["kind": "steps", "completed": step, "total": 16]], sequence: 3 + step))
+                if scenario == "flux3-slow", step < 16 {
+                    for _ in 0..<85 {
+                        if exists("cancelled") {
+                            try emit(event(["type": "transition", "transition": ["from": "running", "to": "cancelling"]], sequence: 4 + step))
+                            return try finish("cancelled", from: "cancelling", sequence: 5 + step, exit: 6)
+                        }
+                        usleep(100_000)
+                    }
+                }
+            }
+            return try finish("succeeded", from: "running", sequence: 20, exit: 0)
+        }
         try emit(fixture("job-event", "progress-steps"))
 
         if scenario == "out-of-order" {
@@ -519,6 +644,24 @@ private struct MockCLI {
         default: break
         }
         let native = try require((value["models"] as? [Object])?.first)
+        if fluxScene {
+            var klein = native
+            klein["model"] = managedModel
+            klein["revision"] = managedRevision
+            klein["installed_precisions"] = [["precision": "bf16", "profile": "reference", "state": "available", "store_bytes": 64]]
+            var zImage = klein
+            zImage["model"] = "Tongyi-MAI/Z-Image-Turbo"
+            zImage["revision"] = "f332072aa78be7aecdf3ee76d5c247082da564a6"
+            zImage["guidance"] = ["min": 0.0, "max": 7.5]
+            var third = native
+            for key in ["model", "revision", "state", "installed_precisions"] { third[key] = fluxRow[key] }
+            third["steps"] = ["min": 16, "max": 16]
+            third["max_prompt_tokens"] = scenario == "flux3-prompt" ? 300 : 4096
+            third["max_image_area"] = 1_048_576
+            for axis in ["width", "height"] { third[axis] = ["min": 256, "max": 1024, "multiple_of": 16] }
+            value["models"] = [klein, zImage, third]
+            return value
+        }
         if scenario.hasPrefix("models") {
             let stored = try storeModel()
             var model = native
@@ -564,7 +707,7 @@ private struct MockCLI {
             effective["steps"] = parameters["steps"] ?? 4
             effective["guidance"] = parameters["guidance"] ?? 0
             effective["precision"] = [["component": "transformer", "weights": parameters["precision"] ?? "bf16",
-                                       "arithmetic": "bf16", "accumulator": "f32"]]
+                                       "arithmetic": request["model"] as? String == flux ? "f32" : "bf16", "accumulator": "f32"]]
             outcome["outputs"] = [artifact]
             if scenario == "metrics" || scenario == "long" {
                 let method: Object = ["aggregation": "instant", "clock": "none"]

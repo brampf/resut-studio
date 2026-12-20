@@ -5,12 +5,12 @@ import ResutStudioCore
 @Observable @MainActor
 final class ModelManager {
     enum Change {
-        case download(ModelDownloadPlan)
+        case download(ModelDownloadPlan, directory: URL? = nil)
         case remove(StoreModel, ModelRemoval)
 
         var model: String {
             switch self {
-            case .download(let plan): plan.model
+            case .download(let plan, _): plan.model
             case .remove(let model, _): model.model
             }
         }
@@ -62,10 +62,14 @@ final class ModelManager {
     var locksConfiguration: Bool { busy || awaitingStop != nil }
     var storeBytes: UInt64 { (installed ?? []).reduce(0) { $0 + min($1.totalBytes, UInt64.max - $0) } }
 
+    private var advertised: [ModelCapability] = []
+    private var planned: [CatalogModel] = []
     var catalog: [CatalogModel] {
-        let models = installed?.map(\.catalog) ?? []
-        let knownNames = Set(models.map(\.model))
-        return models + CatalogModel.supported.filter { !knownNames.contains($0.model) }
+        CatalogModel.catalog(inventory: installed, capabilities: advertised, planned: planned)
+    }
+
+    var sourcePrecisions: [String] {
+        CatalogModel.isFlux3Source(source) ? ["bf16"] : InstalledPrecision.choices
     }
 
     func choose(_ model: CatalogModel?, precision: String = "bf16") {
@@ -87,6 +91,8 @@ final class ModelManager {
         cancelStoreCheck()
         revision += 1
         installed = nil
+        advertised = []
+        planned = []
         inventoryCheck = .idle
         cache = nil
         cacheReady = []
@@ -152,9 +158,16 @@ final class ModelManager {
         defer { if current == revision { refreshing = false } }
         if let client { checkStore(client) }
         await refreshSpace(using: studio)
+        await inventoryTask?.value
+        guard current == revision, !Task.isCancelled else { return }
+        advertised = studio.capabilities?.models ?? []
+        if let client, installed != nil, let additions = try? await client.catalogAdditions(to: catalog) {
+            guard current == revision, !Task.isCancelled else { return }
+            planned.append(contentsOf: additions)
+        }
         guard current == revision, !Task.isCancelled else { return }
         do {
-            let snapshot = try await HuggingFaceCache(root: cacheRoot).scan()
+            let snapshot = try await HuggingFaceCache(root: cacheRoot).scan(catalog: catalog)
             guard current == revision, !Task.isCancelled else { return }
             cache = snapshot
             cacheError = nil
@@ -163,7 +176,6 @@ final class ModelManager {
             cache = nil
             cacheError = error.localizedDescription
         }
-        await inventoryTask?.value
         if let client { await refreshCacheAvailability(client, revision: current) }
     }
 
@@ -175,7 +187,7 @@ final class ModelManager {
         for model in candidates {
             guard current == revision, !Task.isCancelled else { return }
             if let plan = try? await client.modelDownloadPlan(source: model.model, precisions: ["bf16"]) {
-                if plan.canInstallFromCache { cached.insert(model.id) }
+                if plan.catalog == model, plan.canInstallFromCache { cached.insert(model.id) }
             }
         }
         guard current == revision, !Task.isCancelled else { return }
@@ -195,7 +207,7 @@ final class ModelManager {
 
     func prepare(using studio: StudioModel) async {
         guard !locksConfiguration, let client = studio.client else { return }
-        let requested = InstalledPrecision.choices.filter(precisions.contains)
+        let requested = sourcePrecisions.count == 1 ? sourcePrecisions : sourcePrecisions.filter(precisions.contains)
         let input = source.trimmingCharacters(in: .whitespacesAndNewlines)
         invalidatePlan()
         planning = true
@@ -210,14 +222,16 @@ final class ModelManager {
             if !prepared.alreadyInstalled, installed == nil {
                 installed = try await client.models(cancellation: cancellation)
             }
+            if !catalog.contains(prepared.catalog) { planned.append(prepared.catalog) }
             plan = prepared
         } catch {
             errorDetail = Self.structured(error)?.message ?? error.localizedDescription
             if cancellation.isRequested {
                 message = "Link check cancelled."
             } else if let failure = Self.structured(error), failure.code == .unsupportedCapability {
-                unsupported = failure.context.supportedModels ?? CatalogModel.supported
-                self.error = "Choose \(CatalogModel.supported.map(\.name).joined(separator: " or ")) below."
+                if let supported = failure.context.supportedModels { planned = supported }
+                unsupported = failure.context.supportedModels ?? catalog
+                self.error = "Check the model and revision. Choose a supported model below."
             } else {
                 self.error = Self.description(error)
             }
@@ -247,7 +261,7 @@ final class ModelManager {
         progress = nil
         activity = "Preparing…"
         cancellation = ModelTransferCancellation()
-        if case .download(let plan) = change {
+        if case .download(let plan, _) = change {
             transferProgress = ModelTransferProgress(plan: plan)
         }
         // Owned by the app so closing the window only hides the progress.
@@ -256,7 +270,7 @@ final class ModelManager {
 
     func dismissStop() {
         if case .download = awaitingStop {
-            message = "Store change paused. Downloaded files are kept."
+            message = "Installation paused. Local files are kept."
         } else {
             message = "Removal cancelled."
         }
@@ -306,9 +320,15 @@ final class ModelManager {
             checkingIdle = false
         }
 
-        func install(_ plan: ModelDownloadPlan, offline: Bool = false) async throws {
+        func install(_ plan: ModelDownloadPlan, directory: URL?, offline: Bool = false) async throws {
             guard let cancellation, !cancellation.isRequested else { throw CancellationError() }
             activity = offline || plan.transferBytes == 0 ? "Preparing installation…" : "Preparing download…"
+            if let directory {
+                try await client.importModel(plan, directory: directory, cancellation: cancellation) { [weak self] event in
+                    await self?.receive(event)
+                }
+                return
+            }
             try await client.downloadModel(plan, offline: offline, cancellation: cancellation) { [weak self] event in
                 await self?.receive(event)
             }
@@ -316,15 +336,15 @@ final class ModelManager {
 
         do {
             switch change {
-            case .download(let plan):
+            case .download(let plan, let directory):
                 if consent && (resolvingStop || plan.transferBytes == 0) { try await stopIfNeeded() }
                 do {
-                    try await install(plan, offline: resolvingStop)
+                    try await install(plan, directory: directory, offline: resolvingStop)
                 } catch where consent && !maintenance && Self.structured(error)?.context.resource == "daemon_running" {
                     // A transfer can run while the Engine serves images. Publish the verified
                     // download offline once the user-authorized stop is safe.
                     try await stopIfNeeded()
-                    try await install(plan, offline: true)
+                    try await install(plan, directory: directory, offline: true)
                 }
                 resumePlan = nil
                 self.plan = nil
@@ -339,7 +359,7 @@ final class ModelManager {
             }
         } catch {
             errorDetail = Self.structured(error)?.message ?? error.localizedDescription
-            if case .download(let plan) = change, plan.transferBytes > 0 { resumePlan = plan }
+            if case .download(let plan, _) = change, plan.transferBytes > 0 { resumePlan = plan }
             if case EngineFailure.modelFilesChanged = error {
                 invalidatePlan()
                 self.error = error.localizedDescription
@@ -352,7 +372,11 @@ final class ModelManager {
             } else if error is CancellationError || Self.structured(error)?.code == .cancelled {
                 message = change.isDownload ? "Installation cancelled." : "Removal cancelled."
             } else {
-                self.error = Self.description(error)
+                if case .download(let plan, _) = change, plan.localOnly {
+                    self.error = Self.structured(error)?.importNotice ?? Self.structured(error)?.message ?? error.localizedDescription
+                } else {
+                    self.error = Self.description(error)
+                }
             }
         }
 

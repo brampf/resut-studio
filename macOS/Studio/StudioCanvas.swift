@@ -144,15 +144,3 @@ struct StudioCanvas: View {
         }
     }
 }
-
-
-func studioDuration(_ duration: Duration) -> String {
-    let seconds = max(0, duration.components.seconds)
-    let hours = seconds / 3600
-    let minutes = seconds / 60 % 60
-    return [
-        hours > 0 ? "\(hours) h" : nil,
-        minutes > 0 ? "\(minutes) min" : nil,
-        "\(seconds % 60) s"
-    ].compactMap { $0 }.joined(separator: " ")
-}
