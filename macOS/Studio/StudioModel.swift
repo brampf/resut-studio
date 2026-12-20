@@ -87,6 +87,12 @@ final class StudioModel {
         reviewRoot == nil ? nil : ProcessInfo.processInfo.environment["RESUT_STUDIO_REVIEW_SCENE"]
     }
 
+    var reviewImportModel: CatalogModel? {
+        guard let scene = reviewScene, ["models-flux3", "models-flux3-import"].contains(scene),
+              client != nil, models.installed != nil, !models.locksConfiguration else { return nil }
+        return models.catalog.first(where: \.isFlux3)
+    }
+
     func populateReviewScene() async {
         if reviewScene == "models-checking" {
             prompt = "A red fox sitting in fresh snow at sunrise, soft light"
@@ -119,8 +125,6 @@ final class StudioModel {
         if scene.hasPrefix("flux3-") {
             guard let flux = availableModels.first(where: { $0.model == CatalogModel.flux3 && $0.canGenerate }) else { return }
             modelID = flux.id
-            settings.width = "1024"
-            settings.height = "1024"
             prompt = "A red fox sits on the left of a snowy clearing. First light catches the frost on the pines behind it. The snow reflects a soft blue sky."
             if scene == "flux3-picker" { reviewModelPicker = true; return }
             if scene == "flux3-ready" { promptControls = .options; return }

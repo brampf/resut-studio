@@ -69,6 +69,20 @@ public struct ModelSettings: Codable, Equatable, Sendable {
 
     public init() {}
 
+    /// Start at the large square preset where possible. Prefer the largest
+    /// smaller square the model accepts before falling back to its grid.
+    init(firstUse model: ModelCapability) {
+        let squares = SizePreset.choices(for: model).filter { $0.width == $0.height && $0.width <= 1024 }
+        if let size = squares.max(by: { $0.width < $1.width }) {
+            width = String(size.width)
+            height = String(size.height)
+        } else if let x = model.width.nearest(to: 1024), let y = model.height.nearest(to: 1024),
+                  model.allowsSize(width: x, height: y) {
+            width = String(x)
+            height = String(y)
+        }
+    }
+
     public init(_ entry: PromptHistoryEntry) {
         width = String(entry.width)
         height = String(entry.height)
@@ -125,7 +139,7 @@ public struct ModelSettings: Codable, Equatable, Sendable {
 extension Preferences {
     public func settings(for model: ModelCapability, live: Bool) -> ModelSettings {
         let data = defaults.data(forKey: "settings.\(model.id)")
-        var values = data.flatMap { try? JSONDecoder().decode(ModelSettings.self, from: $0) } ?? ModelSettings()
+        var values = data.flatMap { try? JSONDecoder().decode(ModelSettings.self, from: $0) } ?? ModelSettings(firstUse: model)
         values.reconcile(with: model, live: live)
         return values
     }

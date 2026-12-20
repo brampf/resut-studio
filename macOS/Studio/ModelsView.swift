@@ -6,6 +6,9 @@ struct ModelsView: View {
     @State private var installSheet: Installation?
     @State private var otherModels = false
     @State private var removal: Removal?
+    #if DEBUG
+    @State private var presentedReview = false
+    #endif
 
     private enum Installation: Identifiable {
         case link
@@ -128,26 +131,17 @@ struct ModelsView: View {
             .accessibilityLabel("Add from Link")
             .disabled(studio.client == nil || manager.locksConfiguration)
         }
-        .task(id: studio.configuration) {
-            await manager.refresh(using: studio)
-            #if DEBUG
-            if let scene = studio.reviewScene, ["models-flux3", "models-flux3-import"].contains(scene),
-               let model = manager.catalog.first(where: \.isFlux3) {
-                manager.choose(model)
-                installSheet = .catalog(model)
-                await manager.prepare(using: studio)
-                if scene == "models-flux3-import", let plan = manager.plan, plan.canInstallFromCache {
-                    installSheet = nil
-                    manager.begin(.download(plan), using: studio)
-                }
-            }
-            #endif
+        .task(id: studio.configuration) { await manager.refresh(using: studio) }
+        #if DEBUG
+        // A restored window can finish its refresh before connect supplies
+        // the inventory. The configuration itself does not change then.
+        .onChange(of: studio.reviewImportModel, initial: true) { _, model in
+            guard !presentedReview, let model else { return }
+            presentedReview = true
+            showPlan(model, precision: "bf16", importForReview: studio.reviewScene == "models-flux3-import")
         }
-        .onAppear {
-            #if DEBUG
-            otherModels = studio.reviewScene == "models-other"
-            #endif
-        }
+        .onAppear { otherModels = studio.reviewScene == "models-other" }
+        #endif
         .sheet(item: $installSheet) { installation($0) }
         .alert(removal?.title ?? "Remove model files?", isPresented: Binding(
             get: { removal != nil },
@@ -330,10 +324,19 @@ struct ModelsView: View {
         }
     }
 
-    private func showPlan(_ model: CatalogModel, precision: String) {
+    private func showPlan(_ model: CatalogModel, precision: String, importForReview: Bool = false) {
         manager.choose(model, precision: precision)
         installSheet = .catalog(model)
-        Task { await manager.prepare(using: studio) }
+        Task {
+            await manager.prepare(using: studio)
+            #if DEBUG
+            if importForReview, installSheet?.id == model.id, let plan = manager.plan,
+               plan.catalog == model, plan.canInstallFromCache, plan.hasSpace {
+                installSheet = nil
+                manager.begin(.download(plan), using: studio)
+            }
+            #endif
+        }
     }
 
     private func installation(_ item: Installation) -> some View {

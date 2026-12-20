@@ -218,6 +218,55 @@ final class StudioJourneys: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: request), submitted)
     }
 
+    func testFlux3ImportButtonOpensLocalPlanAndInstallsFromCache() throws {
+        // Set only the CLI scenario. The review scene must not open the sheet for us.
+        try launch(scenario: "models-flux3", connected: true)
+        try Data().write(to: mockData.appending(path: "flux-cache"))
+        app.typeKey("m", modifierFlags: [.command, .shift])
+        let models = app.windows.containing(.button, identifier: "Add from Link").firstMatch
+        let action = models.buttons["Import FLUX 3 Image Klein"]
+        try wait("The local import row is ready") { action.exists && action.isEnabled && action.isHittable }
+        action.click()
+        try waitForLocalPlan()
+        let title = "Import from Hugging Face cache"
+        let sheet = panel(containingButton: title)
+        XCTAssertFalse(files.fileExists(atPath: mockData.appending(path: "flux-installed").path))
+        sheet.buttons[title].click()
+        try wait("The confirmed import installs the conversion") {
+            !sheet.exists && models.buttons["Remove FLUX 3 Image Klein Full quality"].exists &&
+                self.files.fileExists(atPath: self.mockData.appending(path: "flux-installed").path)
+        }
+    }
+
+    func testFlux3ReviewPresentsMissingSnapshotWithoutInteraction() throws {
+        try launch(scenario: "models-flux3", connected: true, review: true)
+        try waitForLocalPlan()
+        XCTAssertFalse(files.fileExists(atPath: mockData.appending(path: "flux-installed").path))
+    }
+
+    func testFlux3ReviewStartsCacheImportWithoutInteraction() throws {
+        try launch(scenario: "models-flux3-import", connected: true, review: true)
+        let models = app.windows.containing(.button, identifier: "Add from Link").firstMatch
+        let cancel = models.buttons["Cancel Installation"]
+        try wait("The cache import starts automatically") {
+            cancel.exists && cancel.isEnabled && cancel.isHittable &&
+                !self.panel(containingButton: "Import from Hugging Face cache").exists
+        }
+        cancel.click()
+        try wait("The mock import stops") { !cancel.exists }
+    }
+
+    private func waitForLocalPlan() throws {
+        let title = "Import from Hugging Face cache"
+        try wait("The local import plan has both actions and no download") {
+            let sheet = self.panel(containingButton: title)
+            return sheet.exists && sheet.buttons[title].exists && sheet.buttons[title].isHittable &&
+                sheet.buttons["Choose Folder…"].exists && sheet.buttons["Choose Folder…"].isHittable &&
+                !sheet.buttons["Download and Install"].exists &&
+                self.staticText(in: sheet, containing: "Required revision").exists
+        }
+    }
+
     func testModelPlanCancelResumeAndRemove() throws {
         try launch(scenario: "models-list-wait", connected: true)
         try wait("Studio explains the first model check in the main window") {
@@ -393,7 +442,8 @@ final class StudioJourneys: XCTestCase {
         add(attachment)
     }
 
-    private func launch(scenario value: String = "default", connected: Bool = false, darkAppearance: Bool = false) throws {
+    private func launch(scenario value: String = "default", connected: Bool = false,
+                        darkAppearance: Bool = false, review: Bool = false) throws {
         continueAfterFailure = false
         let workspace = files.temporaryDirectory.appending(path: "StudioUI-\(UUID().uuidString)")
         try files.createDirectory(at: workspace, withIntermediateDirectories: false,
@@ -413,6 +463,7 @@ final class StudioJourneys: XCTestCase {
 
         let application = XCUIApplication()
         application.launchEnvironment["RESUT_STUDIO_REVIEW_PROFILE"] = profile.path
+        if review { application.launchEnvironment["RESUT_STUDIO_REVIEW_SCENE"] = value }
         if connected { application.launchEnvironment["RESUT_STUDIO_UI_MOCK_CLI"] = executable.path }
         if darkAppearance { application.launchEnvironment["RESUT_STUDIO_REVIEW_APPEARANCE"] = "dark" }
         application.launch()

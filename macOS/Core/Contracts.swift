@@ -147,6 +147,7 @@ public struct ModelCapability: Codable, Identifiable, Sendable {
 
     public var id: String { "\(model)@\(revision)" }
     public var name: String { CatalogModel.displayName(of: model) }
+    public var summary: String { CatalogModel(model: model, revision: revision).summary }
     public var fixedSteps: Int? { steps.flatMap { $0.min == $0.max ? $0.min : nil } }
     public var promptHint: String? {
         guard model.lowercased() == CatalogModel.flux3 else { return nil }
@@ -215,6 +216,10 @@ extension ModelCapability {
         height = try fields.decode(Dimension.self, forKey: .height)
         maxImageArea = try fields.decodeIfPresent(Int.self, forKey: .maxImageArea)
         maxPromptTokens = try fields.decodeIfPresent(Int.self, forKey: .maxPromptTokens)
+        if let maxPromptTokens, maxPromptTokens <= 0 {
+            throw DecodingError.dataCorruptedError(forKey: .maxPromptTokens, in: fields,
+                                                  debugDescription: "The prompt token limit must be positive.")
+        }
         if let maxImageArea, maxImageArea <= 0 {
             throw DecodingError.dataCorruptedError(forKey: .maxImageArea, in: fields,
                                                   debugDescription: "The image area limit must be positive.")

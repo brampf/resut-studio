@@ -98,6 +98,30 @@ final class MockCLITests: XCTestCase {
         XCTAssertNotNil(try restored?.output?.verifiedBytes())
     }
 
+    func testFirstSizeUsesLargeSquareUntilTheUserSavesAnotherSize() async throws {
+        let harness = try Harness("flux3-ready")
+        defer { harness.remove() }
+        let client = harness.client
+        let preferences = Preferences(defaults: MemoryDefaults())
+        let stopped = try await client.models().map(ModelCapability.whileStopped)
+        let live = try await client.prepareGeneration(GenerationLaunch()).models
+        XCTAssertEqual(stopped.map(\.id), live.map(\.id))
+        for (models, isLive) in [(stopped, false), (live, true)] {
+            for model in models {
+                let first = preferences.settings(for: model, live: isLive)
+                XCTAssertEqual([first.width, first.height], ["1024", "1024"], model.name)
+            }
+        }
+        let flux = try XCTUnwrap(live.first { $0.model == CatalogModel.flux3 })
+        var saved = preferences.settings(for: flux, live: true)
+        saved.width = "512"
+        saved.height = "512"
+        preferences.saveSettings(saved, for: flux.id)
+        XCTAssertEqual(preferences.settings(for: flux, live: true), saved)
+        let offline = try XCTUnwrap(stopped.first { $0.id == flux.id })
+        XCTAssertEqual(preferences.settings(for: offline, live: false), saved)
+    }
+
     func testSwitchAndHistoryRecheckSettingsAgainstCurrentLimits() async throws {
         let harness = try Harness("flux3-ready")
         defer { harness.remove() }

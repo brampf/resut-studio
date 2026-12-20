@@ -151,6 +151,7 @@ struct PromptBar: View {
         .layoutPriority(1)
         .accessibilityLabel("Model")
         .accessibilityValue(modelLabel)
+        .help(studio.selectedModel?.summary ?? "Choose a model")
         #if DEBUG
         .background {
             if studio.reviewModelPicker {
@@ -301,9 +302,11 @@ struct PromptBar: View {
                     .accessibilityLabel("Guidance")
             }
             Toggle("Keep the same seed", isOn: $studio.settings.lockSeed)
-            if studio.settings.lockSeed { TextField("Seed", text: $studio.settings.seed).accessibilityLabel("Seed") }
-            if studio.selectedModel?.model.lowercased() == CatalogModel.flux3 {
-                Text("Only the last eight seed digits affect this image.").font(.caption).foregroundStyle(.secondary)
+            if studio.settings.lockSeed {
+                TextField("Seed", text: $studio.settings.seed).accessibilityLabel("Seed")
+                if studio.selectedModel?.model.lowercased() == CatalogModel.flux3 {
+                    Text("Only the last eight seed digits affect this image.").font(.caption).foregroundStyle(.secondary)
+                }
             }
             Text("The same seed and settings give the same image again.")
                 .font(.caption).foregroundStyle(.secondary)
@@ -376,6 +379,7 @@ struct ModelChoices: View {
                 studio.selectedPrecision = conversion.precision
             }
         ))
+        .help(model.summary)
     }
 }
 

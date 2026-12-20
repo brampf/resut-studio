@@ -163,6 +163,37 @@ final class ContractTests: XCTestCase {
         XCTAssertThrowsError(try GenerationRequest(model: model, prompt: "Pear", width: 256, height: 256, seed: seed, steps: 51))
     }
 
+    func testPromptTokenLimitIsOptionalAndStrictlyPositive() throws {
+        let data = try fixtureData("capabilities", "minimal")
+        let model = try XCTUnwrap(Wire.decode(Capabilities.self, from: data).models.first)
+        XCTAssertNil(model.maxPromptTokens)
+        var wire = try XCTUnwrap(JSONSerialization.jsonObject(with: Wire.encode(model)) as? [String: Any])
+        wire["max_prompt_tokens"] = NSNull()
+        XCTAssertNil(try decodeModel(from: JSONSerialization.data(withJSONObject: wire)).maxPromptTokens)
+        for invalid in [0, -1] {
+            wire["max_prompt_tokens"] = invalid
+            XCTAssertThrowsError(try decodeModel(from: JSONSerialization.data(withJSONObject: wire))) { error in
+                guard case DecodingError.dataCorrupted = error else { return XCTFail("Unexpected error \(error)") }
+            }
+        }
+        wire["max_prompt_tokens"] = 1
+        XCTAssertEqual(try decodeModel(from: JSONSerialization.data(withJSONObject: wire)).maxPromptTokens, 1)
+    }
+
+    func testFirstSizeRespectsUnusualLimitsAndPixelCap() throws {
+        let data = try fixtureData("capabilities", "minimal")
+        let model = try XCTUnwrap(Wire.decode(Capabilities.self, from: data).models.first)
+        var wire = try XCTUnwrap(JSONSerialization.jsonObject(with: Wire.encode(model)) as? [String: Any])
+        wire["max_image_area"] = 800_000
+        let capped = try decodeModel(from: JSONSerialization.data(withJSONObject: wire))
+        let smaller = ModelSettings(firstUse: capped)
+        XCTAssertEqual([smaller.width, smaller.height], ["768", "768"])
+        wire["width"] = ["min": 416, "max": 416, "multiple_of": 16]
+        let narrow = try decodeModel(from: JSONSerialization.data(withJSONObject: wire))
+        let custom = ModelSettings(firstUse: narrow)
+        XCTAssertEqual([custom.width, custom.height], ["416", "1024"])
+    }
+
     func testPixelCapDecodingAndGeometry() throws {
         let data = try fixtureData("capabilities", "bounded-area")
         let model = try XCTUnwrap(Wire.decode(Capabilities.self, from: data).models.first)

@@ -43,9 +43,9 @@ public struct CatalogModel: Codable, Identifiable, Equatable, Sendable {
 
     public var summary: String {
         switch model.lowercased() {
-        case Self.flux3: "Detailed scenes · BF16 storage, FP32 arithmetic · about 20 GB of memory at 1024 × 1024."
-        case "black-forest-labs/flux.2-klein-4b": "Fast image creation with several precision options."
-        case "tongyi-mai/z-image-turbo": "Text-to-image generation with a wide range of sizes."
+        case Self.flux3: "Slower, with extra precision for detailed scenes and lettering. Uses about 20 GB of memory."
+        case "black-forest-labs/flux.2-klein-4b": "Fastest in our tests. A good choice for QHD images."
+        case "tongyi-mai/z-image-turbo": "Slower than FLUX.2 klein. At QHD, fine detail can break down near the edges."
         default: "Image model from \(model.split(separator: "/").first.map(String.init) ?? model)."
         }
     }
