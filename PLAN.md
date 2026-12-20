@@ -729,14 +729,14 @@ does not depend on Engine internals for any of them.
 
 ## Studio 0.3.0 release preparation
 
-- **Status** `review` on `release/0.3.0`, pending coordinator commit over
-  `5f79e5d`. The initial 0.1.0 work was never published separately. The
+- **Status** `done` on local `release/0.3.0`, candidate `ec41dda`. The initial 0.1.0 work was never published separately. The
   planned first source release is 0.3.0. See the [draft notes](docs/validation/S12-release-notes.md).
 - **Compatibility** Engine 0.3.x, revision 1. All three models use the same
   advertised size grid and area cap. FLUX 3 reports 8,192 rendered tokens.
 - **Checks** All 42 contract files match `8d5232b`. Direct XCTest passed
   69 tests with two live opt-ins skipped. Release and UI build-for-testing
-  passed. See the [S12 record](docs/validation/S12-new-models.md).
+  passed. The real FLUX 3 import and image, the FLUX.2 and Z-Image journey
+  and all nine UI tests passed. See the [S12 record](docs/validation/S12-new-models.md).
 
 ## Decisions for the user
 
@@ -756,8 +756,5 @@ decided above.
 
 ## Next action
 
-Claude reviews and commits the 0.3.0 changes. Record the candidate commit
-and rerun the suite on it, including UI and accessibility checks. The
-[real FLUX 3 check](docs/validation/S12-new-models.md#coordinator-checks)
-requires approval and the shared GPU lock.
-Publication remains subject to U4.
+Studio 0.3.0 and Engine 0.3.0 are ready locally. The user decides on
+publication (U4). Nothing is pushed or tagged.

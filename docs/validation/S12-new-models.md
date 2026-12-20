@@ -75,7 +75,7 @@ The local candidate on `release/0.3.0` awaits a coordinator commit over
 | Compatibility | Engine `>=0.3.0, <0.4.0`, CLI and discovery revision 1. The mock reports 0.3.0 with build metadata. The older 0.2.0 scenario gives the found and required versions. |
 | Core and mock CLI | 24 contract and Core tests plus 45 mock tests passed, zero failures. Two real-Engine tests skipped. Xcode's test service was denied by the sandbox. The direct XCTest fallback ran the full bundle. |
 | Builds | Release and UI build-for-testing passed with the in-process flags above. Debug, Release and UI Testing app metadata each reported 0.3.0. The Release app contained 21 schemas. |
-| Pending | No UI automation, accessibility checks, live Engine or GPU work ran in release preparation. See [coordinator checks](#coordinator-checks). |
+| Preparation scope | No UI automation, accessibility checks, live Engine or GPU work ran in release preparation. See [coordinator checks](#coordinator-checks). |
 
 The seven current mock scenes are listed below. The obsolete size-refusal
 scene was removed. Tests compare all three models' presets, exercise QHD
@@ -234,5 +234,9 @@ Engine 0.3.0 at `c32c932` (clean Standard release build) and the GPU lock held:
   1024 × 1024 PNG, stop. The image matches its description.
 - `testRealEngineJourney` passed with FLUX.2 and Z-Image.
 
-These tests drive Studio's Core code, not its windows. The UI and accessibility suite is still pending because it needs
-an unlocked screen.
+These tests drive Studio's Core code, not its windows.
+
+**UI and accessibility suite.** The first run passed six of nine tests. A Models window restored by macOS from an earlier
+run covered the main window and took the clicks and keys of the other three. The tests now launch without
+restored windows. All nine then passed in 168.9 seconds, and the captured windows showed no layout defects. The app
+code did not change. Spoken VoiceOver, larger text, increased contrast and reduced motion were not checked.

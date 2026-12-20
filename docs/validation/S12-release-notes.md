@@ -30,6 +30,6 @@ Earlier [hardware checks](S6-qualification.md#support-matrix) covered
 FLUX.2 klein and Z-Image Turbo on an Apple M5 Pro with 64 GB and macOS
 27.3. The [0.3.0 validation record](S12-new-models.md) distinguishes mock
 checks from live runs. The real FLUX 3 import and generation check and
-the current UI suite are pending. Spoken VoiceOver, larger text,
+the mock UI suite passed. Spoken VoiceOver, larger text,
 increased contrast and reduced motion remain unverified.
 See the [changelog](../../CHANGELOG.md).

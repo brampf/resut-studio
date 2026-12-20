@@ -462,6 +462,8 @@ final class StudioJourneys: XCTestCase {
         try scenario(value)
 
         let application = XCUIApplication()
+        // A Models window restored from an earlier run would cover the main window.
+        application.launchArguments = ["-ApplePersistenceIgnoreState", "YES", "-NSQuitAlwaysKeepsWindows", "NO"]
         application.launchEnvironment["RESUT_STUDIO_REVIEW_PROFILE"] = profile.path
         if review { application.launchEnvironment["RESUT_STUDIO_REVIEW_SCENE"] = value }
         if connected { application.launchEnvironment["RESUT_STUDIO_UI_MOCK_CLI"] = executable.path }
