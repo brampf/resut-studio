@@ -268,18 +268,17 @@ private struct MockCLI {
     private func inventory() throws -> [Object] {
         let pins = [(klein, kleinRevision), (zImage, zRevision), (flux, fluxRevision)]
         if !exists("seeded") {
-            if scenario == "models-other" {
-                try publishSnapshot("example/other-model", String(repeating: "a", count: 40))
-            }
             if ["models-incomplete", "models-repair-plan", "models-conflict"].contains(scenario) {
                 let snapshot = try asset(klein, kleinRevision).deletingLastPathComponent().deletingLastPathComponent()
                 try files.createDirectory(at: snapshot, withIntermediateDirectories: true)
                 let file = scenario == "models-conflict" ? "model_index.json" : "config.json"
                 try Data(repeating: 32, count: 24).write(to: snapshot.appending(path: file))
             }
-            if ["models-cache", "models-other", "models-loading", "models-unloading", "models-smaller",
+            if scenario.hasPrefix("models-info") || [
+                "models-cache", "models-loading", "models-unloading", "models-smaller",
                 "models-mixed", "models-trash", "models-remove", "models-checking", "models-verifying",
-                "disappearing"].contains(scenario) {
+                "disappearing"
+            ].contains(scenario) {
                 for (name, revision) in pins { try publishSnapshot(name, revision) }
             }
             if ["models-owned", "models-mixed", "models-packed", "models-remove"].contains(scenario) {
@@ -419,7 +418,13 @@ private struct MockCLI {
         var row: Object = ["model": name, "revision": revision, "state": versions.isEmpty ? (broken ? "error" : "absent") : residency,
                            "store_bytes": versions.reduce(0) { $0 + ($1["store_bytes"] as? Int ?? 0) },
                            "referenced": false, "installed_precisions": versions, "original_bytes": 0, "partial_bytes": partial]
-        if !scenario.hasPrefix("models-legacy") { row["cache_bytes"] = shared ? 32 : 0 }
+        if scenario.hasPrefix("models-info"), shared {
+            // Logical snapshot bytes from E5. The isolated mock files stay tiny.
+            let sizes = [klein: 15_980_131_745, zImage: 32_848_305_533, flux: 20_321_000_992]
+            row["cache_bytes"] = sizes[name]
+        } else if !scenario.hasPrefix("models-legacy") {
+            row["cache_bytes"] = shared ? 32 : 0
+        }
         return row
     }
 
@@ -682,8 +687,13 @@ private struct MockCLI {
                 for (key, field) in row where key != "referenced" { model[key] = field }
                 var versions = try require(row["installed_precisions"] as? [Object])
                 for i in versions.indices {
-                    versions[i]["admissible_max_square"] = versions[i]["precision"] as? String == "bf16" ? 2000 : 2048
+                    let fullQuality = versions[i]["precision"] as? String == "bf16"
+                    versions[i]["admissible_max_square"] = fullQuality ? 2000 : 2048
+                    if scenario == "models-info-small", row["model"] as? String == flux {
+                        versions[i]["admissible_max_square"] = 1024
+                    }
                 }
+                model["admissible_max_square"] = versions.first?["admissible_max_square"]
                 model["installed_precisions"] = versions
                 model["profiles"] = Array(Set(versions.compactMap { $0["profile"] as? String })).sorted()
                 model["precision"] = versions.compactMap { $0["precision"] as? String }

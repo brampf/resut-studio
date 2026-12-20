@@ -5,11 +5,6 @@ public struct HuggingFaceCache: Sendable {
     public struct Repository: Identifiable, Sendable {
         public let id: String
         public let model: String
-        public let type: String
-        public let format: String?
-        public let precision: String?
-        public let license: String?
-        public let hasModelFiles: Bool
         public let bytes: UInt64
         public let removableBytes: UInt64
         public var sharedBytes: UInt64 { bytes - removableBytes }
@@ -21,7 +16,6 @@ public struct HuggingFaceCache: Sendable {
     public struct Snapshot: Sendable {
         public let repositories: [Repository]
         public let bytes: UInt64
-        public let otherModelBytes: UInt64
         public let truncated: Bool
     }
 
@@ -37,8 +31,6 @@ public struct HuggingFaceCache: Sendable {
 
     private static let entryLimit = 60_000
     private static let depthLimit = 10
-    private static let metadataLimit = 256 * 1024
-    private static let metadataFilesPerRepository = 8
 
     public let root: URL
 
@@ -87,7 +79,7 @@ public struct HuggingFaceCache: Sendable {
         }.value
     }
 
-    public func scan(catalog: [CatalogModel] = []) async throws -> Snapshot {
+    public func scan(catalog: [CatalogModel]) async throws -> Snapshot {
         let task = Task.detached(priority: .utility) { try scanLocal(catalog: catalog) }
         return try await withTaskCancellationHandler {
             try await task.value
@@ -98,7 +90,7 @@ public struct HuggingFaceCache: Sendable {
         try Task.checkCancellation()
         guard let physical = Self.physicalPath(root.path) else {
             if errno == ENOENT {
-                return Snapshot(repositories: [], bytes: 0, otherModelBytes: 0, truncated: false)
+                return Snapshot(repositories: [], bytes: 0, truncated: false)
             }
             throw EngineFailure.input("Studio could not open the Hugging Face cache folder.")
         }
@@ -111,7 +103,6 @@ public struct HuggingFaceCache: Sendable {
         var budget = Self.entryLimit
         var limited = false
         var all = FileSizes()
-        var otherModels = FileSizes()
         let supported = Set(catalog.map { $0.model.lowercased() })
         var repositories: [Repository] = []
         for case let child as URL in entries {
@@ -123,25 +114,20 @@ public struct HuggingFaceCache: Sendable {
             guard Self.isDirectory(info) else { continue }
             let name = child.lastPathComponent
             let model = Self.modelName(name)
-            let scanned = try scanDirectory(child, cacheRoot: physical, includeMetadata: model != nil, budget: &budget)
+            let scanned = try scanDirectory(child, cacheRoot: physical, budget: &budget)
             limited = limited || scanned.truncated
             all.merge(scanned.sizes)
-            if let model {
-                if !supported.contains(model.lowercased()) { otherModels.merge(scanned.sizes) }
+            // Settings shows the total across apps. Only catalog models have
+            // repository actions in Studio.
+            if let model, supported.contains(model.lowercased()) {
                 repositories.append(Repository(
-                    id: name, model: model, type: scanned.metadata.type, format: scanned.metadata.format,
-                    precision: scanned.metadata.precision, license: scanned.metadata.license,
-                    hasModelFiles: scanned.metadata.hasModelFiles,
+                    id: name, model: model,
                     bytes: scanned.sizes.total, removableBytes: scanned.sizes.removable,
                     root: physical, rootIdentity: Identity(rootInfo), identity: Identity(info)
                 ))
             }
         }
-        return Snapshot(repositories: repositories.sorted {
-            if $0.hasModelFiles != $1.hasModelFiles { return $0.hasModelFiles }
-            if $0.bytes != $1.bytes { return $0.bytes > $1.bytes }
-            return $0.model.localizedStandardCompare($1.model) == .orderedAscending
-        }, bytes: all.total, otherModelBytes: otherModels.total, truncated: limited)
+        return Snapshot(repositories: repositories, bytes: all.total, truncated: limited)
     }
 
     public func trash(_ repository: Repository, activeModel: String?,
@@ -160,7 +146,7 @@ public struct HuggingFaceCache: Sendable {
             throw EngineFailure.input("The cached repository changed. Refresh Models and try again.")
         }
         var budget = Self.entryLimit
-        let current = try scanDirectory(child, cacheRoot: repository.root, includeMetadata: false, budget: &budget)
+        let current = try scanDirectory(child, cacheRoot: repository.root, budget: &budget)
         guard !current.truncated, current.sizes.total == repository.bytes, current.sizes.removable == repository.removableBytes,
               let rootNow = Self.info(repository.root), Self.isDirectory(rootNow), Identity(rootNow) == repository.rootIdentity,
               let childNow = Self.info(child.path), Self.isDirectory(childNow), Identity(childNow) == repository.identity else {
@@ -169,29 +155,23 @@ public struct HuggingFaceCache: Sendable {
         try move(child)
     }
 
-    private func scanDirectory(_ directory: URL, cacheRoot: String, includeMetadata: Bool, budget: inout Int)
-        throws -> (sizes: FileSizes, metadata: Metadata, truncated: Bool) {
+    private func scanDirectory(_ directory: URL, cacheRoot: String, budget: inout Int)
+        throws -> (sizes: FileSizes, truncated: Bool) {
         var sizes = FileSizes()
-        var metadata = Metadata()
-        var metadataBudget = Self.metadataFilesPerRepository
         var truncated = false
         guard let entries = FileManager.default.enumerator(at: directory, includingPropertiesForKeys: []) else {
-            return (sizes, metadata, true)
+            return (sizes, true)
         }
         while let url = entries.nextObject() as? URL {
             try Task.checkCancellation()
-            guard budget > 0 else { return (sizes, metadata, true) }
+            guard budget > 0 else { return (sizes, true) }
             budget -= 1
             guard let file = Self.info(url.path) else { continue }
             if entries.level >= Self.depthLimit, Self.isDirectory(file) {
                 truncated = true
                 entries.skipDescendants()
             }
-            let name = url.lastPathComponent
-            let kind = name.lowercased()
-            let target: String
             if Self.isRegular(file) {
-                target = url.path
                 sizes.insert(file, insideRepository: true)
             } else if file.st_mode & S_IFMT == S_IFLNK,
                       let resolved = Self.physicalPath(url.path),
@@ -199,41 +179,10 @@ public struct HuggingFaceCache: Sendable {
                       let destination = Self.info(resolved), Self.isRegular(destination) {
                 // Enumeration never descends into a symlink. The physical target
                 // contributes to totals once, even across snapshots or repositories.
-                target = resolved
                 sizes.insert(destination)
-            } else { continue }
-            guard includeMetadata else { continue }
-            metadata.observe(filename: kind)
-            if entries.level <= 3, metadataBudget > 0, ["config.json", "model_index.json", "readme.md"].contains(kind) {
-                metadataBudget -= 1
-                if let bytes = Self.metadata(at: target, root: cacheRoot) { metadata.observe(bytes, filename: kind) }
             }
         }
-        return (sizes, metadata, truncated)
-    }
-
-    private static func metadata(at path: String, root: String) -> Data? {
-        // Use the physical path selected during sizing. Open every component
-        // without following links so a replaced parent cannot redirect the read.
-        guard path.hasPrefix(root + "/") else { return nil }
-        var directory = open(root, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
-        guard directory >= 0 else { return nil }
-        defer { close(directory) }
-        let components = path.dropFirst(root.count + 1).split(separator: "/")
-        for component in components.dropLast() {
-            let child = openat(directory, String(component), O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
-            guard child >= 0 else { return nil }
-            close(directory)
-            directory = child
-        }
-        guard let name = components.last else { return nil }
-        let file = openat(directory, String(name), O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC)
-        guard file >= 0 else { return nil }
-        let handle = FileHandle(fileDescriptor: file, closeOnDealloc: true)
-        var info = stat()
-        guard fstat(file, &info) == 0, isRegular(info), info.st_size <= metadataLimit,
-              let bytes = try? handle.read(upToCount: metadataLimit + 1), bytes.count <= metadataLimit else { return nil }
-        return bytes
+        return (sizes, truncated)
     }
 
     private static func modelName(_ folder: String) -> String? {
@@ -280,106 +229,17 @@ public struct HuggingFaceCache: Sendable {
 
         mutating func merge(_ other: Self) { files.merge(other.files) { first, _ in first } }
     }
-
-    private struct Metadata {
-        private var inferredType: String?
-        var type: String { inferredType ?? (formats.contains("GGUF") ? "Language model (GGUF)" : "Unknown type") }
-        var hasModelFiles = false
-        var formats = Set<String>()
-        var format: String? { formats.isEmpty ? nil : formats.sorted().joined(separator: ", ") }
-        var precision: String?
-        var license: String?
-
-        mutating func observe(filename: String) {
-            if filename.hasSuffix(".gguf") {
-                hasModelFiles = true
-                formats.insert("GGUF")
-                classify(filename)
-                if precision == nil, let range = filename.range(of: #"(?:^|[_.-])q[2-8](?=[_.-])"#, options: .regularExpression) {
-                    precision = "\(filename[range].last ?? "?")-bit"
-                }
-            }
-            if filename.hasSuffix(".safetensors") {
-                hasModelFiles = true
-                formats.insert("Safetensors")
-            }
-            if ["pytorch_model", "model", "consolidated", "diffusion_pytorch_model"].contains(where: filename.hasPrefix),
-               [".bin", ".pt", ".pth", ".ckpt", ".onnx", ".h5"].contains(where: filename.hasSuffix) {
-                hasModelFiles = true
-            }
-            if [".onnx", ".ckpt"].contains(where: filename.hasSuffix) { hasModelFiles = true }
-        }
-
-        mutating func observe(_ data: Data, filename: String) {
-            if filename == "readme.md" {
-                let lines = String(decoding: data, as: UTF8.self).split(whereSeparator: \.isNewline)
-                guard lines.first == "---" else { return }
-                for line in lines.dropFirst().prefix(while: { $0 != "---" }) {
-                    let fields = line.split(separator: ":", maxSplits: 1)
-                    guard fields.count == 2, let value = clean(String(fields[1])) else { continue }
-                    if fields[0] == "license" { license = value }
-                    if fields[0] == "pipeline_tag" { classify(value) }
-                }
-                return
-            }
-            guard let json = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else { return }
-            if let kind = json["model_type"] as? String { classify(kind) }
-            if let tag = json["pipeline_tag"] as? String { classify(tag) }
-            if let names = json["architectures"] as? [String] {
-                for name in names.prefix(8) { classify(name) }
-            }
-            if let name = json["_class_name"] as? String { classify(name) }
-            if let quant = json["quantization_config"] as? [String: Any] {
-                if quant["load_in_4bit"] as? Bool == true { precision = "4-bit" }
-                else if quant["load_in_8bit"] as? Bool == true { precision = "8-bit" }
-                else if let bits = quant["bits"] as? Int, (1...32).contains(bits) { precision = "\(bits)-bit" }
-                else if let method = quant["quant_method"] as? String { precision = clean(method) ?? precision }
-            }
-            if precision == nil, let dtype = (json["dtype"] ?? json["torch_dtype"]) as? String {
-                precision = clean(dtype)
-            }
-        }
-
-        private mutating func classify(_ raw: String) {
-            let value = raw.lowercased()
-            if ["diffusion", "text-to-image", "image-to-image", "flux", "zimage", "z-image", "sdxl"]
-                .contains(where: value.contains) {
-                inferredType = "Image model"
-            } else if inferredType != "Image model",
-                      ["whisper", "audio", "speech", "musicgen"].contains(where: value.contains) {
-                inferredType = "Audio model"
-            } else if inferredType == nil {
-                let families = ["llama", "mistral", "mixtral", "qwen", "gemma", "gpt", "phi", "deepseek", "falcon",
-                                "olmo", "granite", "cohere", "starcoder", "smollm", "glm", "minicpm", "t5", "bart", "mamba"]
-                if ["causallm", "text-generation", "text2text-generation", "image-text-to-text"].contains(where: value.contains) ||
-                    families.contains(where: value.hasPrefix) {
-                    inferredType = "Language model"
-                } else if value.contains("feature-extraction") || value.contains("sentence-similarity") {
-                    inferredType = "Embedding model"
-                }
-            }
-        }
-
-        private func clean(_ raw: String) -> String? {
-            let value = String(raw.prefix(80)).trimmingCharacters(in: .whitespacesAndNewlines.union(
-                CharacterSet(charactersIn: "\"'")
-            ))
-            return value.isEmpty || value.rangeOfCharacter(from: .controlCharacters) != nil ? nil : value
-        }
-    }
 }
 
 public struct ModelVolumeSpace: Equatable, Sendable {
-    public let volume: UInt64
     public let freeBytes: UInt64
 
     public static func read(at url: URL) -> Self? {
         var directory = url
         while true {
             if let attributes = try? FileManager.default.attributesOfFileSystem(forPath: directory.path),
-               let volume = attributes[.systemNumber] as? NSNumber,
                let bytes = attributes[.systemFreeSize] as? NSNumber {
-                return Self(volume: volume.uint64Value, freeBytes: bytes.uint64Value)
+                return Self(freeBytes: bytes.uint64Value)
             }
             let parent = directory.deletingLastPathComponent()
             if parent.path == directory.path || parent.path.isEmpty { return nil }

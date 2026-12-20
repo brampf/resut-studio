@@ -220,6 +220,66 @@ final class ContractTests: XCTestCase {
         }
     }
 
+    func testLargestPresetUsesBothAxesGridAreaAndAdmissibleSquare() throws {
+        let data = try fixtureData("capabilities", "bounded-area")
+        let source = try XCTUnwrap(Wire.decode(Capabilities.self, from: data).models.first)
+        var wire = try XCTUnwrap(JSONSerialization.jsonObject(with: Wire.encode(source)) as? [String: Any])
+        func largest() throws -> String? {
+            let model = try decodeModel(from: JSONSerialization.data(withJSONObject: wire))
+            return SizePreset.largestFitting(model)?.id
+        }
+        XCTAssertNil(try largest(), "A hard cap alone cannot predict a memory budget.")
+        wire["admissible_max_square"] = 1920
+        XCTAssertEqual(try largest(), "2560x1440", "QHD has exactly the area of a 1920 square.")
+        wire["admissible_max_square"] = 1919
+        XCTAssertEqual(try largest(), "1920x1280")
+        wire["admissible_max_square"] = 2048
+        wire["max_image_area"] = 1920 * 1088
+        XCTAssertEqual(try largest(), "1920x1088")
+        wire["max_image_area"] = 1920 * 1088 - 1
+        XCTAssertEqual(try largest(), "1600x1200")
+        wire["max_image_area"] = NSNull()
+        wire["width"] = ["min": 256, "max": 1440, "multiple_of": 16]
+        XCTAssertEqual(try largest(), "1440x2560")
+        wire["height"] = ["min": 256, "max": 1080, "multiple_of": 16]
+        XCTAssertEqual(try largest(), "1280x960")
+        wire["admissible_max_square"] = 256
+        XCTAssertNil(try largest(), "A custom size may fit even if no preset does.")
+    }
+
+    func testLargestPresetUsesTheRequestedVersionBudget() throws {
+        let data = try fixtureData("capabilities", "installed-precisions")
+        let model = try XCTUnwrap(Wire.decode(Capabilities.self, from: data).models.first)
+        XCTAssertEqual(SizePreset.largestFitting(model)?.id, "1024x1024")
+        XCTAssertEqual(SizePreset.largestFitting(model, precision: "u8")?.id, "1536x1536")
+        XCTAssertNil(SizePreset.largestFitting(model, precision: "u4"))
+        var wire = try XCTUnwrap(JSONSerialization.jsonObject(with: Wire.encode(model)) as? [String: Any])
+        var versions = try XCTUnwrap(wire["installed_precisions"] as? [[String: Any]])
+        for i in versions.indices { versions[i]["admissible_max_square"] = nil }
+        wire["installed_precisions"] = versions
+        let primaryOnly = try decodeModel(from: JSONSerialization.data(withJSONObject: wire))
+        XCTAssertEqual(SizePreset.largestFitting(primaryOnly)?.id, "1024x1024")
+        XCTAssertNil(SizePreset.largestFitting(primaryOnly, precision: "u8"))
+    }
+
+    func testModelInformationIsBoundToTheValidatedPinAndPrefersLiveLimits() throws {
+        let flux = CatalogModel(model: CatalogModel.flux3, revision: "3b767ff9b5261d71645e2ec49d87d298d955238d")
+        XCTAssertEqual(flux.information, .flux3)
+        let english = Locale(identifier: "en_US")
+        let german = Locale(identifier: "de_DE")
+        XCTAssertEqual(flux.promptLimit(reportedTokens: nil, locale: english), "8,192 tokens, roughly 6,000 words")
+        XCTAssertEqual(flux.promptLimit(reportedTokens: 8192, locale: german), "8.192 tokens, roughly 6.000 words")
+        XCTAssertEqual(flux.promptLimit(reportedTokens: 512), "512 tokens")
+        XCTAssertTrue(try XCTUnwrap(flux.information).licenseURL.absoluteString.contains("/\(flux.revision)/LICENSE.md"))
+        for model in [CatalogModel(model: "example/future", revision: flux.revision),
+                      CatalogModel(model: flux.model, revision: String(repeating: "a", count: 40))] {
+            XCTAssertNil(model.information)
+            XCTAssertTrue(model.highlights.hasPrefix("Image model from "))
+            XCTAssertNil(model.promptLimit(reportedTokens: nil))
+            XCTAssertEqual(model.promptLimit(reportedTokens: 512), "512 tokens")
+        }
+    }
+
     func testGenerationRequestEnforcesCapButKeepsMemoryAdvisory() throws {
         let data = try fixtureData("capabilities", "bounded-area")
         let original = try XCTUnwrap(Wire.decode(Capabilities.self, from: data).models.first)
@@ -445,7 +505,7 @@ final class ContractTests: XCTestCase {
         }
     }
 
-    func testCacheScanCountsSharedBlobsAndReadsOnlyBoundedMetadata() async throws {
+    func testCacheTotalCoversAllAppsButOnlySupportedModelsHaveTrashActions() async throws {
         let files = FileManager.default
         let workspace = files.temporaryDirectory.appending(path: UUID().uuidString)
         let root = workspace.appending(path: "hub")
@@ -462,43 +522,25 @@ final class ContractTests: XCTestCase {
         let local = root.appending(path: "models--fixture--local")
         let first = root.appending(path: "models--fixture--first")
         let second = root.appending(path: "models--fixture--second")
-        let hostile = workspace.appending(path: "outside.json")
-        let config = Data(#"{"architectures":["LlamaForCausalLM"],"quantization_config":{"bits":4}}"#.utf8)
-        let broken = Data("{malformed".utf8)
-        let oversized = Data(repeating: 32, count: 300 * 1024) + config
-        try write(config, hostile)
-        try write(config, local.appending(path: "blobs/config"))
         try write(Data(repeating: 0, count: 11), local.appending(path: "blobs/weights"))
-        try link(local.appending(path: "snapshots/a/config.json"), to: "../../blobs/config")
-        try link(local.appending(path: "snapshots/a/weights.safetensors"), to: "../../blobs/weights")
+        try link(local.appending(path: "snapshots/a/weights"), to: "../../blobs/weights")
         try write(Data(repeating: 0, count: 23), root.appending(path: "blobs/common"))
-        try write(broken, first.appending(path: "snapshots/a/config.json"))
-        try write(oversized, second.appending(path: "snapshots/a/config.json"))
+        try write(Data(repeating: 0, count: 13), first.appending(path: "snapshots/a/config.json"))
         try link(first.appending(path: "blobs"), to: "../blobs")
-        try link(first.appending(path: "snapshots/a/weights-q4.gguf"), to: "../../blobs/common")
-        try link(second.appending(path: "snapshots/a/weights.gguf"), to: "../../../blobs/common")
-        try link(first.appending(path: "snapshots/a/model_index.json"), to: hostile.path)
+        try link(first.appending(path: "snapshots/a/weights"), to: "../../blobs/common")
+        try link(second.appending(path: "snapshots/a/weights"), to: "../../../blobs/common")
+        try write(Data([1, 2]), workspace.appending(path: "outside"))
+        try link(first.appending(path: "snapshots/a/redirect"), to: workspace.appending(path: "outside").path)
         try link(root.appending(path: "models--fixture--alias"), to: local.path)
 
-        let supported = root.appending(path: "models--Tongyi-MAI--Z-Image-Turbo")
-        try write(Data(repeating: 0, count: 13), supported.appending(path: "weights.safetensors"))
         let cache = HuggingFaceCache(root: root)
-        let snapshot = try await cache.scan(catalog: [CatalogModel(model: "Tongyi-MAI/Z-Image-Turbo", revision: "fixture")])
-        XCTAssertEqual(snapshot.repositories.count, 4)
-        let otherBytes = UInt64(config.count + 11 + 23 + broken.count + oversized.count)
-        XCTAssertEqual(snapshot.bytes, otherBytes + 13)
-        XCTAssertEqual(snapshot.otherModelBytes, otherBytes)
-        let summaries = Dictionary(uniqueKeysWithValues: snapshot.repositories.map { ($0.model, $0) })
-        let language = try XCTUnwrap(summaries["fixture/local"])
-        XCTAssertEqual(language.type, "Language model")
-        XCTAssertEqual(language.format, "Safetensors")
-        XCTAssertEqual(language.precision, "4-bit")
-        let shared = try XCTUnwrap(summaries["fixture/first"])
-        XCTAssertEqual(shared.type, "Language model (GGUF)")
-        XCTAssertEqual(shared.format, "GGUF")
+        let catalog = ["fixture/first", "fixture/alias"].map { CatalogModel(model: $0, revision: "fixture") }
+        let snapshot = try await cache.scan(catalog: catalog)
+        XCTAssertEqual(snapshot.repositories.map(\.model), ["fixture/first"])
+        XCTAssertEqual(snapshot.bytes, 11 + 23 + 13)
+        let shared = try XCTUnwrap(snapshot.repositories.first)
         XCTAssertEqual(shared.sharedBytes, 23)
-        XCTAssertEqual(shared.removableBytes, UInt64(broken.count))
-        XCTAssertEqual(summaries["fixture/second"]?.type, "Language model (GGUF)")
+        XCTAssertEqual(shared.removableBytes, 13)
 
         let trash = workspace.appending(path: "trash")
         XCTAssertThrowsError(try cache.trash(shared, activeModel: "fixture/first") { _ in
@@ -506,7 +548,7 @@ final class ContractTests: XCTestCase {
         })
         try cache.trash(shared, activeModel: nil) { try FileManager.default.moveItem(at: $0, to: trash) }
         XCTAssertTrue(files.fileExists(atPath: trash.path))
-        XCTAssertTrue(files.fileExists(atPath: second.appending(path: "snapshots/a/weights.gguf").path))
+        XCTAssertTrue(files.fileExists(atPath: second.appending(path: "snapshots/a/weights").path))
         try link(first, to: second.path)
         XCTAssertThrowsError(try cache.trash(shared, activeModel: nil) { _ in
             XCTFail("A symlink substituted after scanning must not be moved.")
@@ -514,34 +556,9 @@ final class ContractTests: XCTestCase {
         XCTAssertTrue(files.fileExists(atPath: second.path))
     }
 
-    func testCacheClassifiesVersionedFamiliesAndShowsRepositoriesWithModelFilesFirst() async throws {
-        let files = FileManager.default
-        let root = files.temporaryDirectory.appending(path: UUID().uuidString)
-        defer { try? files.removeItem(at: root) }
-        func write(_ repository: String, _ path: String, _ bytes: Data) throws {
-            let url = root.appending(path: "models--fixture--\(repository)/snapshots/revision/\(path)")
-            try files.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-            try bytes.write(to: url)
-        }
-        try write("qwen", "config.json", Data(#"{"model_type":"qwen3_5","architectures":["Qwen3_5ForConditionalGeneration"]}"#.utf8))
-        try write("qwen", "weights.safetensors", Data(repeating: 0, count: 120))
-        try write("metadata", "README.md", Data("---\npipeline_tag: text-to-image\n---\n".utf8))
-        try write("metadata", "tokenizer.json", Data(repeating: 0, count: 2000))
-        try write("audio", "whisper.gguf", Data([0, 0]))
-        try write("image", "model.gguf", Data([0]))
-        try write("image", "README.md", Data("---\npipeline_tag: image-to-image\n---\n".utf8))
-        try write("unknown", "model.safetensors", Data([0]))
-
-        let rows = try await HuggingFaceCache(root: root).scan().repositories
-        XCTAssertEqual(rows.first?.model, "fixture/qwen")
-        XCTAssertEqual(rows.first?.type, "Language model")
-        XCTAssertEqual(rows.last?.model, "fixture/metadata")
-        XCTAssertEqual(rows.last?.hasModelFiles, false)
-        XCTAssertEqual(rows.first { $0.model == "fixture/audio" }?.type, "Audio model")
-        XCTAssertEqual(rows.first { $0.model == "fixture/image" }?.type, "Image model")
-        XCTAssertEqual(rows.first { $0.model == "fixture/unknown" }?.type, "Unknown type")
-        XCTAssertEqual(try XCTUnwrap(ModelVolumeSpace.read(at: root)).volume,
-                       ModelVolumeSpace.read(at: root.appending(path: "not-created"))?.volume)
+    func testFreeSpaceUsesAnExistingParent() {
+        let missing = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        XCTAssertNotNil(ModelVolumeSpace.read(at: missing))
     }
 
     func testPromptHistoryKeepsRepeatedImagesAndCapsEntries() throws {

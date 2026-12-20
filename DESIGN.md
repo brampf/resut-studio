@@ -29,7 +29,7 @@ tabs. This design gives the window to the image and shows each control where it 
    such as a smaller size.
 6. **Models in plain terms.** Each model has one readiness label and its file
    location. The main action for a missing online model is **Download…**.
-   A separate, small control offers optional smaller versions. Show each shared
+   The model’s More menu offers optional smaller versions. Show each shared
    model’s size separately from Resut storage.
 7. **The eye.** A closed papercut eyelid, after the app icon, appears in empty states. It
    opens with the job's progress. A standard progress bar and text carry the information.
@@ -49,7 +49,7 @@ is a value in More Options. Guidance appears only when supported. Switching
 models retains the typed prompt. Unavailable history models restore the
 prompt without applying their controls to another model.
 
-The menu and Models share short descriptions of speed and image quality.
+The model picker’s help repeats the observation at the top of each model’s entry.
 New model settings start at 1024 × 1024 when the limits allow it.
 Saved sizes take precedence. The FLUX 3 seed caption appears with the
 seed field only while Keep the same seed is on.
@@ -79,12 +79,10 @@ keyboard commands. The offline design sample predates this change.
 - FLUX 3 has two steps. Link to the model page to accept the terms, then
   offer **Copy Command** for the user to run in Terminal. End with
   “Resut finds the model automatically.”
-- **Create smaller version…** opens a segmented choice of remaining 8-bit
+- **Create smaller version…** in the More menu opens a choice of remaining 8-bit
   and 4-bit versions. Show size, free space and the tradeoff between lower
   memory use and image quality. Omit download details for a local conversion.
   Keep any required restart consent.
-- **Other models on this Mac** groups unrelated cache entries under
-  **Not used by Resut**. The all-apps cache total stays in Storage settings.
 - Verification keeps the prompt editable. A slow check shows progress and
   Cancel. A failed or cancelled check offers a retry. Returning to Studio
   or pressing Command-R in Models rechecks availability. Loading and unloading
@@ -95,6 +93,37 @@ keyboard commands. The offline design sample predates this change.
 
 See [S13 scenes](docs/validation/S13-cached-models.md) for both appearances.
 The [S12 scenes](docs/validation/S12-new-models.md) still cover FLUX 3 generation.
+
+## S14 model information
+
+The owner approved these changes on 2026-12-20 for 0.3.0. Keep the S10
+grouped form and S13 readiness and storage rules. Models lists only the
+Engine catalog. Storage settings retain the cache location and total across
+apps. Studio no longer reads model cards or configurations from that cache.
+
+- Keep the name, status and native ellipsis menu on the first line. Follow
+  with one practical observation, then short aligned lines for speed in
+  tests, the largest fitting preset, prompt length and image use. Keep the
+  file location and size beneath them. Use system text styles and colors.
+- Format prompt counts using the current locale. Show “16,384 characters”
+  or “8,192 tokens, roughly 6,000 words” for the tested releases in US
+  English. Explain counting rules in the tooltip and VoiceOver hint.
+- Compare to FLUX.2 klein without predicting a duration. The live size
+  estimate uses the model’s preferred ready version. Give the preset
+  name and dimensions, plus the version when there is a choice. Omit the
+  estimate without a running Engine and a reported budget.
+- Keep the FLUX 3 image-use summary short. Explain how affiliates count
+  toward the revenue limit in its tooltip and VoiceOver hint. Place the
+  native license link beside the summary when it fits or directly below.
+  Let the card grow with the text. Keep model-specific claims tied to the
+  tested revision. A new model or revision gets its name and publisher,
+  plus whatever limits the Engine supplies.
+- Name the menu **More actions for** followed by the model name for
+  VoiceOver. Put **Create smaller version…** first when available and
+  separate file removal actions with a divider. Keep the existing sheet,
+  consent, keyboard activation and cancellation behavior.
+
+See [S14 evidence and scenes](docs/validation/S14-model-info.md).
 
 ## Look
 

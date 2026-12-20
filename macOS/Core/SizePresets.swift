@@ -9,6 +9,21 @@ public struct SizePreset: Identifiable {
 
     public static let likelyRefusal = "The Engine is likely to refuse this size at its current budget."
 
+    /// The square describes an area budget, not a limit on the longer side.
+    /// Use the selected version's own estimate. The model-level estimate is
+    /// valid only for the primary version.
+    public static func largestFitting(_ model: ModelCapability, precision: String? = nil) -> Self? {
+        guard model.canGenerate, let version = model.conversion(precision: precision),
+              let side = version.admissibleMaxSquare ??
+                (model.precision.first == version.precision ? model.admissibleMaxSquare : nil),
+              side > 0 else { return nil }
+        // choices already enforces the grid, both axes and any advertised pixel cap.
+        let area = Double(side) * Double(side)
+        return choices(for: model)
+            .filter { Double($0.width) * Double($0.height) <= area }
+            .max { $0.width * $0.height < $1.width * $1.height }
+    }
+
     public static func qualityNote(for model: ModelCapability, width: Int, height: Int) -> String? {
         guard model.model == "Tongyi-MAI/Z-Image-Turbo" else { return nil }
         switch (width, height) {

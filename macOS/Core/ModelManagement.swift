@@ -41,13 +41,20 @@ public struct CatalogModel: Codable, Identifiable, Equatable, Sendable {
     public static let flux3 = "black-forest-labs/flux-3-image-klein"
     public var isFlux3: Bool { model.lowercased() == Self.flux3 }
 
-    public var summary: String {
-        switch model.lowercased() {
-        case Self.flux3: "Slower, with extra precision for detailed scenes and lettering. Uses about 20 GB of memory."
-        case "black-forest-labs/flux.2-klein-4b": "Fastest in our tests. A good choice for QHD images."
-        case "tongyi-mai/z-image-turbo": "Slower than FLUX.2 klein. At QHD, fine detail can break down near the edges."
-        default: "Image model from \(model.split(separator: "/").first.map(String.init) ?? model)."
+    public var information: ModelInformation? { ModelInformation(rawValue: id) }
+
+    public var highlights: String {
+        information?.highlights ?? "Image model from \(model.split(separator: "/").first.map(String.init) ?? model)."
+    }
+
+    public func promptLimit(reportedTokens: Int?, locale: Locale = .autoupdatingCurrent) -> String? {
+        let format = IntegerFormatStyle<Int>.number.locale(locale)
+        if let tokens = reportedTokens ?? (information == .flux3 ? 8_192 : nil) {
+            let estimate = information == .flux3 && tokens == 8_192 ? ", roughly \(6_000.formatted(format)) words" : ""
+            return "\(tokens.formatted(format)) tokens\(estimate)"
         }
+        guard information == .klein || information == .zImage else { return nil }
+        return "\(16_384.formatted(format)) characters"
     }
 
     public var modelPage: URL? { URL(string: "https://huggingface.co/\(model)") }
@@ -59,15 +66,60 @@ public struct CatalogModel: Codable, Identifiable, Equatable, Sendable {
 
     // Full snapshots measured in Engine E5. The on-demand plan prices the actual transfer.
     public var snapshotBytes: UInt64? {
-        switch id {
-        case "black-forest-labs/FLUX.2-klein-4B@e7b7dc27f91deacad38e78976d1f2b499d76a294": 15_980_131_745
-        case "Tongyi-MAI/Z-Image-Turbo@f332072aa78be7aecdf3ee76d5c247082da564a6": 32_848_305_533
+        switch information {
+        case .klein: 15_980_131_745
+        case .zImage: 32_848_305_533
         default: nil
         }
     }
 
     public var supportsSmallerVersions: Bool {
         ["black-forest-labs/flux.2-klein-4b", "tongyi-mai/z-image-turbo"].contains(model.lowercased())
+    }
+}
+
+/// Observations and terms apply to these exact releases. See S14 validation
+/// for the matched sizes, timing boundaries and publisher records.
+public enum ModelInformation: String, Sendable {
+    case klein = "black-forest-labs/FLUX.2-klein-4B@e7b7dc27f91deacad38e78976d1f2b499d76a294"
+    case zImage = "Tongyi-MAI/Z-Image-Turbo@f332072aa78be7aecdf3ee76d5c247082da564a6"
+    case flux3 = "black-forest-labs/flux-3-image-klein@3b767ff9b5261d71645e2ec49d87d298d955238d"
+
+    public var highlights: String {
+        switch self {
+        case .klein: "QHD scenes stayed coherent across the whole image in our tests."
+        case .zImage: "Fine detail can break down near the edges at QHD."
+        case .flux3: "A strong choice for lettering and detailed scenes. Describe the whole scene."
+        }
+    }
+
+    public var speed: String {
+        switch self {
+        case .klein: "Fastest of the three"
+        case .zImage: "About 3 times as long as FLUX.2 klein"
+        case .flux3: "About 10 times as long as FLUX.2 klein"
+        }
+    }
+
+    public var imageUse: String {
+        switch self {
+        case .klein, .zImage: "Commercial use allowed."
+        case .flux3: "Mostly non-commercial. Commercial images require annual revenue under US$5 million."
+        }
+    }
+
+    public var licenseTitle: String {
+        self == .flux3 ? "Read the FLUX Kommunity License" : "Apache 2.0"
+    }
+
+    public var licenseURL: URL {
+        switch self {
+        case .zImage:
+            // The pinned card declares Apache 2.0 but contains no separate license file.
+            URL(string: "https://www.apache.org/licenses/LICENSE-2.0")!
+        case .klein, .flux3:
+            URL(string: "https://huggingface.co/" + rawValue.replacingOccurrences(of: "@", with: "/blob/") + "/LICENSE.md")!
+        }
     }
 }
 

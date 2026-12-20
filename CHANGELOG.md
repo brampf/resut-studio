@@ -7,6 +7,11 @@ and macOS 27 or later. There are no binaries or updater.
 
 - Requires Resut Engine `>=0.3.0, <0.4.0` with CLI and discovery revision 1.
   Studio identifies older builds and asks you to select a compatible one.
+- Models shows only supported models. Compare speed, strengths, limitations,
+  prompt length and image-use terms, with links to the licenses. A running
+  Engine supplies the limits for the largest fitting preset on this Mac.
+- **Create smaller version…** is in the model’s More menu. Storage settings
+  still show the location and total size of the shared cache.
 - Verified FLUX.2 klein, Z-Image Turbo and FLUX 3 Image Klein snapshots in
   the shared Hugging Face cache are ready to use directly. The Models window
   no longer asks you to import or convert them. Earlier Engine builds need

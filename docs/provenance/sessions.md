@@ -290,3 +290,39 @@ eec009e1a2d7db16d566110f38c2c6dd651f96d1d6443c184e3313b3c175936f  docs/adr/0026-
   identifies both references, tests and limits. No implementation source
   from the Engine or third-party targets, research corpus or new research
   handoff was used. No exposure reported.
+
+## 2026-12-20 · S14 model information
+
+- Role IMPLEMENTATION. The owner supplied the three approved changes for
+  the unpublished 0.3.0 and the review constraints. Studio inputs included
+  `059b369`, project instructions, plan, requirements, design, ADRs 0008
+  and 0009, README, changelog, session and validation records, the offline
+  design sample, Studio and Core code, mock CLI, tests, fixtures, review
+  launcher and build configuration.
+- Engine inputs were public documentation and schemas at
+  `687134b5f843690a9a2ffa22ad32298ed6e93e73`. Searches included published
+  validation, ADR and specification excerpts on prompt handling. SHA-256
+  values for the principal records and specifications follow.
+
+```text
+a6c0287502eb36a893ca1455923603bad1f45c0ebbedf103b252e7dca58a1d5c  docs/validation/P4-qhd.md
+3dbd1dee52c05e433068861ad2d1d163238b315de22281902d0fa41350476bf1  docs/validation/N5-flux3-sizes.md
+af0248f1575aec0e24c2e8d7a9a71f1596c72fb1607968df6f62e16196fd374b  docs/validation/N4-flux3-inference.md
+70f0b2a46c970ad5c087267482bf0764a5a254e7546ac7c5d7cece8e81e306f2  docs/validation/0.3.0-release-notes.md
+5383be116b36abb8a146e9fe390d399342e6aaf02d8ffbd5165345366f486f64  docs/validation/E5-cache.md
+7b9e4eb377bf933b48006a2ba7c408654c8ecab79b565380609d1d8587b0cd95  docs/adr/0029-flux3-prompt-length.md
+7a3f29633eb5599d3f4c18d38a3fbd8662ff82430ea4b15f48672d55babcf750  docs/provenance/license-inventory.md
+fee8efe690ebdfac3e8346d9ab9aa5a94381c4cf276fe604548005a27a1eb901  schemas/README.md
+c86edfdcc3b5b0d24dfffec331ead0c3f7f598299bf18052587d9731f0858c2d  docs/specs/flux2-klein-4b.md
+2430f8aea7bff7dd99965cc3fa92a7b7c6d19543c3f86ec8097682002413ba06  docs/specs/z-image-turbo.md
+```
+
+- Checked public publisher cards and license terms for the pinned releases
+  and the Apache 2.0 text. [S14 validation](../validation/S14-model-info.md)
+  records the links, comparisons, checks and limits. The existing Engine
+  [fixture inventory](../../tests/fixtures/engine/v1/SOURCE.md) is unchanged.
+  No new research handoff, research corpus, third-party target source or
+  Engine implementation source was used. No exposure reported.
+- Checks used isolated mock data and native builds. No GPU, live Engine,
+  personal cache or preferences, running Studio app or UI automation was
+  accessed. The working tree awaits owner and independent review.

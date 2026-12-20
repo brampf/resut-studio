@@ -227,15 +227,50 @@ final class StudioJourneys: XCTestCase {
         let models = modelsWindow
         try wait("Three ready models point to the shared cache") {
             self.staticText(in: models, containing: "Shared Hugging Face cache").exists &&
-                models.buttons["Create smaller version of FLUX.2 klein"].isEnabled &&
-                models.buttons["Create smaller version of Z-Image Turbo"].exists &&
+                self.modelActions("FLUX.2 klein").exists && self.modelActions("FLUX.2 klein").isEnabled &&
+                self.modelActions("Z-Image Turbo").exists && self.modelActions("FLUX 3 Image Klein").exists &&
                 self.staticText(in: models, containing: "FLUX 3 Image Klein").exists
         }
         XCTAssertFalse(models.buttons["Download FLUX.2 klein"].exists)
         XCTAssertFalse(models.buttons["Remove FLUX.2 klein Full quality"].exists)
-        XCTAssertFalse(models.buttons["Create smaller version of FLUX 3 Image Klein"].exists)
+        XCTAssertFalse(models.buttons["Create smaller version…"].exists)
+        XCTAssertFalse(self.modelFact("Up to QHD").exists)
+        XCTAssertTrue(self.modelFact("About 3 times").exists)
+        XCTAssertTrue(self.modelFact("About 10 times").exists)
+        XCTAssertFalse(models.staticTexts["For Resut"].exists)
+        XCTAssertTrue(modelFact("\(16_384.formatted()) characters").exists)
+        XCTAssertTrue(modelFact("\(8_192.formatted()) tokens, roughly \(6_000.formatted()) words").exists)
+        XCTAssertTrue(modelFact("Mostly non-commercial.").exists)
+        XCTAssertTrue(models.links["FLUX.2 klein license, Apache 2.0"].exists)
+        let license = models.links["FLUX 3 Image Klein license, Read the FLUX Kommunity License"]
+        try wait("The entire FLUX 3 license link is visible") {
+            license.exists && license.isHittable && models.frame.contains(license.frame)
+        }
+        let actions = modelActions("FLUX 3 Image Klein")
+        try wait("FLUX 3 file actions are ready") { actions.isEnabled && actions.isHittable }
+        actions.click()
+        try wait("FLUX 3 offers only shared file management") { self.app.menuItems["Move to Trash…"].exists }
+        XCTAssertFalse(app.menuItems["Create smaller version…"].exists)
+        app.typeKey(.escape, modifierFlags: [])
         XCTAssertFalse(files.fileExists(atPath: profile.appending(path: "store").path))
         capture(models, named: "Shared models")
+    }
+
+    func testModelEstimatesOnASmallerMac() throws {
+        try launch(scenario: "models-info-small", connected: true, review: true)
+        try wait("The initial inventory is ready") { self.modelActions("FLUX.2 klein").exists }
+        try engineCommand("Start Engine")
+        let models = modelsWindow
+        try wait("The Engine reports different fitting presets") {
+            self.modelFact("Up to QHD").exists &&
+                self.modelFact("Up to Large (1024 × 1024)").exists
+        }
+        capture(models, named: "Model information on a smaller Mac")
+        try engineCommand("Stop Engine")
+        try wait("Stopping the Engine removes the estimates") {
+            !self.modelFact("Up to QHD").exists &&
+                !self.modelFact("Up to Large").exists
+        }
     }
 
     func testIncompleteOffersOnlyTheMissingFiles() throws {
@@ -310,7 +345,10 @@ final class StudioJourneys: XCTestCase {
         try wait("The Engine started once") { (try? String(contentsOf: starts, encoding: .utf8)) == "1" }
         app.typeKey("m", modifierFlags: [.command, .shift])
         let models = modelsWindow
-        let smaller = models.buttons["Create smaller version of FLUX.2 klein"]
+        let actions = modelActions("FLUX.2 klein")
+        try wait("Model actions are available") { actions.exists && actions.isEnabled && actions.isHittable }
+        actions.click()
+        let smaller = app.menuItems["Create smaller version…"]
         try wait("A smaller version is optional") { smaller.exists && smaller.isEnabled && smaller.isHittable }
         smaller.click()
         let sheet = app.sheets.containing(.button, identifier: "Create").firstMatch
@@ -393,7 +431,7 @@ final class StudioJourneys: XCTestCase {
         }
         panel(containingButton: "Download").buttons["Download"].click()
         try wait("The shared version is ready without a private conversion") {
-            models.buttons["Create smaller version of FLUX.2 klein"].isEnabled &&
+            self.modelActions("FLUX.2 klein").exists && self.modelActions("FLUX.2 klein").isEnabled &&
                 !downloadRow.exists && !resume.exists && !self.files.fileExists(atPath: store.appending(path: "partial").path)
         }
         XCTAssertFalse(files.fileExists(atPath: store.appending(path: "installed").path))
@@ -464,6 +502,15 @@ final class StudioJourneys: XCTestCase {
         if dialog.exists { return dialog }
         // A standalone NSSavePanel can appear as a window instead of a sheet.
         return app.windows.containing(.button, identifier: name).firstMatch
+    }
+
+    private func modelFact(_ text: String) -> XCUIElement {
+        modelsWindow.descendants(matching: .any)
+            .matching(NSPredicate(format: "label CONTAINS %@ OR value CONTAINS %@", text, text)).firstMatch
+    }
+
+    private func modelActions(_ name: String) -> XCUIElement {
+        modelsWindow.descendants(matching: .any).matching(identifier: "More actions for \(name)").firstMatch
     }
 
     private func modelPopup() -> XCUIElement? {

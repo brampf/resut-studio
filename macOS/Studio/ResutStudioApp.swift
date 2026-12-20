@@ -18,7 +18,7 @@ struct ResutStudioApp: App {
         .commands { StudioCommands(studio: studio) }
 
         Window("Models", id: "models") { ModelsView(studio: studio).preferredColorScheme(studio.reviewAppearance) }
-            .defaultSize(width: 740, height: 690)
+            .defaultSize(width: studio.reviewSmallWindow ? 620 : 740, height: studio.reviewSmallWindow ? 470 : 690)
 
         Settings {
             StudioSettings(studio: studio).preferredColorScheme(studio.reviewAppearance)

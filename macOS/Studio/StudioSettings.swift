@@ -246,25 +246,9 @@ struct StudioSettings: View {
     }
 }
 
-struct DisclosureRowStyle: DisclosureGroupStyle {
-    let spokenLabel: String
-
-    func makeBody(configuration: Configuration) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            DisclosureRow(isExpanded: configuration.$isExpanded, label: configuration.label,
-                          spokenLabel: spokenLabel)
-            if configuration.isExpanded {
-                configuration.content
-            }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-    }
-}
-
 struct DisclosureRow<Label: View>: View {
     @Binding var isExpanded: Bool
     let label: Label
-    var spokenLabel: String? = nil
 
     var body: some View {
         Button {
@@ -287,11 +271,7 @@ struct DisclosureRow<Label: View>: View {
             DisclosureGroup(isExpanded: $isExpanded) {
                 EmptyView()
             } label: {
-                if let spokenLabel {
-                    Text(spokenLabel)
-                } else {
-                    label
-                }
+                label
             }
             .disclosureGroupStyle(.automatic)
         }
