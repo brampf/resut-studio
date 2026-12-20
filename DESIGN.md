@@ -21,15 +21,16 @@ tabs. This design gives the window to the image and shows each control where it 
    precision, aspect ratio and size, and more options. Return or Command-Return creates an
    image. The only tinted button is **Create**, which becomes **Cancel** while working.
 3. **The Engine stays in the background.** Creating an image starts a stopped Engine.
-   Installed models are listed while it is stopped. Status, Stop and build details live
+   Ready models are listed while it is stopped. Status, Stop and build details live
    in Settings and an Engine menu. The window subtitle says what is happening.
 4. **History brings an image back.** Selecting an entry restores the prompt and settings and
    shows its image. New Image clears the canvas.
 5. **Problems offer the way out.** A message sits above the prompt field with one action,
    such as a smaller size.
-6. **Models in plain terms.** Each supported model lists its precisions with size and one
-   action. A single confirmation covers space, transfer and the Engine restart. Files of
-   other apps sit in a collapsed group.
+6. **Models in plain terms.** Each model has one readiness label and its file
+   location. The main action for a missing online model is **Download…**.
+   A separate, small control offers optional smaller versions. Show each shared
+   model’s size separately from Resut storage.
 7. **The eye.** A closed papercut eyelid, after the app icon, appears in empty states. It
    opens with the job's progress. A standard progress bar and text carry the information.
 
@@ -41,7 +42,7 @@ caption about detail towards the right or bottom edge.
 
 ## S12 model controls
 
-The model menu has one item for a single installed conversion and a group
+The model menu has one item for one ready version and a group
 of choices when several are available. Size, steps, guidance, precision
 and seed options belong to the selected model revision. A fixed step count
 is a value in More Options. Guidance appears only when supported. Switching
@@ -59,13 +60,41 @@ and size details. The canvas keeps the stage, progress and elapsed clock
 during long jobs. Cancel stays in the prompt bar. Viewing history during
 a run keeps the stage and clock there too. No finish time is predicted.
 
-The existing Models confirmation shows local-only instructions, a publisher
-link, the required revision and space. Cache import and folder selection
-replace the transfer action. Verification and conversion use the same
-progress row and stop consent as other installations.
+## S13 cached models
 
-The [S12 review scenes](docs/validation/S12-new-models.md) cover the model
-menu, ready state, import, refusals, slow progress and a finished image.
+The owner’s 2026-12-20 decision updates the Models flow in the selected S10
+design. Keep the grouped form, semantic colors, native controls, menu and
+keyboard commands. The offline design sample predates this change.
+
+- A checkmark and **Ready** cover shared full quality and private versions.
+  Show their locations and sizes. Cached files have only **Move to Trash…**
+  with the shared-use warning. Each private version has **Remove…**.
+- **Not downloaded** shows the full size and **Download…** for FLUX.2 and
+  Z-Image. The plan gives the actual transfer and space. Its terms link
+  exposes the revision in help. **Add from Link** checks full quality.
+- **Incomplete** offers **Download Missing Files…** without a size estimate.
+  If a file conflicts with the pin, explain why the user must move the model
+  to the Trash and download it again. Keep the existing confirmation.
+  **Can’t be read** keeps the Engine diagnostic and offers **Refresh**.
+- FLUX 3 has two steps. Link to the model page to accept the terms, then
+  offer **Copy Command** for the user to run in Terminal. End with
+  “Resut finds the model automatically.”
+- **Create smaller version…** opens a segmented choice of remaining 8-bit
+  and 4-bit versions. Show size, free space and the tradeoff between lower
+  memory use and image quality. Omit download details for a local conversion.
+  Keep any required restart consent.
+- **Other models on this Mac** groups unrelated cache entries under
+  **Not used by Resut**. The all-apps cache total stays in Storage settings.
+- Verification keeps the prompt editable. A slow check shows progress and
+  Cancel. A failed or cancelled check offers a retry. Returning to Studio
+  or pressing Command-R in Models rechecks availability. Loading and unloading
+  keep the model ready. Hold the model and version through creation, then
+  announce any fallback or offer Models if none remain.
+- If an older Engine cannot report shared files and no model is ready,
+  show **Update the Engine** and **Open Settings…** in the main window.
+
+See [S13 scenes](docs/validation/S13-cached-models.md) for both appearances.
+The [S12 scenes](docs/validation/S12-new-models.md) still cover FLUX 3 generation.
 
 ## Look
 

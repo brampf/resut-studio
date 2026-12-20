@@ -7,9 +7,21 @@ and macOS 27 or later. There are no binaries or updater.
 
 - Requires Resut Engine `>=0.3.0, <0.4.0` with CLI and discovery revision 1.
   Studio identifies older builds and asks you to select a compatible one.
-- The Models window lists the Engine catalog. Import FLUX 3 Image Klein from an
-  authorized Hugging Face cache or snapshot folder after reviewing the
-  publisher terms, space requirements and verification steps.
+- Verified FLUX.2 klein, Z-Image Turbo and FLUX 3 Image Klein snapshots in
+  the shared Hugging Face cache are ready to use directly. The Models window
+  no longer asks you to import or convert them. Earlier Engine builds need
+  direct cache support for the new model controls.
+- Models checks again when Studio becomes active. Loading and unloading
+  leave models ready. Studio keeps the selected model and version through
+  creation, then reports any change. An older Engine with no usable model
+  now leads directly to Settings.
+- Models separates Resut storage from shared files. **Not downloaded**,
+  **Incomplete** and **Can’t be read** have distinct next steps. Download
+  missing files, refresh after fixing access or review a conflicting model
+  before moving it to the Trash.
+- FLUX 3 offers a link to the terms and a command to copy into Terminal.
+  Local 8-bit and 4-bit plans for FLUX.2 and Z-Image explain the memory
+  and image quality tradeoff without download details.
 - Compare models and keep separate settings for each revision. New settings
   start at 1024 × 1024 when supported. FLUX 3 uses 16 fixed steps and no
   guidance. Its presets include QHD, with the same pixel cap as the other models.

@@ -853,6 +853,16 @@
         "profile": {
           "$ref": "#/$defs/Profile"
         },
+        "source": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ModelSource"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "state": {
           "$ref": "#/$defs/ModelState"
         },
@@ -1573,6 +1583,13 @@
         }
       ]
     },
+    "ModelSource": {
+      "type": "string",
+      "enum": [
+        "engine_store",
+        "hugging_face_cache"
+      ]
+    },
     "ModelState": {
       "type": "string",
       "enum": [
@@ -1587,6 +1604,16 @@
     "ModelSummary": {
       "type": "object",
       "properties": {
+        "cache_bytes": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Count"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "installed_precisions": {
           "type": [
             "array",

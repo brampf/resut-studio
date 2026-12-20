@@ -17,6 +17,7 @@ final class StudioModel {
     private var historyStore: PromptHistory?
     private(set) var history: [PromptHistoryEntry] = []
     private(set) var historyError: String?
+    private(set) var modelNotice: String?
     private(set) var historyRestoreNotice: String?
     private(set) var imageSelection = ImageSelection()
     private(set) var openingHistory = false
@@ -87,15 +88,16 @@ final class StudioModel {
         reviewRoot == nil ? nil : ProcessInfo.processInfo.environment["RESUT_STUDIO_REVIEW_SCENE"]
     }
 
-    var reviewImportModel: CatalogModel? {
-        guard let scene = reviewScene, ["models-flux3", "models-flux3-import"].contains(scene),
-              client != nil, models.installed != nil, !models.locksConfiguration else { return nil }
-        return models.catalog.first(where: \.isFlux3)
-    }
-
     func populateReviewScene() async {
         if reviewScene == "models-checking" {
             prompt = "A red fox sitting in fresh snow at sunrise, soft light"
+            return
+        }
+        if reviewScene == "disappearing" {
+            await models.waitForInventory()
+            prompt = "A red fox sitting in fresh snow at sunrise, soft light"
+            try? await Task.sleep(for: .seconds(2))
+            models.checkStore(using: self)
             return
         }
         let sizeScenes = [
@@ -106,13 +108,14 @@ final class StudioModel {
             "size-memory": ("2016", "2016")
         ]
         guard let scene = reviewScene, !needsEngine,
-              sizeScenes[scene] != nil || scene.hasPrefix("flux3-") || ["result", "generating", "error", "models-installing"].contains(scene) else { return }
+              sizeScenes[scene] != nil || scene.hasPrefix("flux3-") || ["result", "generating", "error", "models-downloading"].contains(scene) else { return }
         let deadline = ContinuousClock.now.advanced(by: .seconds(5))
         while client == nil || connecting {
             guard !Task.isCancelled, ContinuousClock.now < deadline else { return }
             try? await Task.sleep(for: .milliseconds(50))
         }
-        if scene == "models-installing" {
+        await models.waitForInventory()
+        if scene == "models-downloading" {
             models.choose(nil)
             models.source = "black-forest-labs/FLUX.2-klein-4B"
             await models.prepare(using: self)
@@ -120,6 +123,7 @@ final class StudioModel {
             return
         }
         await start()
+        await models.waitForInventory()
         guard selectedModel != nil else { return }
         prompt = "A red fox sitting in fresh snow at sunrise, soft light"
         if scene.hasPrefix("flux3-") {
@@ -154,7 +158,8 @@ final class StudioModel {
     private var connectionError: String?
     var selectionError: String? { selection.failure?.localizedDescription ?? connectionError }
     private(set) var connecting = false
-    private(set) var generating = false
+    private var inventoryUpdates = ModelInventoryUpdates()
+    var generating: Bool { inventoryUpdates.generating }
     private(set) var cancelling = false
     private(set) var jobID: String?
     private(set) var message: String?
@@ -176,6 +181,7 @@ final class StudioModel {
     var modelID: String? {
         didSet {
             guard oldValue != modelID, let model = selectedModel, model.id == modelID else { return }
+            modelNotice = nil
             settings = preferences.settings(for: model, live: capabilities != nil)
             historyRestoreNotice = nil
         }
@@ -188,30 +194,27 @@ final class StudioModel {
         }
     }
 
-    func syncModelSelection() {
-        if let model = selectedModel, modelID != model.id { modelID = model.id }
-    }
-
     var availableModels: [ModelCapability] {
-        capabilities?.models ?? (models.installed ?? []).map(ModelCapability.whileStopped)
+        capabilities?.models ?? (models.inventory ?? []).map(ModelCapability.whileStopped)
     }
     var selectedModel: ModelCapability? {
-        availableModels.first { $0.id == modelID && $0.canGenerate } ?? availableModels.first(where: \.canGenerate)
+        availableModels.first { $0.id == modelID && $0.canGenerate }
     }
     var busy: Bool { connecting || generating || cancelling || modelMaintenance }
     var needsEngine: Bool { configuration.cliPath.isEmpty }
     var needsModel: Bool {
+        guard models.inventoryCheck != .checking, !connecting, models.inventoryCheck != .failed else { return false }
         if let capabilities { return !capabilities.models.contains(where: \.canGenerate) }
-        return models.installed.map { !$0.contains(where: \.ready) } ?? false
+        return models.inventory.map { !$0.contains(where: \.ready) } ?? false
     }
 
     var initialModelCheck: ModelInventoryCheck {
         guard client != nil, !connecting else { return .idle }
-        return models.inventoryCheck.initialStatus(hasInventory: capabilities != nil || models.installed != nil)
+        return models.inventoryCheck.initialStatus(hasInventory: selectedModel != nil)
     }
 
     func retryModelCheck() {
-        if let client { models.checkStore(client) }
+        models.checkStore(using: self)
     }
 
     var selectedPrecision: String? {
@@ -222,6 +225,7 @@ final class StudioModel {
         set {
             guard let model = selectedModel, let newValue,
                   model.selectablePrecisions.contains(where: { $0.precision == newValue }) else { return }
+            modelNotice = nil
             preferredPrecisions[model.id] = newValue
             preferences.saveModelPrecisions(preferredPrecisions)
         }
@@ -242,7 +246,7 @@ final class StudioModel {
             return "Wait for Engine maintenance to finish before creating."
         }
         if selectedModel == nil, initialModelCheck == .idle {
-            return "Install a model to create an image."
+            return "Choose a ready model to create an image."
         }
         return nil
     }
@@ -332,13 +336,12 @@ final class StudioModel {
             if let client = checked.client {
                 do {
                     daemon = try await client.status()
-                    if daemon?.state == .ready { updateCapabilities(try await client.capabilities()) }
                 } catch {
                     if !Task.isCancelled { connectionError = error.localizedDescription }
                 }
             }
             selection = checked
-            if let client = checked.client { models.checkStore(client) }
+            if checked.client != nil { models.checkStore(using: self) }
         } catch {
             if !Task.isCancelled {
                 selection = .unavailable(.unavailable(error.localizedDescription))
@@ -404,16 +407,16 @@ final class StudioModel {
         if status.state == .stopped { capabilities = nil }
     }
 
-    func refreshServingModels() async {
-        guard let client, !connecting, !generating else { return }
-        let revision = connectionRevision
-        guard let status = try? await client.status(), revision == connectionRevision else { return }
-        daemon = status
-        if status.state == .ready, let latest = try? await client.capabilities(), revision == connectionRevision {
-            updateCapabilities(latest)
-        } else if status.state == .stopped {
-            capabilities = nil
-        }
+    func becameActive() async {
+        await refreshSelectionIfNeeded()
+        guard !connecting, !models.locksConfiguration, !models.checkingStore else { return }
+        await models.recheck(using: self)
+    }
+
+    func applyInventory(_ inventory: ModelInventory) {
+        daemon = inventory.status
+        connectionError = nil
+        updateModels(inventory.capabilities, rows: inventory.rows)
     }
 
     func monitorEngine() async {
@@ -439,28 +442,16 @@ final class StudioModel {
         } catch {
             if revision == connectionRevision, !connecting, !Task.isCancelled {
                 daemon = nil
-                capabilities = nil
+                if !generating { capabilities = nil }
             }
             return
         }
         guard revision == connectionRevision, !connecting, !Task.isCancelled else { return }
-        let refreshCapabilities = status.state == .ready &&
-            (capabilities == nil || status.activeJob != daemon?.activeJob || status.waitingJobs != daemon?.waitingJobs)
+        let changed = status.state != daemon?.state || status.activeJob != daemon?.activeJob ||
+            status.waitingJobs != daemon?.waitingJobs
         daemon = status
-        if status.state == .stopped { capabilities = nil }
-        if refreshCapabilities {
-            do {
-                let latest = try await client.capabilities()
-                if revision == connectionRevision, !connecting {
-                    updateCapabilities(latest)
-                    connectionError = nil
-                }
-            } catch {
-                if revision == connectionRevision, !connecting, !Task.isCancelled {
-                    capabilities = nil
-                    connectionError = error.localizedDescription
-                }
-            }
+        if changed, !generating, !models.locksConfiguration {
+            models.checkStore(using: self)
         }
     }
 
@@ -469,7 +460,6 @@ final class StudioModel {
         guard !busy, let client, daemon?.state == .stopped else { return }
         await lifecycle(retry: { [weak self] in await self?.start() }) {
             daemon = try await client.start()
-            updateCapabilities(try await client.capabilities())
         }
     }
 
@@ -501,8 +491,12 @@ final class StudioModel {
     private func lifecycle(retry: @escaping @MainActor () async -> Void, _ operation: () async throws -> Void) async {
         connecting = true
         connectionRevision += 1
+        models.cancelStoreCheck()
         clearError()
-        defer { connecting = false }
+        defer {
+            connecting = false
+            if !models.checkingStore { models.checkStore(using: self) }
+        }
         do {
             try await operation()
         } catch {
@@ -551,9 +545,10 @@ final class StudioModel {
         let inputSeed = locked ? settings.seed.lowercased() : GenerationRequest.randomSeed()
         let precision = selectedPrecision
         let launch = GenerationLaunch()
+        modelNotice = nil
         generationLaunch = launch
         cancelOnAcknowledgement = false
-        generating = true
+        inventoryUpdates.beginGeneration()
         settings.seed = inputSeed
         imageSelection.select(nil)
         let revision = imageSelection.revision
@@ -568,7 +563,10 @@ final class StudioModel {
         jobState = nil
         message = "Getting ready…"
         defer {
-            generating = false
+            if let latest = inventoryUpdates.endGeneration() {
+                publishModels(latest)
+            }
+            if !models.locksConfiguration { models.checkStore(using: self) }
             startingForCreation = false
             cancelling = false
             generationLaunch = nil
@@ -580,9 +578,10 @@ final class StudioModel {
         do {
             let live = try await client.prepareGeneration(launch) { [weak self] in await self?.showStarting() }
             startingForCreation = false
-            updateCapabilities(live)
+            models.supersedeStoreCheck()
+            updateModels(live, rows: live.models.map(\.inventoryRow))
             guard let serving = live.models.first(where: { $0.id == model.id && $0.canGenerate }) else {
-                throw EngineFailure.input("This model is no longer available. Choose an installed model.")
+                throw EngineFailure.input("This model is no longer available. Check the selection before creating another image.")
             }
             let request = try GenerationRequest(
                 model: serving, prompt: inputPrompt, width: integer(inputWidth, label: "width"),
@@ -902,17 +901,31 @@ final class StudioModel {
         }
     }
 
-    private func updateCapabilities(_ new: Capabilities) {
+    private func updateModels(_ live: Capabilities?, rows: [StoreModel]) {
+        if let latest = inventoryUpdates.receive(live, rows: rows) {
+            publishModels(latest)
+        }
+    }
+
+    private func publishModels(_ latest: ModelInventoryUpdates.Snapshot) {
+        let (live, rows) = latest
         let wasStopped = capabilities == nil
-        capabilities = new
-        if let model = selectedModel, modelID == model.id, wasStopped {
+        let previousID = modelID
+        let previous = selectedPrecision
+        capabilities = live
+        models.receive(rows)
+        let selection = ModelSelection(previousID: modelID, previousPrecision: previous, models: availableModels)
+        if let model = selectedModel, wasStopped, live != nil {
             var values = settings
             let changed = values.reconcile(with: model, live: true)
             settings = values
             if !changed.isEmpty { historyRestoreNotice = "Updated for this model: \(changed.joined(separator: ", "))." }
-        } else {
-            syncModelSelection()
         }
+        modelID = selection.id
+        if selection.id == previousID, let precision = selection.precision, precision != selectedPrecision {
+            selectedPrecision = precision
+        }
+        if let notice = selection.notice { modelNotice = notice }
     }
 
     private func receive(_ event: JobEvent) async {

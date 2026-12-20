@@ -109,14 +109,14 @@ struct StudioSettings: View {
             Section {
                 setting(.modelStore, location: store,
                         standard: EngineConfiguration().modelStoreVolumeLocation,
-                        size: studio.models.installed.map { _ in ModelStorageText.bytes(studio.models.storeBytes) })
+                        size: studio.models.storeBytes.map(ModelStorageText.bytes))
                 setting(.huggingFaceCache, location: cache,
                         standard: HuggingFaceCache.root(environment: [:]),
                         size: studio.models.cache.map { ModelStorageText.bytes($0.bytes) })
             } header: {
                 Text("Locations")
             } footer: {
-                Text("Other apps may use the Hugging Face cache. Studio and the Engine use the same folder.")
+                Text("Other apps may use the Hugging Face cache. Restart the Engine after changing the folder so it uses the same cache as Studio.")
             }
             Section("History") {
                 LabeledContent("Saved prompts and previews") {

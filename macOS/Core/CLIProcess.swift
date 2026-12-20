@@ -79,7 +79,7 @@ public enum EngineFailure: LocalizedError, Sendable {
         case .artifactIntegrity:
             "The exported PNG did not match the Engine’s artifact metadata. Keep the previous image and check the Engine’s stored artifact."
         case .modelFilesChanged:
-            "The local model files changed. Check the link again before installing."
+            "The local model files changed. Check the download plan again."
         case .timeout:
             "The Engine stopped responding. Check its status before trying again."
         case .exitStatus(let code, let unconfirmed):

@@ -65,7 +65,7 @@ private final class StudioAppDelegate: NSObject, NSApplicationDelegate {
     let studio = StudioModel()
 
     func applicationDidBecomeActive(_ notification: Notification) {
-        Task { await studio.refreshSelectionIfNeeded() }
+        Task { await studio.becameActive() }
     }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
@@ -73,8 +73,8 @@ private final class StudioAppDelegate: NSObject, NSApplicationDelegate {
         let alert = NSAlert()
         alert.messageText = "A model operation is still running."
         if studio.models.operation?.isDownload == true {
-            alert.informativeText = "Studio will stop the installation safely. Downloaded files are kept."
-            alert.addButton(withTitle: "Cancel Installation and Quit")
+            alert.informativeText = "Studio will cancel the model change. Downloaded files are kept."
+            alert.addButton(withTitle: "Cancel Model Change and Quit")
         } else {
             alert.informativeText = "Studio will finish the store change before quitting."
             alert.addButton(withTitle: "Finish and Quit")

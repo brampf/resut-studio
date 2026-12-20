@@ -245,3 +245,48 @@ c50d520e8afd3c2104af1b5962638cfa58eaccf9bb5d7528e46e9b302eb5f863  docs/validatio
 - [Checks](../validation/S12-new-models.md) used the mock CLI and local
   builds. No research handoff, third-party target source or Engine
   implementation exposure, UI automation, real Engine run or GPU use occurred.
+
+## 2026-12-20 · S13 cached models
+
+- Role IMPLEMENTATION on `m/s13-cache-models` over `7d181d3`. Inputs were
+  the owner’s cache decision and execution limits, Studio project rules,
+  plan, design, requirements, ADR 0008, product and test sources, Xcode
+  project, README, changelog, notices, provenance and validation records
+  for S4, S6, S10 and S12, including the draft release notes.
+- Engine inputs were public schemas and documentation at
+  `bb9fe9fb4c619c94a1dcae49567a079cc765fba7`. The [contract inventory](../../tests/fixtures/engine/v1/SOURCE.md)
+  records all 42 file hashes. Public documentation searches for download
+  sizes included validation and specification excerpts. Snapshot sizes
+  came from E5 validation. SHA-256 for the main documentation inputs follows.
+
+```text
+fee8efe690ebdfac3e8346d9ab9aa5a94381c4cf276fe604548005a27a1eb901  schemas/README.md
+861b2df5be9ecde3ec61ba940ae83f1d5a1344a179f57b625b8d071027480a59  docs/adr/0031-hugging-face-cache.md
+7b8a85ade82cfc2313dd5260e6ceeda5ce60301659ebfb312cf10c8dc0525f7a  docs/validation/E5-cache.md
+```
+
+- No new research handoff, research corpus, third-party target source or
+  Engine implementation exposure. [Checks](../validation/S13-cached-models.md)
+  used synthetic local profiles, the mock CLI and native builds. No live
+  Engine, GPU, UI automation or running Studio instance was used.
+
+## 2026-12-20 · S13 independent review fixes
+
+- Role IMPLEMENTATION. Inputs were the owner’s A–G review handoff for the
+  uncommitted S13 tree, Studio sources, tests, fixtures, working design and
+  decision records. Rechecked the public Engine schema guide, E5 validation
+  and ADR 0031 at the same pin. Additional public records at `bb9fe9f` were
+  the FLUX 3 asset list, ADR 0026 and the N1 license inventory section.
+  SHA-256 values for the three documents follow.
+
+```text
+4124d300a91743b583af692548caaf3b15b6a2d8ed2d45d88516afab9d381930  docs/specs/flux3-image-klein-assets.json
+eec009e1a2d7db16d566110f38c2c6dd651f96d1d6443c184e3313b3c175936f  docs/adr/0026-flux3-local-store.md
+7a3f29633eb5599d3f4c18d38a3fbd8662ff82430ea4b15f48672d55babcf750  docs/provenance/license-inventory.md
+```
+
+- Checked official Hugging Face CLI documentation and compared the excluded
+  pattern with the published file list. [Validation](../validation/S13-cached-models.md)
+  identifies both references, tests and limits. No implementation source
+  from the Engine or third-party targets, research corpus or new research
+  handoff was used. No exposure reported.

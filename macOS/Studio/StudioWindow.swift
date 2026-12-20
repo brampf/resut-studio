@@ -18,7 +18,7 @@ struct StudioWindow: View {
         } detail: {
             StudioCanvas(studio: studio, compact: compact)
                 .safeAreaBar(edge: .bottom, spacing: 0) {
-                    if !studio.needsEngine && (!studio.needsModel || studio.generating || studio.selectedHistory != nil) {
+                    if !studio.needsEngine && (!studio.needsModel || studio.generating || studio.selectedHistory != nil || studio.image != nil) {
                         PromptBar(studio: studio)
                     }
                 }
@@ -35,7 +35,6 @@ struct StudioWindow: View {
             if compact { columns = .detailOnly }
         }
         .onAppear { if studio.reviewSmallWindow { compact = true; columns = .detailOnly } }
-        .onChange(of: studio.selectedModel?.id, initial: true) { studio.syncModelSelection() }
         .onChange(of: studio.daemon?.state) { _, state in
             if state == .ready, studio.historyImageState == .engineStopped, !studio.openingHistory,
                let id = studio.imageSelection.historyID {
@@ -58,7 +57,7 @@ struct StudioWindow: View {
             await studio.connect()
             #if DEBUG
             switch studio.reviewScene {
-            case "models-checking": break
+            case "models-checking", "models-legacy-main": break
             case let scene? where scene.hasPrefix("models"): openWindow(id: "models")
             case "settings", "settings-storage": openSettings()
             default: break
@@ -80,6 +79,7 @@ struct StudioWindow: View {
         if studio.connecting { return "Checking Engine…" }
         if studio.selectionError != nil { return "Engine needs attention" }
         if studio.client == nil { return "Checking Engine…" }
+        if studio.models.inventoryCheck == .checking { return "Checking your models…" }
         switch studio.initialModelCheck {
         case .pending: return ""
         case .checking: return "Checking your models…"
@@ -99,7 +99,7 @@ struct StudioWindow: View {
             let model = CatalogModel.displayName(of: result.model)
             return "\(model) · \(result.width) × \(result.height)"
         }
-        if studio.needsModel { return "No model installed" }
+        if studio.needsModel { return "No models ready" }
         if studio.daemon?.state == .starting { return "Starting the Engine…" }
         return "Ready"
     }
@@ -197,7 +197,7 @@ struct StudioCommands: Commands {
                 .disabled(details == nil)
             Button("Refresh Models") { Task { await studio.models.refresh(using: studio) } }
                 .keyboardShortcut("r")
-                .disabled(modelsWindow != true || studio.models.busy || studio.models.refreshing)
+                .disabled(modelsWindow != true || studio.models.locksConfiguration || studio.models.checkingStore || studio.client == nil)
         }
         CommandGroup(after: .windowArrangement) {
             Button("Models") { openWindow(id: "models") }

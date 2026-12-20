@@ -218,143 +218,185 @@ final class StudioJourneys: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: request), submitted)
     }
 
-    func testFlux3ImportButtonOpensLocalPlanAndInstallsFromCache() throws {
-        // Set only the CLI scenario. The review scene must not open the sheet for us.
-        try launch(scenario: "models-flux3", connected: true)
-        try Data().write(to: mockData.appending(path: "flux-cache"))
+    private var modelsWindow: XCUIElement {
+        app.windows.containing(.button, identifier: "Add from Link").firstMatch
+    }
+
+    func testSharedModelsAreReadyWithoutAcquisition() throws {
+        try launch(scenario: "models-cache", connected: true, review: true)
+        let models = modelsWindow
+        try wait("Three ready models point to the shared cache") {
+            self.staticText(in: models, containing: "Shared Hugging Face cache").exists &&
+                models.buttons["Create smaller version of FLUX.2 klein"].isEnabled &&
+                models.buttons["Create smaller version of Z-Image Turbo"].exists &&
+                self.staticText(in: models, containing: "FLUX 3 Image Klein").exists
+        }
+        XCTAssertFalse(models.buttons["Download FLUX.2 klein"].exists)
+        XCTAssertFalse(models.buttons["Remove FLUX.2 klein Full quality"].exists)
+        XCTAssertFalse(models.buttons["Create smaller version of FLUX 3 Image Klein"].exists)
+        XCTAssertFalse(files.fileExists(atPath: profile.appending(path: "store").path))
+        capture(models, named: "Shared models")
+    }
+
+    func testIncompleteOffersOnlyTheMissingFiles() throws {
+        try launch(scenario: "models-incomplete", connected: true, review: true)
+        let models = modelsWindow
+        let repair = models.buttons["Download missing files for FLUX.2 klein"]
+        try wait("Incomplete offers a repair plan") { repair.exists && repair.isHittable }
+        XCTAssertFalse(models.buttons["Download FLUX.2 klein"].exists)
+        repair.click()
+        let sheet = panel(containingButton: "Download")
+        let amount = ByteCountFormatter.string(fromByteCount: 8, countStyle: .file)
+        try wait("Only eight bytes are missing") { self.staticText(in: sheet, containing: amount).exists }
+    }
+
+    func testUnreadableOffersRefresh() throws {
+        try launch(scenario: "models-unreadable", connected: true, review: true)
+        let models = modelsWindow
+        try wait("Access errors offer Refresh") {
+            models.staticTexts["Can’t be read"].exists && models.buttons["Refresh FLUX.2 klein"].exists
+        }
+        XCTAssertFalse(models.buttons["Download FLUX.2 klein"].exists)
+        XCTAssertFalse(models.buttons["Download missing files for FLUX.2 klein"].exists)
+    }
+
+    func testConflictRequiresSharedTrashConfirmation() throws {
+        try launch(scenario: "models-conflict", connected: true, review: true)
+        let models = modelsWindow
+        let trash = models.buttons["Move FLUX.2 klein to Trash"]
+        try wait("The file conflict offers Trash") { trash.exists && trash.isHittable }
+        XCTAssertFalse(models.buttons["Download missing files for FLUX.2 klein"].exists)
+        trash.click()
+        try wait("Shared removal warns about other apps") {
+            self.staticText(in: self.app, containing: "Other apps").exists
+        }
+    }
+
+    func testOlderEngineOpensSettings() throws {
+        try launch(scenario: "models-legacy-main", connected: true, review: true)
+        let settings = mainWindow.buttons["Open Settings…"]
+        try wait("The older build has a way forward") {
+            self.mainWindow.staticTexts["Update the Engine"].exists && settings.exists && settings.isHittable
+        }
+        XCTAssertFalse(mainWindow.buttons["Choose a Model…"].exists)
+        settings.click()
+        try wait("Engine Settings opens") { self.settingsWindow.exists }
+    }
+
+    func testExternalFlux3ArrivalRefreshesTheModelMenu() throws {
+        try launch(scenario: "models-missing", connected: true, review: true)
+        let models = modelsWindow
+        try wait("FLUX 3 offers terms and a download command") {
+            models.links["1. Accept the terms on the Hugging Face model page."].exists &&
+                models.buttons["Copy Command"].exists && self.staticText(in: models, containing: "Resut finds the model automatically.").exists
+        }
+        XCTAssertFalse(models.buttons["Download FLUX 3 Image Klein"].exists)
+        let snapshot = profile.appending(path: "hub/models--black-forest-labs--flux-3-image-klein/snapshots/3b767ff9b5261d71645e2ec49d87d298d955238d")
+        let asset = snapshot.appending(path: "tokenizer/tokenizer.json")
+        try files.createDirectory(at: asset.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data().write(to: asset)
+        app.typeKey("r", modifierFlags: .command)
+        try wait("Refresh makes the external model selectable") {
+            !models.links["1. Accept the terms on the Hugging Face model page."].exists &&
+                self.mainWindow.buttons["Aspect ratio and size"].isEnabled
+        }
+        XCTAssertFalse(files.fileExists(atPath: profile.appending(path: "store").path))
+    }
+
+    func testSmallerVersionExplainsSpaceAndRestartsOnlyWithConsent() throws {
+        try launch(scenario: "models-cache", connected: true)
+        try engineCommand("Start Engine")
+        let starts = mockData.appending(path: "starts")
+        try wait("The Engine started once") { (try? String(contentsOf: starts, encoding: .utf8)) == "1" }
         app.typeKey("m", modifierFlags: [.command, .shift])
-        let models = app.windows.containing(.button, identifier: "Add from Link").firstMatch
-        let action = models.buttons["Import FLUX 3 Image Klein"]
-        try wait("The local import row is ready") { action.exists && action.isEnabled && action.isHittable }
-        action.click()
-        try waitForLocalPlan()
-        let title = "Import from Hugging Face cache"
-        let sheet = panel(containingButton: title)
-        XCTAssertFalse(files.fileExists(atPath: mockData.appending(path: "flux-installed").path))
-        sheet.buttons[title].click()
-        try wait("The confirmed import installs the conversion") {
-            !sheet.exists && models.buttons["Remove FLUX 3 Image Klein Full quality"].exists &&
-                self.files.fileExists(atPath: self.mockData.appending(path: "flux-installed").path)
+        let models = modelsWindow
+        let smaller = models.buttons["Create smaller version of FLUX.2 klein"]
+        try wait("A smaller version is optional") { smaller.exists && smaller.isEnabled && smaller.isHittable }
+        smaller.click()
+        let sheet = app.sheets.containing(.button, identifier: "Create").firstMatch
+        try wait("The plan explains quality and restart") {
+            sheet.exists && sheet.buttons["Create"].isEnabled &&
+                self.staticText(in: sheet, containing: "uses less memory but may reduce image quality").exists &&
+                !sheet.staticTexts["License"].exists && !sheet.staticTexts["From cache"].exists &&
+                !sheet.staticTexts["Download"].exists && sheet.staticTexts["Version size"].exists &&
+                self.staticText(in: sheet, containing: "restart it after creating").exists
+        }
+        XCTAssertEqual(try String(contentsOf: starts, encoding: .utf8), "1")
+        sheet.buttons["Create"].click()
+        try wait("The approved version appears and the Engine restarts") {
+            models.buttons["Remove FLUX.2 klein 8-bit"].exists && (try? String(contentsOf: starts, encoding: .utf8)) == "2"
         }
     }
 
-    func testFlux3ReviewPresentsMissingSnapshotWithoutInteraction() throws {
-        try launch(scenario: "models-flux3", connected: true, review: true)
-        try waitForLocalPlan()
-        XCTAssertFalse(files.fileExists(atPath: mockData.appending(path: "flux-installed").path))
-    }
-
-    func testFlux3ReviewStartsCacheImportWithoutInteraction() throws {
-        try launch(scenario: "models-flux3-import", connected: true, review: true)
-        let models = app.windows.containing(.button, identifier: "Add from Link").firstMatch
-        let cancel = models.buttons["Cancel Installation"]
-        try wait("The cache import starts automatically") {
-            cancel.exists && cancel.isEnabled && cancel.isHittable &&
-                !self.panel(containingButton: "Import from Hugging Face cache").exists
+    func testPrivateRemovalKeepsSharedFullQuality() throws {
+        try launch(scenario: "models-mixed", connected: true, review: true)
+        let models = modelsWindow
+        let removeItem = models.buttons["Remove FLUX.2 klein 8-bit"]
+        try wait("Only the private version offers removal") { removeItem.exists && removeItem.isHittable && removeItem.isEnabled }
+        XCTAssertFalse(models.buttons["Remove FLUX.2 klein Full quality"].exists)
+        removeItem.click()
+        try wait("Removal explains the shared fallback") {
+            self.staticText(in: self.panel(containingButton: "Remove"), containing: "stays available").exists
         }
-        cancel.click()
-        try wait("The mock import stops") { !cancel.exists }
-    }
-
-    private func waitForLocalPlan() throws {
-        let title = "Import from Hugging Face cache"
-        try wait("The local import plan has both actions and no download") {
-            let sheet = self.panel(containingButton: title)
-            return sheet.exists && sheet.buttons[title].exists && sheet.buttons[title].isHittable &&
-                sheet.buttons["Choose Folder…"].exists && sheet.buttons["Choose Folder…"].isHittable &&
-                !sheet.buttons["Download and Install"].exists &&
-                self.staticText(in: sheet, containing: "Required revision").exists
+        panel(containingButton: "Remove").buttons["Remove"].click()
+        try wait("Full quality stays available after removal") {
+            !removeItem.exists && self.staticText(in: models, containing: "still ready from the shared").exists
         }
     }
 
-    func testModelPlanCancelResumeAndRemove() throws {
+    func testModelCheckPlanCancelAndResume() throws {
         try launch(scenario: "models-list-wait", connected: true)
         try wait("Studio explains the first model check in the main window") {
             self.staticText(in: self.mainWindow, containing: "Checking your models…").exists
         }
-        try engineCommand("Start Engine")
-        let open = mainWindow.buttons["Choose a Model…"]
-        try wait("Studio offers Models before the first installation") { open.exists && open.isHittable }
-        open.click()
-        let models = app.windows.containing(.button, identifier: "Add from Link").firstMatch
-        let add = models.buttons["Add from Link"]
-        try wait("Models opens") { add.exists && add.isHittable }
+        app.typeKey("m", modifierFlags: [.command, .shift])
+        let models = modelsWindow
         let cancelCheck = models.buttons["Cancel Model Check"]
         try wait("The initial inventory is still checking") { cancelCheck.exists && cancelCheck.isHittable }
-        XCTAssertTrue(staticText(in: models, containing: "Checking…").exists)
-        let installRow = models.buttons["Install FLUX.2 klein Full quality"]
-        XCTAssertFalse(installRow.exists)
+        let downloadRow = models.buttons["Download FLUX.2 klein"]
+        XCTAssertFalse(downloadRow.exists)
         cancelCheck.click()
-        try wait("Cancelled inventory does not imply a missing installation") {
-            self.staticText(in: models, containing: "Unknown").exists && !installRow.exists
+        try wait("Cancelled inventory does not imply a missing model") {
+            self.staticText(in: models, containing: "Model check interrupted").exists && !downloadRow.exists
         }
-        try scenario("models")
-        models.buttons["Refresh Installed Models"].click()
-        try wait("The first completed inventory offers installation") { installRow.exists }
-        add.click()
-        try wait("Add from Link opens a sheet") {
-            let source = self.panel(containingButton: "Check Link").textFields["Hugging Face link or owner/name"]
-            return source.exists && source.isHittable
-        }
+        try scenario("models-missing")
+        models.buttons["Refresh Models"].click()
+        try wait("The completed inventory offers a download") { downloadRow.exists && downloadRow.isEnabled }
+        models.buttons["Add from Link"].click()
         let linkSheet = panel(containingButton: "Check Link")
         let source = linkSheet.textFields["Hugging Face link or owner/name"]
+        try wait("Add from Link opens a sheet") { source.exists && source.isHittable }
         replace(source, with: "black-forest-labs/FLUX.2-klein-4B")
         linkSheet.buttons["Check Link"].click()
-        let download = linkSheet.buttons["Download and Install"]
-        try wait("The checked installation includes the license and restart consent") {
+        let download = linkSheet.buttons["Download"]
+        try wait("The plan explains the license and destination") {
             download.exists && download.isEnabled &&
                 self.staticText(in: linkSheet, containing: "Apache-2.0").exists &&
-                self.staticText(in: linkSheet, containing: "restart it after installing").exists
+                self.staticText(in: linkSheet, containing: "shared Hugging Face cache").exists
         }
-        capture(models, named: "Models with installation confirmation")
+        capture(models, named: "Download confirmation")
         let store = profile.appending(path: "store")
-        let installed = store.appending(path: "installed")
-        let starts = mockData.appending(path: "starts")
         XCTAssertFalse(files.fileExists(atPath: store.path))
         download.click()
-        let cancel = models.buttons["Cancel Installation"]
+        let cancel = models.buttons["Cancel Model Change"]
         try wait("The Engine reports download progress") {
-            !linkSheet.exists && cancel.exists && cancel.isEnabled && cancel.isHittable &&
+            cancel.exists && cancel.isEnabled && cancel.isHittable &&
                 self.files.fileExists(atPath: store.appending(path: "partial").path)
         }
         cancel.click()
-        let resume = models.buttons["Resume FLUX.2 klein Full quality"]
+        let resume = models.buttons["Resume FLUX.2 klein"]
         try wait("The download can be resumed") { !cancel.exists && resume.exists && resume.isEnabled && resume.isHittable }
-        XCTAssertFalse(files.fileExists(atPath: installed.path))
-        XCTAssertTrue(files.fileExists(atPath: mockData.appending(path: "running").path))
-        XCTAssertEqual(try String(contentsOf: starts, encoding: .utf8), "1")
         resume.click()
         try wait("Resume checks the remaining transfer") {
-            let sheet = self.panel(containingButton: "Download and Install")
-            let action = sheet.buttons["Download and Install"]
-            return action.exists && action.isEnabled && action.isHittable &&
-                self.staticText(in: sheet, containing: "Install FLUX.2 klein").exists &&
-                self.staticText(in: sheet, containing: "restart it after installing").exists
+            let sheet = self.panel(containingButton: "Download")
+            return sheet.buttons["Download"].isEnabled && self.staticText(in: sheet, containing: "Already downloaded").exists
         }
-        let resumeDownload = panel(containingButton: "Download and Install").buttons["Download and Install"]
-        resumeDownload.click()
-        let removeItem = models.buttons["Remove FLUX.2 klein Full quality"]
-        try wait("The installation completes and the Engine restarts using the consent from the sheet") {
-            !resumeDownload.exists && removeItem.exists && removeItem.isEnabled && removeItem.isHittable &&
-                (try? String(contentsOf: installed, encoding: .utf8)) == "bf16" &&
-                (try? String(contentsOf: starts, encoding: .utf8)) == "2" &&
-                self.files.fileExists(atPath: self.mockData.appending(path: "running").path)
+        panel(containingButton: "Download").buttons["Download"].click()
+        try wait("The shared version is ready without a private conversion") {
+            models.buttons["Create smaller version of FLUX.2 klein"].isEnabled &&
+                !downloadRow.exists && !resume.exists && !self.files.fileExists(atPath: store.appending(path: "partial").path)
         }
-        removeItem.click()
-        try wait("Model removal requires confirmation") {
-            let confirmation = self.panel(containingButton: "Remove")
-            let action = confirmation.buttons["Remove"]
-            return action.exists && action.isEnabled && action.isHittable &&
-                self.staticText(in: confirmation, containing: "restart it afterward").exists
-        }
-        let remove = panel(containingButton: "Remove").buttons["Remove"]
-        remove.click()
-        try wait("The confirmed removal completes") {
-            !remove.exists && !removeItem.exists && self.staticText(in: models, containing: "Model files removed").exists &&
-                installRow.exists && (try? String(contentsOf: installed, encoding: .utf8)) == "" &&
-                (try? String(contentsOf: starts, encoding: .utf8)) == "3" &&
-                self.files.fileExists(atPath: self.mockData.appending(path: "running").path)
-        }
+        XCTAssertFalse(files.fileExists(atPath: store.appending(path: "installed").path))
     }
 
     func testEngineErrorAndBusyStopConfirmation() throws {
