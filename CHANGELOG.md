@@ -1,8 +1,26 @@
 # Changelog
 
-## 0.1.0 (unreleased)
+## 0.3.0 (unreleased)
 
-First source release. Build it with Xcode; there are no binaries and no updater.
+First planned source release. Build Studio with Xcode 27 on Apple Silicon
+and macOS 27 or later. There are no binaries or updater.
+
+- Requires Resut Engine `>=0.3.0, <0.4.0` with CLI and discovery revision 1.
+  Studio identifies older builds and asks you to select a compatible one.
+- The Models window lists the Engine catalog. Import FLUX 3 Image Klein from an
+  authorized Hugging Face cache or snapshot folder after reviewing the
+  publisher terms, space requirements and verification steps.
+- Compare models and keep separate settings for each revision. New settings
+  start at 1024 × 1024 when supported. FLUX 3 uses 16 fixed steps and no
+  guidance. Its presets include QHD, with the same pixel cap as the other models.
+- A scene-writing hint and the Engine's reported token counts help with long
+  prompts. Elapsed time and Cancel remain available during long runs.
+
+See the [release notes](docs/validation/S12-release-notes.md) for setup and coverage.
+
+## 0.1.0 (never separately published)
+
+The following features are included in 0.3.0.
 
 ### Features
 
@@ -21,12 +39,6 @@ First source release. Build it with Xcode; there are no binaries and no updater.
 - QHD landscape and portrait presets when the selected model allows them.
   Studio blocks sizes above the advertised pixel cap and shows a separate
   advisory for memory. Z-Image Turbo has an edge-detail note at QHD.
-- Model discovery follows the selected Engine. FLUX 3 Image Klein can be
-  imported from an authorized local cache or snapshot folder. Models shows
-  publisher terms, space requirements and verification progress.
-- Model comparisons and per-model settings that start at 1024 × 1024 when
-  supported. Fixed steps, a scene-writing hint and prompt and size refusals
-  with the Engine’s reported numbers.
 - Animated eye, stage and step progress, cancellation and a smaller-size
   suggestion for memory refusals.
 - Verified PNG preview, drag-out, Save PNG, Copy Image and Share. Details
@@ -38,11 +50,6 @@ First source release. Build it with Xcode; there are no binaries and no updater.
 - Engine and Storage settings cover model folders, advanced overrides and
   clearing history. Main window controls support keyboard navigation and
   have accessibility names.
-
-### Compatibility
-
-- Resut Engine `>=0.1.0, <0.2.0`, CLI and discovery revision 1.
-- macOS 27 or later on Apple Silicon.
 
 ### Known limits
 

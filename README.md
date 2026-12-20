@@ -1,6 +1,6 @@
 # Resut Studio
 
-Resut Studio is a native macOS app for generating images locally with Resut Engine.
+Resut Studio 0.3.0 is a native macOS app for generating images locally with Resut Engine 0.3.x.
 Studio shows job progress and provenance and saves verified PNGs.
 
 ## Build and test
@@ -10,10 +10,10 @@ to finish its first-launch setup. Studio needs no developer account or
 package downloads. Build the Engine separately, then use Models in Studio to
 set up a model.
 
-Clone the tagged source:
+Once 0.3.0 is published, use these commands to clone the tagged source.
 
 ```sh
-git clone --branch v0.1.0 https://github.com/brampf/resut-studio.git
+git clone --branch v0.3.0 https://github.com/brampf/resut-studio.git
 cd resut-studio
 ```
 
@@ -52,7 +52,8 @@ in the Engine checkout’s `build/target/release` directory. Put any custom
 model store or cache location in **Settings → Storage**. **Engine → Advanced**
 holds overrides for the data folder, runtime folder and memory limit.
 
-Studio accepts Engine `>=0.1.0, <0.2.0` with CLI and discovery revision 1.
+Studio accepts Engine `>=0.3.0, <0.4.0` with CLI and discovery revision 1.
+If you have an older Engine, build the 0.3.x source and select its `resut` executable.
 Settings shows the version and build, with the exact identity in its help text. If a build is missing, moved or incompatible, follow the message in
 Studio and choose a complete, supported build. Until 1.0, breaking public
 changes bump the minor version and document migration, and compatible fixes
@@ -137,12 +138,16 @@ Options. Switching models leaves the prompt alone.
 For FLUX 3, describe the full scene, placement, lighting and any lettering
 in quotes. Longer prompts take more time. The Engine checks the token count
 including formatting. If it refuses the prompt, shorten it yourself using
-the reported counts. Some Engine builds also restrict specific width and
-height pairs inside the advertised ranges. Try another size if prompted.
+the reported counts. Engine 0.3.0 reports a limit of 8,192 rendered tokens.
+Like FLUX.2 and Z-Image, FLUX 3 accepts sides from 256 to 2560 pixels in
+steps of 16, up to 4,194,304 pixels total. Start the Engine to see the
+full range of presets, including QHD.
 FLUX 3 uses 16 steps, no guidance, BF16 storage and FP32 arithmetic.
 Only the last eight hexadecimal seed digits affect the noise. At 1024 × 1024
-it can use about 20 GB of memory and take several minutes. Elapsed time
-counts up while you work.
+it can use about 20 GB of memory. Larger images can take much longer.
+On the reference Mac, cold runs took 2 min 29 s at 1024 × 1024, 11 min 8 s
+at QHD and 13 min 25 s at 2048 × 2048. See the [size comparison](docs/validation/S12-new-models.md#flux-3-cold-runs).
+Studio shows elapsed time and keeps Cancel available.
 
 The sidebar searches up to 200 finished images, grouped by date. Select
 one to see its image and restore the prompt and settings. If the Engine

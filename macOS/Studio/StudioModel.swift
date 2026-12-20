@@ -128,11 +128,7 @@ final class StudioModel {
             prompt = "A red fox sits on the left of a snowy clearing. First light catches the frost on the pines behind it. The snow reflects a soft blue sky."
             if scene == "flux3-picker" { reviewModelPicker = true; return }
             if scene == "flux3-ready" { promptControls = .options; return }
-            if scene == "flux3-prompt" { prompt = String(repeating: prompt + " ", count: 10) }
-            if scene == "flux3-size" {
-                settings.width = "640"
-                settings.height = "480"
-            }
+            if scene == "flux3-prompt" { prompt = String(repeating: prompt + " ", count: 250) }
             await generate()
             return
         }

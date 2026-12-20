@@ -1,10 +1,9 @@
 # Engine contract fixtures
 
-Byte-for-byte public schemas and conformance fixtures from Resut Engine
-`m/n4-flux3-inference`, working snapshot on 2026-12-20. The hashes below
-identify the snapshot while that branch is changing. The `schemas/` and
-`fixtures/` directories come from Engine `schemas/v1/` and `schemas/fixtures/`,
-respectively. The fixtures are unchanged from `bf39ec3`.
+Byte-for-byte public contracts from Resut Engine 0.3.0, commit
+[`8d5232b`](https://github.com/brampf/resut-engine/tree/8d5232b7616940a5730eb7c57298f5d38375af0b/schemas),
+verified on 2026-12-20. The `schemas/` and `fixtures/` directories come from
+Engine `schemas/v1/` and `schemas/fixtures/`, respectively.
 
 ```text
 5fed468a7aa76060963eee6cc5336df7dea5a330edbeaddcedcb3cb6f05c800a  schemas/build-identity.schema.json

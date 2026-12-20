@@ -124,9 +124,9 @@ final class ContractTests: XCTestCase {
         let identity = try Wire.decode(BuildIdentity.self, from: bytes)
         XCTAssertThrowsError(try identity.checkCompatibility())
 
-        let cases = ["0.0.9": false, "0.1.0": true, "0.1.0+local": true,
-                     "0.1.7-alpha.1": true, "0.1.99": true,
-                     "0.2.0-rc.1": false, "0.2.0": false, "1.0.0": false]
+        let cases = ["0.1.0": false, "0.2.99": false, "0.3.0-rc.1": false,
+                     "0.3.0": true, "0.3.0+local": true, "0.3.7-alpha.1": true, "0.3.99": true,
+                     "0.4.0-rc.1": false, "0.4.0": false, "1.0.0": false]
         for (version, supported) in cases {
             let data = Data(String(decoding: bytes, as: UTF8.self)
                 .replacingOccurrences(of: identity.engineVersion, with: version).utf8)

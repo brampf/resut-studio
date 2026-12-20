@@ -2,7 +2,7 @@
 
 Requirements: [docs/requirements/Resut_Studio_Requirements.md](docs/requirements/Resut_Studio_Requirements.md).
 Roles and review flow: [AGENTS.md](AGENTS.md). Engine interface baseline:
-`brampf/resut-engine` N4 working snapshot for S12, identified by the
+`brampf/resut-engine` 0.3.0 at `8d5232b`, identified by the
 [public contract hashes](tests/fixtures/engine/v1/SOURCE.md).
 S11 used P4 at `bf39ec3` with its public `schemas/v1` and
 fixtures. S9 used the release’s public model management CLI at `5915b77`.
@@ -53,7 +53,7 @@ build the app with Xcode. There is no app download, updater or signing key.
 | S9 | Model manager: disk use, supported models, download by link, precision, removal | S8; Engine E4 | `done` (2026-12-19) |
 | S10 | Interface redesign | S9 | `done` (2026-12-19) |
 | S11 | QHD presets, pixel cap and Z-Image quality note | S10; Engine P4 | `done` |
-| S12 | New image models and local FLUX 3 import | S11, Engine N4 | `review` |
+| S12 | New image models and local FLUX 3 import | S11, Engine N4 | `done` |
 
 Each milestone is implemented by a Codex **implementation** session on its own branch
 and closed by a Claude review before merge (AGENTS.md). The implementer makes the
@@ -75,8 +75,8 @@ reads the Engine's private store.
    a trust problem.
 2. **Check.** Before submitting any work, Studio runs `resut --version --json` (build
    identity) and `resut capabilities --json`, and checks them against its declared range.
-   The range is Engine SemVer `>=0.1.0, <0.2.0`, CLI revision 1 and discovery revision 1
-   (ADR 0004). If either is out of range, Studio reports the Engine as incompatible and
+   The range is Engine SemVer `>=0.3.0, <0.4.0`, CLI revision 1 and discovery revision 1
+   (ADR 0001). If either is out of range, Studio reports the Engine as incompatible and
    names both versions (UI-002). Builds with `dirty: true` are accepted for development
    but marked as such.
 3. **Start and stop.** Only an explicit user action runs `resut start --json` or
@@ -716,10 +716,9 @@ does not depend on Engine internals for any of them.
 
 ## S12 — New image models
 
-- **Status** `review` · **Role** Codex implementation · **Branch** `m/s12-new-models`
-- **Candidate** `b56f2f7`, `663e18e` and `1a1014d`, with the review follow-up
-  awaiting a coordinator commit. The [validation record](docs/validation/S12-new-models.md)
-  identifies the checked changes by digest.
+- **Status** `done` · **Role** Codex implementation · **Branch** `m/s12-new-models`
+- **Review** Claude accepted the code and scenes after `21d12ea` and
+  `5f79e5d` followed the initial candidate `b56f2f7`, `663e18e` and `1a1014d`.
 - **Scope** Engine-driven catalog, per-model settings and history, FLUX 3
   generation, gated local installation, clear refusals, long jobs and mock
   scenes (UI-001, UI-003, UI-004, UI-011, UI-012, UI-014–016).
@@ -727,9 +726,17 @@ does not depend on Engine internals for any of them.
   skipped. Release and UI build-for-testing passed. The reviewer checked
   all eight scenes. A headless mock check covered both Models startup
   orders after the fix.
-- **Limits** The two Models windows need visual confirmation. The new UI
-  journeys and real cache import test compiled only. Fixtures stay pinned
-  until the Engine finalizes its size and prompt schemas.
+
+## Studio 0.3.0 release preparation
+
+- **Status** `review` on `release/0.3.0`, pending coordinator commit over
+  `5f79e5d`. The initial 0.1.0 work was never published separately. The
+  planned first source release is 0.3.0. See the [draft notes](docs/validation/S12-release-notes.md).
+- **Compatibility** Engine 0.3.x, revision 1. All three models use the same
+  advertised size grid and area cap. FLUX 3 reports 8,192 rendered tokens.
+- **Checks** All 42 contract files match `8d5232b`. Direct XCTest passed
+  69 tests with two live opt-ins skipped. Release and UI build-for-testing
+  passed. See the [S12 record](docs/validation/S12-new-models.md).
 
 ## Decisions for the user
 
@@ -742,14 +749,15 @@ decided above.
 | U1 | Signing intent: Apple Developer ID or unsigned (OD-13) | **Closed 2026-12-18:** source only, no Developer ID. | None |
 | U2 | Authorize generating signing keys | **Closed 2026-12-18:** no keys; nothing is signed or updated in the app. | None |
 | U3 | Final icon and legal name review (OD-01) | **Decided 2026-12-18:** keep the name Resut after a web, app store and TMview search, without formal trademark clearance. The icon is the papercut eyelid in `tools/app-icon.swift`. | Publication |
-| U4 | When to make repositories public and publish v0.1.0 | Keep everything private until S6 passes. Then decide release by release. | Publication |
+| U4 | When to make repositories public and publish v0.3.0 | Keep private until the user approves publication. | Publication |
 | U5 | Model setup inside Studio (import/convert UI), or CLI only | **Closed 2026-12-19:** S9 model setup in Studio approved before first public release. | None |
 | U6 | Approve the proposed Engine follow-ups and their order | E3 approved and done 2026-12-14. E2 approved and planned 2026-12-14 (plain Ed25519, fixture-only test keys; production key at G10); retired 2026-12-18. E1 remains deferred. | S2 preflight, S3 |
 | U7 | Release Studio as source only, like the Engine, or as an app download | **Decided 2026-12-18: source only.** | None |
 
 ## Next action
 
-Claude rechecks both Models scenes against the [validation record](docs/validation/S12-new-models.md).
-Before integration, record the candidate commit and rerun the full suite on it.
-A real cache import and image require separate approval and the shared GPU lock.
+Claude reviews and commits the 0.3.0 changes. Record the candidate commit
+and rerun the suite on it, including UI and accessibility checks. The
+[real FLUX 3 check](docs/validation/S12-new-models.md#coordinator-checks)
+requires approval and the shared GPU lock.
 Publication remains subject to U4.

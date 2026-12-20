@@ -69,8 +69,8 @@ public struct BuildIdentity: Codable, Sendable {
         let base = engineVersion.split(separator: "+", maxSplits: 1)[0].split(separator: "-", maxSplits: 1)
         let version = base[0].split(separator: ".")
         guard Wire.matches(engineVersion, Self.semver), version.count == 3,
-              version[0] == "0", version[1] == "1", version[2] != "0" || base.count == 1 else {
-            throw EngineFailure.incompatible("Found Engine \(engineVersion). Studio works with Engine 0.1.x. Choose a supported resut build.")
+              version[0] == "0", version[1] == "3", version[2] != "0" || base.count == 1 else {
+            throw EngineFailure.incompatible("Found Engine \(engineVersion). Studio works with Engine 0.3.x. Choose a supported resut build.")
         }
     }
 }

@@ -1,6 +1,7 @@
 # Resut Studio 0.1.0 release notes
 
-Draft for the first source release.
+Historical draft. This version was never published separately. See the
+[0.3.0 release notes](S12-release-notes.md) for current compatibility.
 
 Resut Studio is a native macOS app for generating images locally with Resut Engine.
 Create starts the Engine when needed. Search the history sidebar for earlier

@@ -60,7 +60,7 @@ final class MockCLITests: XCTestCase {
         XCTAssertEqual(model.fixedSteps, 16)
         XCTAssertNil(model.guidance)
         XCTAssertNotNil(model.promptHint)
-        XCTAssertEqual(model.maxPromptTokens, 4096)
+        XCTAssertEqual(model.maxPromptTokens, 8_192)
         XCTAssertEqual(model.selectablePrecisions.map(\.precision), ["bf16"])
         let presets = SizePreset.choices(for: model)
         XCTAssertTrue(presets.contains { $0.id == "1024x1024" })
@@ -143,7 +143,8 @@ final class MockCLITests: XCTestCase {
         preferences.saveSettings(old, for: other.id)
         var stale = old
         XCTAssertEqual(stale.reconcile(with: flux, live: false), [])
-        XCTAssertEqual(stale.reconcile(with: flux, live: true), ["size", "steps", "guidance"])
+        XCTAssertEqual(stale.reconcile(with: flux, live: true), ["steps", "guidance"])
+        XCTAssertEqual([stale.width, stale.height], ["1536", "1024"])
         XCTAssertEqual(stale.guidance, "")
         XCTAssertEqual(stale.steps, "16")
         XCTAssertTrue(flux.allowsSize(width: try XCTUnwrap(Int(stale.width)), height: try XCTUnwrap(Int(stale.height))))
@@ -229,28 +230,45 @@ final class MockCLITests: XCTestCase {
         XCTAssertTrue(rows.contains { $0.catalog.isFlux3 && $0.ready })
     }
 
-    func testFlux3PromptAndSizeRefusalsPreserveEngineNumbersBeforeQueueing() async throws {
-        let harness = try Harness()
+    func testFlux3UsesTheSharedSizeGridAndPixelCap() async throws {
+        let harness = try Harness("flux3-ready")
         defer { harness.remove() }
-        for scenario in ["flux3-prompt", "flux3-size"] {
-            try harness.scenario(scenario)
-            let live = try await harness.client.prepareGeneration(GenerationLaunch())
-            let model = try XCTUnwrap(live.models.first { $0.model == CatalogModel.flux3 })
-            let request = try GenerationRequest(model: model, prompt: String(repeating: "pear ", count: 330),
-                                                width: 640, height: 480, seed: "000000000000002a")
-            do {
-                _ = try await harness.client.generate(request) { _ in XCTFail("Unexpected job") }
-                XCTFail("Expected refusal")
-            } catch EngineFailure.command(let failure) {
-                let notice = try XCTUnwrap(failure.generationNotice)
-                XCTAssertTrue(notice.contains(failure.message))
-                if scenario == "flux3-prompt" {
-                    XCTAssertEqual(model.maxPromptTokens, 300)
-                    XCTAssertTrue(notice.contains("338") && notice.contains("300"))
-                } else {
-                    XCTAssertTrue(notice.contains("640 × 480"))
-                }
-            }
+        let models = try await harness.client.prepareGeneration(GenerationLaunch()).models
+        let flux = try XCTUnwrap(models.first { $0.model == CatalogModel.flux3 })
+        let presets = SizePreset.choices(for: flux).map(\.id)
+        for model in models {
+            XCTAssertEqual(SizePreset.choices(for: model).map(\.id), presets)
+        }
+        XCTAssertTrue(presets.contains("2560x1440"))
+        XCTAssertTrue(presets.contains("1440x2560"))
+        XCTAssertEqual(flux.maxImageArea, 4_194_304)
+        func request(_ width: Int, _ height: Int) throws -> GenerationRequest {
+            try GenerationRequest(model: flux, prompt: "A pear", width: width, height: height, seed: "000000000000002a")
+        }
+        for (width, height) in [(256, 256), (640, 480), (1920, 1088), (2560, 1440), (2048, 2048)] {
+            let entry = PromptHistoryEntry(request: try request(width, height), lockSeed: true)
+            let restored = try XCTUnwrap(entry.restoredSettings(in: models, live: true))
+            XCTAssertEqual([restored.settings.width, restored.settings.height], [String(width), String(height)])
+        }
+        for (width, height) in [(240, 256), (257, 256), (256, 2576), (2048, 2064)] {
+            XCTAssertThrowsError(try request(width, height))
+        }
+    }
+
+    func testFlux3PromptRefusalPreservesEngineNumbersBeforeQueueing() async throws {
+        let harness = try Harness("flux3-prompt")
+        defer { harness.remove() }
+        let live = try await harness.client.prepareGeneration(GenerationLaunch())
+        let model = try XCTUnwrap(live.models.first { $0.model == CatalogModel.flux3 })
+        let request = try GenerationRequest(model: model, prompt: String(repeating: "pear ", count: 8192),
+                                            width: 640, height: 480, seed: "000000000000002a")
+        do {
+            _ = try await harness.client.generate(request) { _ in XCTFail("Unexpected job") }
+            XCTFail("Expected refusal")
+        } catch EngineFailure.command(let failure) {
+            let notice = try XCTUnwrap(failure.generationNotice)
+            XCTAssertTrue(notice.contains(failure.message))
+            XCTAssertTrue(notice.contains("8200") && notice.contains("8192"))
         }
         XCTAssertFalse(FileManager.default.fileExists(atPath: harness.data.appending(path: "request").path))
     }
@@ -548,7 +566,7 @@ final class MockCLITests: XCTestCase {
         for (scenario, reason) in [("invalid-version", "invalid version information"),
                                    ("large-version", "invalid version information"),
                                    ("hang-version", "didn’t respond"),
-                                   ("version", "Found Engine 0.2.0. Studio works with Engine 0.1.x")] {
+                                   ("version", "Found Engine 0.2.0. Studio works with Engine 0.3.x")] {
             try harness.scenario(scenario)
             try await assertSelectionProblem(harness.configuration, session: session, contains: reason)
         }
@@ -588,7 +606,7 @@ final class MockCLITests: XCTestCase {
         let preview = try await harness.client.exportPNG(result)
         let bytes = try preview.verifiedBytes()
         let initialIdentity = try await harness.client.version()
-        XCTAssertEqual(initialIdentity.displayName, "0.1.3+mock.1 · Standard · aaaaaaaa")
+        XCTAssertEqual(initialIdentity.displayName, "0.3.0+mock.1 · Standard · aaaaaaaa")
         XCTAssertFalse(harness.client.buildChanged)
 
         let next = harness.root.appending(path: "next build")
@@ -610,7 +628,7 @@ final class MockCLITests: XCTestCase {
         guard case .selected(let rebuilt, let identity) = inspected else {
             return XCTFail("Expected to reconnect after rebuilding at the same path.")
         }
-        XCTAssertEqual(identity.displayName, "0.1.3+mock.1 · Standard · cccccccc · Dirty build")
+        XCTAssertEqual(identity.displayName, "0.3.0+mock.1 · Standard · cccccccc · Dirty build")
         let refreshed = try await rebuilt.discover()
         XCTAssertEqual(refreshed.engine.gitCommit, identity.gitCommit)
 
@@ -647,7 +665,7 @@ final class MockCLITests: XCTestCase {
         let other = try await client.status()
         XCTAssertTrue(other.hasWork)
         let differing = selection.presentation(daemon: other)
-        XCTAssertEqual(differing.status, "Running build · Ready · 0.1.3+mock.1 · Standard · eeeeeeee")
+        XCTAssertEqual(differing.status, "Running build · Ready · 0.3.0+mock.1 · Standard · eeeeeeee")
         XCTAssertEqual(differing.selectedBuild, identity.displayName)
         XCTAssertTrue(differing.hint?.contains("stop the Engine, then start it again") == true)
         let capabilities = try await client.discover()
@@ -698,7 +716,7 @@ final class MockCLITests: XCTestCase {
         XCTAssertTrue(checked.shouldRecheck(isBusy: false))
         let rejected = try await EngineSelection.inspect(harness.configuration, session: session)
         XCTAssertNil(rejected.client)
-        XCTAssertTrue(rejected.failure?.localizedDescription.contains("Engine 0.1.x") == true)
+        XCTAssertTrue(rejected.failure?.localizedDescription.contains("Engine 0.3.x") == true)
         XCTAssertFalse(FileManager.default.fileExists(atPath: harness.data.appending(path: "running").path))
         let commands = try String(contentsOf: harness.data.appending(path: "commands"), encoding: .utf8)
         XCTAssertEqual(commands, "--version --json\n")
@@ -739,7 +757,7 @@ final class MockCLITests: XCTestCase {
         defer { harness.remove() }
         let client = harness.client
         let version = try await client.version()
-        XCTAssertEqual(version.engineVersion, "0.1.3+mock.1")
+        XCTAssertEqual(version.engineVersion, "0.3.0+mock.1")
         XCTAssertTrue(version.dirty)
         let idle = try await client.status()
         XCTAssertEqual(idle.state, .stopped)

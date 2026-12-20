@@ -1,0 +1,35 @@
+# Resut Studio 0.3.0 release notes
+
+Draft for the first source release. The earlier 0.1.0 work is included.
+
+Resut Studio is a native macOS app for generating images locally with
+Resut Engine. Choose a model, describe an image and click **Create**.
+Studio shows elapsed time and progress, keeps a searchable history and
+lets you save, copy or share verified PNGs.
+
+Build Studio with Xcode 27 on an Apple Silicon Mac running macOS 27 or
+later. Follow the [README](../../README.md). Build Resut Engine
+`>=0.3.0, <0.4.0` separately and select its `resut` executable in Studio.
+If you used an earlier build, your settings and history remain in place.
+Studio ships as source only, sends no telemetry and works offline once
+the Engine and models are ready.
+
+The Models window lists the Engine's supported models, including FLUX.2 klein,
+Z-Image Turbo and FLUX 3 Image Klein. For FLUX 3, first accept the
+[publisher's terms](https://huggingface.co/black-forest-labs/flux-3-image-klein)
+and obtain the pinned snapshot. Use **Import…** to install it from the
+local Hugging Face cache or a folder. Allow 36 GiB for a full copy and
+conversion. Studio never asks for a token.
+
+FLUX 3 uses 16 fixed steps and works best with full scene descriptions.
+Engine 0.3.0 accepts up to 8,192 rendered tokens. All three models offer
+QHD. Larger FLUX 3 images can take considerably longer than the default
+1024 × 1024 image. See the [measured times](S12-new-models.md#flux-3-cold-runs).
+
+Earlier [hardware checks](S6-qualification.md#support-matrix) covered
+FLUX.2 klein and Z-Image Turbo on an Apple M5 Pro with 64 GB and macOS
+27.3. The [0.3.0 validation record](S12-new-models.md) distinguishes mock
+checks from live runs. The real FLUX 3 import and generation check and
+the current UI suite are pending. Spoken VoiceOver, larger text,
+increased contrast and reduced motion remain unverified.
+See the [changelog](../../CHANGELOG.md).

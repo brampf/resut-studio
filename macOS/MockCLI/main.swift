@@ -14,6 +14,7 @@ private struct MockCLI {
     private let managedModel = "black-forest-labs/FLUX.2-klein-4B"
     private let managedRevision = "e7b7dc27f91deacad38e78976d1f2b499d76a294"
     private let flux = "black-forest-labs/flux-3-image-klein"
+    private let fluxPromptLimit = 8_192
     private let fluxRevision = "3b767ff9b5261d71645e2ec49d87d298d955238d"
     private var fluxScene: Bool { scenario.hasPrefix("flux3-") || scenario.hasPrefix("models-flux3") }
     private var fluxInstalled: Bool { scenario.hasPrefix("flux3-") || exists("flux-installed") }
@@ -448,11 +449,7 @@ private struct MockCLI {
             }
             if scenario == "flux3-prompt" {
                 return try failure("invalid_input", field: "/prompt",
-                                   message: "The prompt uses 338 tokens including formatting. This model allows 300. Shorten the prompt.")
-            }
-            if scenario == "flux3-size" {
-                return try failure("invalid_input", field: "/width",
-                                   message: "This model does not accept 640 × 480. Try 512 × 512.")
+                                   message: "The prompt uses 8200 tokens including formatting. This model allows \(fluxPromptLimit). Shorten the prompt.")
             }
         }
         if let cap = model["max_image_area"] as? Int,
@@ -600,7 +597,7 @@ private struct MockCLI {
 
     private func identity() throws -> Object {
         var identity = try fixture("build-identity", "version-with-build-metadata")
-        identity["engine_version"] = scenario == "version" ? "0.2.0" : "0.1.3+mock.1"
+        identity["engine_version"] = scenario == "version" ? "0.2.0" : "0.3.0+mock.1"
         identity["dirty"] = ["dirty", "rebuilt"].contains(scenario)
         if scenario == "rebuilt" { identity["git_commit"] = String(repeating: "c", count: 40) }
         identity["variant"] = scenario == "minimal" ? "minimal" : "standard"
@@ -618,7 +615,7 @@ private struct MockCLI {
     }
 
     private func capabilities() throws -> Object {
-        var value = try fixture("capabilities", "minimal")
+        var value = try fixture("capabilities", fluxScene ? "bounded-area" : "minimal")
         value["engine"] = try daemonIdentity()
         switch scenario {
         case "discovery": value["discovery_revision"] = 2
@@ -656,9 +653,7 @@ private struct MockCLI {
             var third = native
             for key in ["model", "revision", "state", "installed_precisions"] { third[key] = fluxRow[key] }
             third["steps"] = ["min": 16, "max": 16]
-            third["max_prompt_tokens"] = scenario == "flux3-prompt" ? 300 : 4096
-            third["max_image_area"] = 1_048_576
-            for axis in ["width", "height"] { third[axis] = ["min": 256, "max": 1024, "multiple_of": 16] }
+            third["max_prompt_tokens"] = fluxPromptLimit
             value["models"] = [klein, zImage, third]
             return value
         }

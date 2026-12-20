@@ -231,3 +231,17 @@ c50d520e8afd3c2104af1b5962638cfa58eaccf9bb5d7528e46e9b302eb5f863  docs/validatio
 - The startup checks used isolated mock profiles. No new research handoff,
   third-party source or Engine implementation exposure, real Engine run
   or GPU use occurred. The contract snapshot stayed unchanged.
+
+## 2026-12-20 · Studio 0.3.0 release preparation
+
+- Role IMPLEMENTATION on `release/0.3.0` over `5f79e5d`. Inputs included the
+  coordinator's S12 acceptance, compatibility instructions and cold timings,
+  Studio project rules, requirements, plan, design, ADRs 0001 and 0004,
+  source, tests, CI workflow, release and validation records and notices.
+- Public Engine inputs at `8d5232b7616940a5730eb7c57298f5d38375af0b`
+  were the [v1 schemas and conformance fixtures](../../tests/fixtures/engine/v1/SOURCE.md)
+  and README (SHA-256 `66594fff1643121c6b3fd9d36199f128f3c71c2102970514c5808bd34d42a5a7`).
+  All 42 contract files matched the committed bytes.
+- [Checks](../validation/S12-new-models.md) used the mock CLI and local
+  builds. No research handoff, third-party target source or Engine
+  implementation exposure, UI automation, real Engine run or GPU use occurred.
