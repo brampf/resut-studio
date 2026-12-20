@@ -55,7 +55,7 @@ build the app with Xcode. There is no app download, updater or signing key.
 | S11 | QHD presets, pixel cap and Z-Image quality note | S10; Engine P4 | `done` |
 | S12 | New image models and local FLUX 3 import | S11, Engine N4 | `done` |
 | S13 | Cached models just work | S12, Engine E5 | `done` (2026-12-20) |
-| S14 | Model information | S13 | `review` |
+| S14 | Model information | S13 | `done` (2026-12-20) |
 
 Each milestone is implemented by a Codex **implementation** session on its own branch
 and closed by a Claude review before merge (AGENTS.md). The implementer makes the
@@ -756,8 +756,8 @@ does not depend on Engine internals for any of them.
 
 ## S14 — Model information
 
-- **Status** `review` · **Role** Codex implementation · **Branch** `m/s14-model-info`
-  over `059b369`. The candidate is the uncommitted working tree for owner review.
+- **Status** `done` · **Role** Codex implementation · **Branch** `m/s14-model-info`
+  over `059b369`, merged into `release/0.3.0`.
 - **Scope** The owner approved the 2026-12-20 amendments to UI-014, UI-016
   and NFR-005 for 0.3.0. Models lists the Engine catalog, shows information
   for verified pins and live size estimates, and puts smaller versions in
@@ -765,9 +765,11 @@ does not depend on Engine internals for any of them.
 - **Checks** 82 Core and mock tests passed with two live opt-ins skipped.
   Release and UI build-for-testing passed. The mock inputs for four
   [review scenes](docs/validation/S14-model-info.md) were checked headlessly.
-- **Pending** Owner review and commit, independent review, screenshots,
-  keyboard and VoiceOver checks, and execution of the UI tests. No approval
-  of the candidate or new real-Engine result is recorded.
+- **Review** Claude reviewed `de63ee5` with screenshots in light and dark,
+  stopped and smaller-Mac scenes and the model menu. Fixes for a clipped
+  license link, number formatting, wording and a redundant heading passed.
+  84 Core and mock tests (two live opt-ins skipped) and all 15 UI journeys
+  passed. A manual VoiceOver session was not part of this review.
 
 ## Decisions for the user
 
@@ -787,6 +789,5 @@ decided above.
 
 ## Next action
 
-Review the S14 scenes and working tree, run the UI journeys and record the
-owner’s candidate commit for independent review. Publication remains an
-owner decision (U4).
+Studio 0.3.0 with S13 and S14 and Engine 0.3.0 with E5 are ready as local
+source candidates. The owner decides whether to publish them (U4).

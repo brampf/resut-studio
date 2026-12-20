@@ -193,3 +193,11 @@ sh tools/review-models.sh models-info dark small
 [z-card]: https://huggingface.co/Tongyi-MAI/Z-Image-Turbo/blob/f332072aa78be7aecdf3ee76d5c247082da564a6/README.md
 [apache]: https://www.apache.org/licenses/LICENSE-2.0
 [kommunity]: https://huggingface.co/black-forest-labs/flux-3-image-klein/blob/3b767ff9b5261d71645e2ec49d87d298d955238d/LICENSE.md
+
+## Reviewer-run acceptance
+
+On 2026-12-20 the reviewer accepted `de63ee5` after the review fixes,
+using screenshots of the four scenes in light and dark. The full Core and
+mock suite passed 84 tests with two live opt-ins skipped. The `Resut Studio
+UI Tests` scheme passed all 15 journeys in 218 seconds with the mock CLI.
+A manual VoiceOver session was not part of this run.
