@@ -143,6 +143,10 @@ public struct ModelCapability: Codable, Identifiable, Sendable {
     public let steps: Steps?
     public let guidance: Guidance?
     public let admissibleMaxSquare: Int?
+    public let storeBytes: UInt64?
+    public let cacheBytes: UInt64?
+    public let originalBytes: UInt64?
+    public let partialBytes: UInt64?
     public let installedPrecisions: [InstalledPrecision]?
 
     public var id: String { "\(model)@\(revision)" }
@@ -160,18 +164,25 @@ public struct ModelCapability: Codable, Identifiable, Sendable {
         return Self(model: model.model, revision: model.revision, state: model.state, tasks: ["text_to_image"],
                     profiles: rows.map(\.profile), precision: rows.map(\.precision), schedulers: [], optimizations: [],
                     width: dimension, height: dimension, maxImageArea: nil, maxPromptTokens: nil, steps: nil, guidance: nil,
-                    admissibleMaxSquare: nil, installedPrecisions: rows)
+                    admissibleMaxSquare: nil, storeBytes: model.storeBytes, cacheBytes: model.cacheBytes,
+                    originalBytes: model.originalBytes, partialBytes: model.partialBytes, installedPrecisions: rows)
+    }
+
+    public var inventoryRow: StoreModel {
+        StoreModel(model: model, revision: revision, state: state, storeBytes: storeBytes ?? 0,
+                   cacheBytes: cacheBytes, installedPrecisions: installedPrecisions,
+                   originalBytes: originalBytes, partialBytes: partialBytes)
     }
 
     public var canGenerate: Bool {
-        ["available", "resident", "loading", "unloading"].contains(state) &&
         tasks.contains("text_to_image") && !selectablePrecisions.isEmpty
     }
 
     public var selectablePrecisions: [InstalledPrecision] {
         if let installedPrecisions { return installedPrecisions.filter(\.usable) }
-        guard let primary = precision.first, let profile = profiles.first else { return [] }
-        return [InstalledPrecision(precision: primary, profile: profile, state: state,
+        // Only legacy capabilities used the primary arrays without precision rows.
+        guard cacheBytes == nil, storeBytes == nil, let primary = precision.first, let profile = profiles.first else { return [] }
+        return [InstalledPrecision(source: nil, precision: primary, profile: profile, state: state,
                                    storeBytes: 0, admissibleMaxSquare: admissibleMaxSquare)].filter(\.usable)
     }
 
@@ -227,6 +238,10 @@ extension ModelCapability {
         steps = try fields.decodeIfPresent(Steps.self, forKey: .steps)
         guidance = try fields.decodeIfPresent(Guidance.self, forKey: .guidance)
         admissibleMaxSquare = try fields.decodeIfPresent(Int.self, forKey: .admissibleMaxSquare)
+        storeBytes = try fields.decodeIfPresent(UInt64.self, forKey: .storeBytes)
+        cacheBytes = try fields.decodeIfPresent(UInt64.self, forKey: .cacheBytes)
+        originalBytes = try fields.decodeIfPresent(UInt64.self, forKey: .originalBytes)
+        partialBytes = try fields.decodeIfPresent(UInt64.self, forKey: .partialBytes)
         installedPrecisions = try fields.decodeIfPresent([InstalledPrecision].self, forKey: .installedPrecisions)
     }
 }
@@ -291,7 +306,7 @@ public struct GenerationRequest: Codable, Sendable {
     public init(model: ModelCapability, prompt: String, width: Int, height: Int,
                 seed: String, steps: Int? = nil, guidance: Double? = nil, precision: String? = nil) throws {
         guard model.canGenerate, let conversion = model.conversion(precision: precision) else {
-            throw EngineFailure.input("Choose an installed precision for an available text-to-image model.")
+            throw EngineFailure.input("Choose a ready version for an available text-to-image model.")
         }
         guard !prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
               prompt.unicodeScalars.count <= 65_536, !prompt.utf8.contains(0) else {
@@ -386,18 +401,15 @@ public struct StructuredError: Codable, Error, Sendable {
         }
     }
 
-    public var importNotice: String? {
-        let asset = context.field.map { " (\($0))" } ?? ""
-        if context.resource == "disk_space" {
-            return "Free more space on the model store drive and try again. \(message)"
+    public var cacheNotice: String {
+        switch code {
+        case .integrityFailed:
+            guard let file = context.field, !message.contains(file) else { return message }
+            return "\(file) — \(message)"
+        case .permissionDenied, .unsafePath, .executionFailed:
+            return "The Engine couldn’t read the cached model. Check access to the cache. \(message)"
+        default: return message
         }
-        if context.resource == "download_required" || code == .notFound {
-            return "The pinned snapshot is missing or incomplete\(asset). Supply all files for the required revision. \(message)"
-        }
-        if code == .integrityFailed || code == .invalidInput || code == .unsupportedCapability {
-            return "Check the snapshot revision and file contents\(asset). \(message)"
-        }
-        return nil
     }
 }
 

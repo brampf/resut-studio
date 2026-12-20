@@ -132,6 +132,9 @@ model residency also affect elapsed time. Studio displays no forecast.
 
 ## Launch mock scenes
 
+The following commands record S12. For the current Models scenes and
+real-Engine check, use [S13 validation](S13-cached-models.md).
+
 Run from the checkout root in a logged-in review session. This command
 only builds the app and UI test targets.
 

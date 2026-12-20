@@ -5,12 +5,12 @@ import ResutStudioCore
 @Observable @MainActor
 final class ModelManager {
     enum Change {
-        case download(ModelDownloadPlan, directory: URL? = nil)
+        case download(ModelDownloadPlan)
         case remove(StoreModel, ModelRemoval)
 
         var model: String {
             switch self {
-            case .download(let plan, _): plan.model
+            case .download(let plan): plan.model
             case .remove(let model, _): model.model
             }
         }
@@ -24,9 +24,7 @@ final class ModelManager {
     var source = "" {
         didSet { if source != oldValue { invalidatePlan() } }
     }
-    var precisions: Set<String> = ["bf16"] {
-        didSet { if precisions != oldValue { invalidatePlan() } }
-    }
+    private(set) var precision = "bf16"
     private(set) var plan: ModelDownloadPlan?
     private(set) var resumePlan: ModelDownloadPlan?
     private(set) var awaitingStop: Change?
@@ -40,9 +38,18 @@ final class ModelManager {
     private(set) var error: String?
     private(set) var errorDetail: String?
     private(set) var unsupported: [CatalogModel] = []
-    private(set) var installed: [StoreModel]?
+    private(set) var inventory: [StoreModel]?
     private(set) var cache: HuggingFaceCache.Snapshot?
-    private(set) var cacheReady = Set<String>()
+    struct Diagnostic {
+        let repair: HuggingFaceCache.Repair
+        let message: String
+    }
+    private(set) var diagnostics: [String: Diagnostic] = [:]
+    static let legacyMessage = "This Engine build can’t report shared models. Rebuild the Engine with direct cache support, select it in Settings and restart the Engine."
+    var legacyEngine: Bool {
+        guard let inventory else { return false }
+        return !inventory.contains(where: \.reportsOwnership)
+    }
     private(set) var storeSpace: ModelVolumeSpace?
     private(set) var cacheSpace: ModelVolumeSpace?
     private(set) var inventoryCheck = ModelInventoryCheck.idle
@@ -58,23 +65,27 @@ final class ModelManager {
     private var checkCancellation: ModelTransferCancellation?
     private var operationFinished: (() -> Void)?
 
+    var windowVisible = false
+    func waitForInventory() async { await inventoryTask?.value }
+
     var busy: Bool { planning || operation != nil || trashing }
     var locksConfiguration: Bool { busy || awaitingStop != nil }
-    var storeBytes: UInt64 { (installed ?? []).reduce(0) { $0 + min($1.totalBytes, UInt64.max - $0) } }
-
-    private var advertised: [ModelCapability] = []
-    private var planned: [CatalogModel] = []
-    var catalog: [CatalogModel] {
-        CatalogModel.catalog(inventory: installed, capabilities: advertised, planned: planned)
+    var storeBytes: UInt64? {
+        guard let inventory, !legacyEngine else { return nil }
+        return inventory.reduce(0) { $0 + min($1.totalBytes, UInt64.max - $0) }
     }
 
-    var sourcePrecisions: [String] {
-        CatalogModel.isFlux3Source(source) ? ["bf16"] : InstalledPrecision.choices
+    var catalog: [CatalogModel] { (inventory ?? []).map(\.catalog) }
+
+    // A link to the same pin must not offer a download that cannot repair it.
+    func blockingDiagnostic(for plan: ModelDownloadPlan) -> Diagnostic? {
+        guard let issue = diagnostics[plan.catalog.id], issue.repair != .downloadMissing else { return nil }
+        return issue
     }
 
     func choose(_ model: CatalogModel?, precision: String = "bf16") {
         source = model?.model ?? ""
-        precisions = [precision]
+        self.precision = precision
         invalidatePlan()
     }
 
@@ -90,12 +101,10 @@ final class ModelManager {
     func reset() {
         cancelStoreCheck()
         revision += 1
-        installed = nil
-        advertised = []
-        planned = []
+        inventory = nil
         inventoryCheck = .idle
         cache = nil
-        cacheReady = []
+        diagnostics = [:]
         storeSpace = nil
         cacheSpace = nil
         inventoryError = nil
@@ -104,8 +113,9 @@ final class ModelManager {
         invalidatePlan()
     }
 
-    func checkStore(_ client: EngineClient) {
-        guard inventoryTask == nil else { return }
+    func checkStore(using studio: StudioModel) {
+        guard inventoryTask == nil, let client = studio.client else { return }
+        inventoryRevision += 1
         let current = inventoryRevision
         inventoryCheck.begin()
         inventoryProgress = nil
@@ -119,11 +129,12 @@ final class ModelManager {
         inventoryTask = Task { [weak self] in
             defer { reveal.cancel() }
             do {
-                let rows = try await client.models { [weak self] event in
+                let inventory = try await client.modelInventory { [weak self] event in
                     await self?.receiveInventory(event, revision: current)
                 }
                 guard let self, current == inventoryRevision, !Task.isCancelled else { return }
-                installed = rows
+                inventoryProgress = nil
+                studio.applyInventory(inventory)
                 finishStoreCheck(succeeded: true)
             } catch {
                 guard let self, current == inventoryRevision, !Task.isCancelled else { return }
@@ -131,6 +142,18 @@ final class ModelManager {
                 finishStoreCheck(succeeded: false)
             }
         }
+    }
+
+    func receive(_ rows: [StoreModel]) {
+        inventory = rows
+        let errors = Set(rows.filter { $0.availability == .incomplete }.map(\.id))
+        diagnostics = diagnostics.filter { errors.contains($0.key) }
+    }
+
+    func supersedeStoreCheck() {
+        cancelStoreCheck()
+        inventoryCheck = .idle
+        inventoryError = nil
     }
 
     func cancelStoreCheck() {
@@ -149,23 +172,28 @@ final class ModelManager {
         if revision == inventoryRevision { inventoryProgress = Self.fraction(event) }
     }
 
-    func refresh(using studio: StudioModel) async {
+    // Activation only needs Engine inventory. Recount repositories when
+    // shared availability changes or the user explicitly refreshes Models.
+    func recheck(using studio: StudioModel) async {
+        let before = inventory?.map(\.availability)
+        let sources = inventory?.map { $0.fullQuality?.source }
+        checkStore(using: studio)
+        await waitForInventory()
+        guard windowVisible, inventoryCheck == .idle,
+              before != inventory?.map(\.availability) || sources != inventory?.map({ $0.fullQuality?.source }) else { return }
+        await refresh(using: studio, check: false)
+    }
+
+    func refresh(using studio: StudioModel, check: Bool = true) async {
         revision += 1
         let current = revision
-        let client = studio.client
         let cacheRoot = studio.configuration.huggingFaceCache
         refreshing = true
         defer { if current == revision { refreshing = false } }
-        if let client { checkStore(client) }
+        if check { checkStore(using: studio) }
         await refreshSpace(using: studio)
-        await inventoryTask?.value
-        guard current == revision, !Task.isCancelled else { return }
-        advertised = studio.capabilities?.models ?? []
-        if let client, installed != nil, let additions = try? await client.catalogAdditions(to: catalog) {
-            guard current == revision, !Task.isCancelled else { return }
-            planned.append(contentsOf: additions)
-        }
-        guard current == revision, !Task.isCancelled else { return }
+        await waitForInventory()
+        guard current == revision, !Task.isCancelled, inventoryCheck != .failed else { return }
         do {
             let snapshot = try await HuggingFaceCache(root: cacheRoot).scan(catalog: catalog)
             guard current == revision, !Task.isCancelled else { return }
@@ -176,22 +204,25 @@ final class ModelManager {
             cache = nil
             cacheError = error.localizedDescription
         }
-        if let client { await refreshCacheAvailability(client, revision: current) }
-    }
-
-    private func refreshCacheAvailability(_ client: EngineClient, revision current: Int) async {
-        let cachedNames = Set((cache?.repositories ?? []).map { $0.model.lowercased() })
-        let readyNames = Set((installed ?? []).filter(\.ready).map(\.model))
-        let candidates = catalog.filter { cachedNames.contains($0.model.lowercased()) && !readyNames.contains($0.model) }
-        var cached = Set<String>()
-        for model in candidates {
-            guard current == revision, !Task.isCancelled else { return }
-            if let plan = try? await client.modelDownloadPlan(source: model.model, precisions: ["bf16"]) {
-                if plan.catalog == model, plan.canInstallFromCache { cached.insert(model.id) }
+        guard inventoryCheck == .idle, let client = studio.client, windowVisible else { return }
+        for row in inventory ?? [] where row.availability == .incomplete {
+            diagnostics[row.id] = nil
+            let diagnostic: Diagnostic
+            do {
+                _ = try await client.inspectModel(row.catalog)
+                diagnostic = Diagnostic(repair: .refresh, message: "Check the Engine’s cache location, then refresh Models.")
+            } catch {
+                if let failure = Self.structured(error) {
+                    let repair = await HuggingFaceCache(root: cacheRoot).repair(for: row.catalog, failure: failure)
+                    diagnostic = Diagnostic(repair: repair, message: failure.cacheNotice)
+                } else {
+                    diagnostic = Diagnostic(repair: .refresh, message: error.localizedDescription)
+                }
             }
+            guard current == revision, !Task.isCancelled,
+                  inventory?.contains(where: { $0.id == row.id && $0.availability == .incomplete }) == true else { return }
+            diagnostics[row.id] = diagnostic
         }
-        guard current == revision, !Task.isCancelled else { return }
-        cacheReady = cached
     }
 
     private func refreshSpace(using studio: StudioModel) async {
@@ -207,7 +238,7 @@ final class ModelManager {
 
     func prepare(using studio: StudioModel) async {
         guard !locksConfiguration, let client = studio.client else { return }
-        let requested = sourcePrecisions.count == 1 ? sourcePrecisions : sourcePrecisions.filter(precisions.contains)
+        let requested = [precision]
         let input = source.trimmingCharacters(in: .whitespacesAndNewlines)
         invalidatePlan()
         planning = true
@@ -219,17 +250,20 @@ final class ModelManager {
             let prepared = try await client.modelDownloadPlan(source: input, precisions: requested, cancellation: cancellation) { [weak self] event in
                 await self?.receivePlan(event)
             }
-            if !prepared.alreadyInstalled, installed == nil {
-                installed = try await client.models(cancellation: cancellation)
+            guard !cancellation.isRequested else { throw CancellationError() }
+            // Files may have arrived after the window opened. Recheck a local
+            // BF16 plan before offering to finish an interrupted download.
+            if !prepared.createsSmallerVersion, prepared.transferBytes == 0,
+               !prepared.alreadyReady(in: inventory ?? []) {
+                await recheck(using: studio)
             }
-            if !catalog.contains(prepared.catalog) { planned.append(prepared.catalog) }
+            guard !cancellation.isRequested else { throw CancellationError() }
             plan = prepared
         } catch {
             errorDetail = Self.structured(error)?.message ?? error.localizedDescription
             if cancellation.isRequested {
                 message = "Link check cancelled."
             } else if let failure = Self.structured(error), failure.code == .unsupportedCapability {
-                if let supported = failure.context.supportedModels { planned = supported }
                 unsupported = failure.context.supportedModels ?? catalog
                 self.error = "Check the model and revision. Choose a supported model below."
             } else {
@@ -239,7 +273,10 @@ final class ModelManager {
         await refreshSpace(using: studio)
     }
 
-    func cancelPlanCheck() { checkCancellation?.interrupt() }
+    func cancelPlanCheck() {
+        checkCancellation?.interrupt()
+        if planning && checkingStore { cancelStoreCheck() }
+    }
 
     private func receivePlan(_ event: ModelOperationEvent.Event) { planProgress = Self.fraction(event) }
 
@@ -249,7 +286,8 @@ final class ModelManager {
     }
 
     func begin(_ change: Change, using studio: StudioModel, consent: Bool = false, resolvingStop: Bool = false) {
-        guard !busy, resolvingStop == (awaitingStop != nil), let client = studio.client else { return }
+        guard !busy, !checkingStore, !legacyEngine, resolvingStop == (awaitingStop != nil),
+              let client = studio.client else { return }
         revision += 1
         refreshing = false
         cancelStoreCheck()
@@ -261,7 +299,7 @@ final class ModelManager {
         progress = nil
         activity = "Preparing…"
         cancellation = ModelTransferCancellation()
-        if case .download(let plan, _) = change {
+        if case .download(let plan) = change {
             transferProgress = ModelTransferProgress(plan: plan)
         }
         // Owned by the app so closing the window only hides the progress.
@@ -270,7 +308,7 @@ final class ModelManager {
 
     func dismissStop() {
         if case .download = awaitingStop {
-            message = "Installation paused. Local files are kept."
+            message = "Download paused. Local files are kept."
         } else {
             message = "Removal cancelled."
         }
@@ -296,6 +334,7 @@ final class ModelManager {
         var maintenance = false
         var restart = false
         var checkingIdle = false
+        var removedFiles = false
         defer {
             if maintenance { studio.endModelMaintenance() }
             cancellation = nil
@@ -320,15 +359,9 @@ final class ModelManager {
             checkingIdle = false
         }
 
-        func install(_ plan: ModelDownloadPlan, directory: URL?, offline: Bool = false) async throws {
+        func download(_ plan: ModelDownloadPlan, offline: Bool = false) async throws {
             guard let cancellation, !cancellation.isRequested else { throw CancellationError() }
-            activity = offline || plan.transferBytes == 0 ? "Preparing installation…" : "Preparing download…"
-            if let directory {
-                try await client.importModel(plan, directory: directory, cancellation: cancellation) { [weak self] event in
-                    await self?.receive(event)
-                }
-                return
-            }
+            activity = plan.createsSmallerVersion ? "Preparing smaller version…" : "Preparing download…"
             try await client.downloadModel(plan, offline: offline, cancellation: cancellation) { [weak self] event in
                 await self?.receive(event)
             }
@@ -336,30 +369,31 @@ final class ModelManager {
 
         do {
             switch change {
-            case .download(let plan, let directory):
+            case .download(let plan):
                 if consent && (resolvingStop || plan.transferBytes == 0) { try await stopIfNeeded() }
                 do {
-                    try await install(plan, directory: directory, offline: resolvingStop)
+                    try await download(plan, offline: resolvingStop)
                 } catch where consent && !maintenance && Self.structured(error)?.context.resource == "daemon_running" {
                     // A transfer can run while the Engine serves images. Publish the verified
                     // download offline once the user-authorized stop is safe.
                     try await stopIfNeeded()
-                    try await install(plan, directory: directory, offline: true)
+                    try await download(plan, offline: true)
                 }
                 resumePlan = nil
                 self.plan = nil
-                message = "Model installation completed."
+                message = plan.createsSmallerVersion ? "Smaller version created." : "Download completed."
             case .remove(let model, let removal):
                 if consent { try await stopIfNeeded() }
                 activity = "Removing model files…"
                 try await client.removeModel(model.catalog, removal: removal, cancellation: cancellation) { [weak self] event in
                     await self?.receive(event)
                 }
-                message = "Model files removed."
+                removedFiles = true
+                message = "Resut files removed. Checking available versions…"
             }
         } catch {
             errorDetail = Self.structured(error)?.message ?? error.localizedDescription
-            if case .download(let plan, _) = change, plan.transferBytes > 0 { resumePlan = plan }
+            if case .download(let plan) = change, plan.transferBytes > 0 { resumePlan = plan }
             if case EngineFailure.modelFilesChanged = error {
                 invalidatePlan()
                 self.error = error.localizedDescription
@@ -370,13 +404,9 @@ final class ModelManager {
                 awaitingStop = change
                 self.error = Self.description(error)
             } else if error is CancellationError || Self.structured(error)?.code == .cancelled {
-                message = change.isDownload ? "Installation cancelled." : "Removal cancelled."
+                message = change.isDownload ? "Model change cancelled." : "Removal cancelled."
             } else {
-                if case .download(let plan, _) = change, plan.localOnly {
-                    self.error = Self.structured(error)?.importNotice ?? Self.structured(error)?.message ?? error.localizedDescription
-                } else {
-                    self.error = Self.description(error)
-                }
+                self.error = Self.description(error)
             }
         }
 
@@ -389,9 +419,11 @@ final class ModelManager {
                 errorDetail = error.localizedDescription
             }
         }
-        await studio.refreshServingModels()
-        await refreshSpace(using: studio)
-        checkStore(client)
+        await refresh(using: studio)
+        if case .remove(let removed, _) = change, removedFiles {
+            let verified = inventoryCheck == .idle ? inventory?.first { $0.id == removed.id } : nil
+            message = "Resut files removed. " + (verified?.afterRemoval ?? "Refresh Models to check availability.")
+        }
     }
 
     private var transferProgress: ModelTransferProgress?
@@ -408,7 +440,7 @@ final class ModelManager {
     }
 
     func trash(_ repository: HuggingFaceCache.Repository, using studio: StudioModel) async {
-        guard !busy else {
+        guard !locksConfiguration, !checkingStore, !studio.generating else {
             error = "Wait for the current model operation to finish."
             return
         }
@@ -447,8 +479,9 @@ final class ModelManager {
             default: return error.localizedDescription
             }
         }
+        if [.integrityFailed, .permissionDenied, .unsafePath].contains(failure.code) { return failure.cacheNotice }
         switch failure.context.resource {
-        case "disk_space": return "There is too little free space on the model store volume. Check the download plan."
+        case "disk_space": return "There is too little free space for the model. Check the download plan."
         case "download_failed": return "The download stopped. Resume to continue from the files already downloaded."
         case "store_in_use": return "Another Engine is using this model store. Close that Engine’s store access and try again."
         case "originals_required": return "This conversion needs its original model files. Check the link to download them again."

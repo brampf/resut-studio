@@ -7,8 +7,8 @@ Studio shows job progress and provenance and saves verified PNGs.
 
 Use an Apple Silicon Mac with macOS 27 or later and Xcode 27. Open Xcode once
 to finish its first-launch setup. Studio needs no developer account or
-package downloads. Build the Engine separately, then use Models in Studio to
-set up a model.
+package downloads. Build the Engine separately. Studio can use verified
+models directly from your Hugging Face cache.
 
 Once 0.3.0 is published, use these commands to clone the tagged source.
 
@@ -53,7 +53,11 @@ model store or cache location in **Settings → Storage**. **Engine → Advanced
 holds overrides for the data folder, runtime folder and memory limit.
 
 Studio accepts Engine `>=0.3.0, <0.4.0` with CLI and discovery revision 1.
-If you have an older Engine, build the 0.3.x source and select its `resut` executable.
+Use a build with direct cache support (Engine `bb9fe9f` or compatible).
+Earlier 0.3.0 builds can still generate with existing versions. Models asks
+you to rebuild the Engine before managing shared files. If no model is
+available, click **Open Settings…** under **Update the Engine**. Select the new
+`resut` and restart the Engine if an older daemon is running.
 Settings shows the version and build, with the exact identity in its help text. If a build is missing, moved or incompatible, follow the message in
 Studio and choose a complete, supported build. Until 1.0, breaking public
 changes bump the minor version and document migration, and compatible fixes
@@ -66,51 +70,67 @@ Optimized precision, OS and hardware coverage are listed in the
 
 ## Manage models
 
-Open **Manage Models…** from the model menu or press Command-Shift-M.
-**Models** lists the models your Engine supports. For models that allow
-downloads, choose **Install…**
-beside the precision you want, or use **Add from Link**, enter a Hugging Face
-link or `owner/name`, and click **Check Link**. You can check several
-precisions at once from a link. The check shows the license, estimated
-installed size when known, space needed and anything that must be downloaded.
+Open **Manage Models…** or press Command-Shift-M. **Ready** means you can
+choose the model in the prompt bar right away. The Engine verifies the exact
+revision and reads complete snapshots directly from the shared Hugging Face
+cache. No second copy is needed. It also recognizes existing Resut versions.
 
-Confirm with **Install** to use local files, or **Download and Install** to
-allow a transfer. If local files go missing before an installation, check
-again. **Cancel** keeps completed download work for **Resume…**. Closing
-Models leaves the operation running. When an installation or removal needs
-the Engine to restart, the confirmation explains the stop and restart.
-Studio checks that the Engine is idle before stopping it.
+The first check or a change to the files can take several seconds per model.
+You can type your prompt, cancel or retry. Studio checks again when you return
+to the app. In Models, press Command-R to refresh. Loading a model into
+memory or unloading it leaves it **Ready**. If the selected model or version
+disappears during creation, Studio waits until the job ends before changing
+the selection and telling you what changed.
 
-Use **Remove…** beside an installed precision. The ellipsis beside a model
-offers removal of originals, partial downloads or the entire bundle. A new
-precision may need the originals again.
+- **Not downloaded** means the required version isn’t on this Mac.
+- For **Incomplete**, choose **Download Missing Files…** if offered. The
+  plan shows how much remains. If a file conflicts with the required version,
+  the Engine cannot replace it. Review **Move to Trash…** and its warning
+  about other apps before downloading the model again.
+- For **Can’t be read**, check folder access and the Hub cache location in
+  **Settings → Storage**, then choose **Refresh**. Restart the Engine if it
+  was started with a different folder.
 
-Expand **Other models on this Mac** to see other Hugging Face repositories.
-In **Settings → Storage**, choose a shared **Hugging Face cache** folder if
-your shell uses a different location. **Move to Trash…** moves only the
-confirmed repository and leaves common blobs in place. Space is freed after
-emptying the Trash. Shared files and APFS clones can use less space than the
-listed sizes.
+### Getting models and smaller versions
 
-### Import FLUX 3 Image Klein
+- For **FLUX.2 klein** and **Z-Image Turbo**, choose **Download…** or use
+  **Add from Link**, enter a Hugging Face link or `owner/name`, and click
+  **Check Link**. Review the license, actual transfer and space needed before
+  confirming. The full size in Models can exceed the remaining download.
+  **Cancel** keeps completed work for **Resume…**. Closing Models leaves
+  the operation running. The Engine publishes verified files to the shared cache.
+- For **FLUX 3 Image Klein**, request access and accept the
+  [FLUX Kommunity License v1.0 on Hugging Face](https://huggingface.co/black-forest-labs/flux-3-image-klein).
+  In Models, choose **Copy Command** and run it in Terminal with the
+  [Hugging Face CLI](https://huggingface.co/docs/huggingface_hub/en/guides/cli)
+  signed in to your authorized account. It downloads the required revision
+  to the shared cache and skips optional variants. Resut finds the model
+  automatically when you return. Studio never asks for a token or downloads FLUX 3.
+- **Create smaller version…** offers 8-bit and 4-bit versions of FLUX.2 and
+  Z-Image. They use less memory and may reduce image quality. Review the
+  additional space in the Resut store and any required transfer before confirming.
 
-Use an Engine that advertises FLUX 3. Request access and accept the
-[FLUX Kommunity License v1.0 on Hugging Face](https://huggingface.co/black-forest-labs/flux-3-image-klein).
-The language assets have separate terms. Obtain the complete snapshot at
-the revision shown in Models. Studio and the Engine cannot download this
-model or accept the terms for you. Studio never asks for an access token.
+### Storage and removal
 
-Choose **Import…** beside FLUX 3. Check the revision, conversion size and
-free space. Allow 36 GiB for a full copy and conversion. The plan reflects
-the Engine’s local files and cache. A folder on another drive may require
-a full copy. Choose **Import from Hugging Face cache** or **Choose Folder…**
-and select the snapshot root. The Engine verifies the files and converts
-them locally. If verification fails, check for missing files or a different
-revision. For a shared cache, check **Settings → Storage**.
+**Used by Resut** counts private model files and unfinished downloads.
+Models shows shared sizes by model. **Not used by Resut** groups unrelated
+models. Settings shows the size of the whole shared cache across apps.
+**Remove…** deletes a private version.
+The file menu also offers removal of private originals, partial downloads or
+all Resut files for that model. When a change needs a restart, Studio asks
+first, checks the Engine is idle and restarts it afterward. Studio checks
+whether the model remains ready after removal.
+
+**Move to Trash…** moves the confirmed cache repository, including its
+other revisions. Other apps may need those files. Shared blobs outside that
+folder stay in place. Space is freed after emptying the Trash. Shared files
+and APFS clones can use less space than the listed sizes. Cache cleanup can
+also remove snapshots. Studio announces a replacement selection if a model
+disappears. Saved history remains available.
 
 ## Generate an image
 
-1. Enter a prompt, select a model and an installed precision in **Model**,
+1. Enter a prompt, select a model and a ready version in **Model**,
    and click **Create** or press Return or Command-Return. Option-Return adds a
    line. Create starts a stopped Engine and checks its available models
    before submitting. You can write a prompt while Studio verifies the models
@@ -132,7 +152,7 @@ revision. For a shared cache, check **Settings → Storage**.
 Studio starts each model at 1024 × 1024 when supported. It remembers size,
 step and guidance settings, seed options and precision for each model
 revision. The model menu offers precision choices when multiple
-conversions are installed. Models with fixed steps show the count in More
+versions are ready. Models with fixed steps show the count in More
 Options. Switching models leaves the prompt alone.
 
 For FLUX 3, describe the full scene, placement, lighting and any lettering
@@ -171,7 +191,7 @@ explicit environment overrides. To check a built executable from a terminal:
 
 ## Offline use and boundaries
 
-Once the Engine and the local model store are ready, generation works offline.
+Once the Engine and model files are ready, generation works offline.
 Studio uses OS frameworks and the selected local CLI under your account.
 Choose an executable you trust. Compatibility checks cannot establish the
 origin or integrity of that executable. Studio sends no cloud telemetry and
@@ -179,8 +199,8 @@ makes no update checks. It never downloads, builds, installs or updates the
 Engine. Model transfers require an explicit action in Models and run through
 the Engine CLI. Opening the Engine guide or publisher terms needs a browser and network connection.
 
-Studio calls the public CLI with argument arrays. The Engine owns the daemon,
-models and job records. Studio verifies the PNG before previewing it or exporting a copy. Studio clears its session cache at launch. Saved files stay
+Studio calls the public CLI with argument arrays. The Engine manages the daemon,
+its private store and job records. Studio verifies the PNG before previewing it or exporting a copy. Studio clears its session cache at launch. Saved files stay
 where you put them. Studio supports text-to-image generation and PNG export.
 Full Engine controls remain available through the CLI.
 

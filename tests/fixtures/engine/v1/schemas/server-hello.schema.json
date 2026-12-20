@@ -323,6 +323,16 @@
         "profile": {
           "$ref": "#/$defs/Profile"
         },
+        "source": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ModelSource"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "state": {
           "$ref": "#/$defs/ModelState"
         },
@@ -389,6 +399,16 @@
       "type": "object",
       "properties": {
         "admissible_max_square": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Count"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "cache_bytes": {
           "anyOf": [
             {
               "$ref": "#/$defs/Count"
@@ -497,6 +517,16 @@
         "steps": {
           "$ref": "#/$defs/PositiveRange"
         },
+        "store_bytes": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Count"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "tasks": {
           "type": "array",
           "items": {
@@ -527,6 +557,13 @@
       "maxLength": 256,
       "minLength": 3,
       "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]*/[A-Za-z0-9][A-Za-z0-9_.-]*$"
+    },
+    "ModelSource": {
+      "type": "string",
+      "enum": [
+        "engine_store",
+        "hugging_face_cache"
+      ]
     },
     "ModelState": {
       "type": "string",

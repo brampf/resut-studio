@@ -1,6 +1,7 @@
 # 0008 Model management
 
-Requirements UI-014 to UI-016, NFR-005 and REL-013.
+Requirements UI-014 to UI-016, NFR-005 and REL-013. [ADR 0009](0009-cached-models.md)
+supersedes the acquisition, readiness and ownership rules for S13.
 
 Studio uses the Engine’s public CLI for store inventory, offline plans,
 installation and removal. The check presents the pinned revision and estimated

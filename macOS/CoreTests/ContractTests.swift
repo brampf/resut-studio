@@ -308,6 +308,93 @@ final class ContractTests: XCTestCase {
         XCTAssertEqual(SizePreset.selectingRatio("3:2", from: withoutMedium, width: 768, height: 768)?.id, "768x512")
     }
 
+    func testOwnershipAndReadinessUsePrecisionRowsRatherThanByteCounts() throws {
+        let data = try fixtureData("capabilities", "installed-precisions")
+        var document = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
+        var model = try XCTUnwrap((document["models"] as? [[String: Any]])?.first)
+        var version = try XCTUnwrap((model["installed_precisions"] as? [[String: Any]])?.first)
+        func decode() throws -> ModelCapability {
+            document["models"] = [model]
+            let data = try JSONSerialization.data(withJSONObject: document)
+            let capabilities = try Wire.decode(Capabilities.self, from: data)
+            return try XCTUnwrap(capabilities.models.first)
+        }
+        let legacy = try decode()
+        XCTAssertNil(legacy.cacheBytes)
+        XCTAssertNil(legacy.storeBytes)
+        XCTAssertNil(legacy.conversion()?.source)
+        model["store_bytes"] = 120
+        model["original_bytes"] = 80
+        model["partial_bytes"] = 11
+        model["cache_bytes"] = 900
+        model["installed_precisions"] = NSNull()
+        XCTAssertFalse(try decode().canGenerate)
+        version["source"] = "hugging_face_cache"
+        version["store_bytes"] = 0
+        for state in ["available", "resident", "loading", "unloading", "error", "absent"] {
+            model["state"] = state
+            version["state"] = state
+            model["installed_precisions"] = [version]
+            let live = try decode()
+            let row = live.inventoryRow
+            XCTAssertEqual(row.totalBytes, 131)
+            XCTAssertEqual(row.originalBytes, 80)
+            XCTAssertEqual(row.cacheBytes, 900)
+            let usable = ["available", "resident", "loading", "unloading"].contains(state)
+            XCTAssertEqual(row.ready, usable)
+            XCTAssertEqual(row.availability, usable ? .ready : state == "error" ? .incomplete : .missing)
+            if usable {
+                XCTAssertNotNil(row.fullQuality)
+                XCTAssertNil(ModelSelection(previousID: live.id, previousPrecision: "bf16", models: [live]).notice)
+                _ = try GenerationRequest(model: live, prompt: "Pear", width: 256, height: 256,
+                                          seed: "0000000000000000", precision: "bf16")
+            }
+            XCTAssertEqual(live.canGenerate, row.ready)
+            XCTAssertEqual(ModelCapability.whileStopped(row).canGenerate, row.ready)
+        }
+        version["source"] = "other"
+        model["installed_precisions"] = [version]
+        XCTAssertThrowsError(try decode())
+    }
+
+    func testGenerationDefersSelectionUntilTheLatestInventoryIsApplied() throws {
+        let data = try fixtureData("capabilities", "installed-precisions")
+        let live = try Wire.decode(Capabilities.self, from: data)
+        let model = try XCTUnwrap(live.models.first)
+        let row = model.inventoryRow
+        let fullOnly = StoreModel(model: row.model, revision: row.revision, state: "available", storeBytes: 64,
+                                  cacheBytes: 0, installedPrecisions: [try XCTUnwrap(row.fullQuality)],
+                                  originalBytes: nil, partialBytes: nil)
+        var updates = ModelInventoryUpdates()
+        XCTAssertNotNil(updates.receive(live, rows: [row]))
+        for latest in [[fullOnly], []] {
+            updates.beginGeneration()
+            XCTAssertNil(updates.receive(live, rows: [row]))
+            XCTAssertNil(updates.receive(nil, rows: latest))
+            XCTAssertTrue(updates.generating)
+            let applied = try XCTUnwrap(updates.endGeneration())
+            XCTAssertFalse(updates.generating)
+            XCTAssertNil(applied.capabilities)
+            let selection = ModelSelection(previousID: model.id, previousPrecision: "u8",
+                                           models: applied.rows.map(ModelCapability.whileStopped))
+            XCTAssertEqual(selection.id, latest.first?.id)
+            XCTAssertEqual(selection.precision, latest.isEmpty ? nil : "bf16")
+            XCTAssertNotNil(selection.notice)
+            updates.beginGeneration()
+            XCTAssertNil(updates.endGeneration())
+        }
+    }
+
+    func testFlux3CommandUsesOnlyTheOfficialRepositoryAndAFullCommit() {
+        let pin = "3b767ff9b5261d71645e2ec49d87d298d955238d"
+        XCTAssertEqual(CatalogModel(model: CatalogModel.flux3, revision: pin).flux3DownloadCommand,
+                       "hf download black-forest-labs/flux-3-image-klein --revision \(pin) --exclude \"variants/*\"")
+        XCTAssertNil(CatalogModel(model: "example/model", revision: pin).flux3DownloadCommand)
+        for invalid in ["main", String(pin.prefix(39)), pin + "\n", pin + " --local-dir x"] {
+            XCTAssertNil(CatalogModel(model: CatalogModel.flux3, revision: invalid).flux3DownloadCommand)
+        }
+    }
+
     func testInstalledPrecisionPairsProfileAndBudgetAndOldHistoryStillLoads() throws {
         let data = try fixtureData("capabilities", "installed-precisions")
         let model = try XCTUnwrap(Wire.decode(Capabilities.self, from: data).models.first)
@@ -326,6 +413,36 @@ final class ContractTests: XCTestCase {
         let decoded = try JSONDecoder().decode(PromptHistoryEntry.self, from: JSONSerialization.data(withJSONObject: old))
         XCTAssertNil(decoded.precision)
         XCTAssertEqual(decoded.prompt, request.prompt)
+    }
+
+    func testCacheRepairChecksOnlyTheReportedEntryInThePinnedSnapshot() async throws {
+        let files = FileManager.default
+        let root = files.temporaryDirectory.appending(path: UUID().uuidString)
+        defer { try? files.removeItem(at: root) }
+        let model = CatalogModel(model: "example/model", revision: String(repeating: "a", count: 40))
+        let snapshot = root.appending(path: "models--example--model/snapshots/\(model.revision)")
+        try files.createDirectory(at: snapshot, withIntermediateDirectories: true)
+        try files.createSymbolicLink(at: snapshot.appending(path: "redirect"), withDestinationURL: root)
+        try files.createSymbolicLink(atPath: snapshot.appending(path: "occupied").path, withDestinationPath: "gone")
+        let cache = HuggingFaceCache(root: root)
+        func repair(_ field: String, code: StructuredError.Code = .integrityFailed) async -> HuggingFaceCache.Repair {
+            let context = StructuredError.Context(field: field, jobId: nil, model: nil, resource: nil, limit: nil,
+                                                  supportedRevisions: nil, retryAfterMs: nil, supportedModels: nil)
+            let failure = StructuredError(errorRevision: 1, code: code, message: "Same diagnostic", retryable: false, context: context)
+            return await cache.repair(for: model, failure: failure)
+        }
+        let nested = await repair("tokenizer/tokenizer.json")
+        let occupied = await repair("occupied")
+        XCTAssertEqual(nested, .downloadMissing)
+        XCTAssertEqual(occupied, .moveToTrash)
+        for field in ["", "/absolute", "some/../file", "redirect/file", "file\0suffix"] {
+            let action = await repair(field)
+            XCTAssertEqual(action, .refresh)
+        }
+        for code in [StructuredError.Code.permissionDenied, .unsafePath, .executionFailed] {
+            let action = await repair("occupied", code: code)
+            XCTAssertEqual(action, .refresh)
+        }
     }
 
     func testCacheScanCountsSharedBlobsAndReadsOnlyBoundedMetadata() async throws {

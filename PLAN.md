@@ -2,7 +2,7 @@
 
 Requirements: [docs/requirements/Resut_Studio_Requirements.md](docs/requirements/Resut_Studio_Requirements.md).
 Roles and review flow: [AGENTS.md](AGENTS.md). Engine interface baseline:
-`brampf/resut-engine` 0.3.0 at `8d5232b`, identified by the
+`brampf/resut-engine` 0.3.0 at `bb9fe9f`, identified by the
 [public contract hashes](tests/fixtures/engine/v1/SOURCE.md).
 S11 used P4 at `bf39ec3` with its public `schemas/v1` and
 fixtures. S9 used the release’s public model management CLI at `5915b77`.
@@ -54,6 +54,7 @@ build the app with Xcode. There is no app download, updater or signing key.
 | S10 | Interface redesign | S9 | `done` (2026-12-19) |
 | S11 | QHD presets, pixel cap and Z-Image quality note | S10; Engine P4 | `done` |
 | S12 | New image models and local FLUX 3 import | S11, Engine N4 | `done` |
+| S13 | Cached models just work | S12, Engine E5 | `review` (passed, merge and wording pending) |
 
 Each milestone is implemented by a Codex **implementation** session on its own branch
 and closed by a Claude review before merge (AGENTS.md). The implementer makes the
@@ -738,6 +739,23 @@ does not depend on Engine internals for any of them.
   passed. The real FLUX 3 import and image, the FLUX.2 and Z-Image journey
   and all nine UI tests passed. See the [S12 record](docs/validation/S12-new-models.md).
 
+## S13 — Cached models just work
+
+- **Status** `in-progress` · **Role** Codex implementation · **Branch** `m/s13-cache-models`
+  over `7d181d3`. Uncommitted for owner review.
+- **Decision** On 2026-12-20 the owner requested direct use of verified
+  Hugging Face snapshots. [ADR 0009](docs/adr/0009-cached-models.md) supersedes
+  the affected S9 and S12 model setup rules. Engine E5 keeps revision 1.
+- **Checks** All 42 contract files match the Engine pin. Direct XCTest passed
+  78 Core and mock tests with two live opt-ins skipped. Release and UI
+  build-for-testing passed. See [S13 validation](docs/validation/S13-cached-models.md)
+  for scene commands, remaining checks and proposed requirements wording.
+- **Review** The independent reviewer accepted the ready state. Follow-up
+  changes A–G cover generation selection, storage, repair, FLUX 3, older
+  Engine guidance and smaller versions. These changes await recheck.
+- **Pending** Owner review and commit, independent recheck, UI, accessibility
+  and the authorized real-Engine check. No candidate or approval recorded.
+
 ## Decisions for the user
 
 Only product and identity choices. Each has a recommendation. Everything technical is
@@ -756,5 +774,6 @@ decided above.
 
 ## Next action
 
-Studio 0.3.0 and Engine 0.3.0 are ready locally. The user decides on
-publication (U4). Nothing is pushed or tagged.
+Candidate `fb0892e` passed independent review, the live shared-cache check
+and all 14 UI journeys. The owner decides on the four proposed requirement
+wordings and on merging it with Engine E5 into 0.3.0.

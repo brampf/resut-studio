@@ -54,6 +54,39 @@ public struct HuggingFaceCache: Sendable {
         return home.appending(path: ".cache/huggingface/hub", directoryHint: .isDirectory)
     }
 
+    public enum Repair: Sendable {
+        case downloadMissing, moveToTrash, refresh
+    }
+
+    /// Inspection uses integrity_failed for both missing and conflicting files.
+    /// Check only the directory entry named by the Engine. Never follow a link
+    /// into a blob or infer readiness from the presence of a file.
+    public func repair(for model: CatalogModel, failure: StructuredError) async -> Repair {
+        guard failure.code == .integrityFailed, let field = failure.context.field,
+              Wire.matches(model.revision, #"\A[0-9a-f]{40}\z"#) else { return .refresh }
+        let folder = "models--" + model.model.replacingOccurrences(of: "/", with: "--")
+        let path = field.components(separatedBy: "/")
+        guard Self.modelName(folder) == model.model, let file = path.last,
+              path.allSatisfy({ !$0.isEmpty && $0 != "." && $0 != ".." && !$0.contains("\0") }) else { return .refresh }
+        return await Task.detached(priority: .utility) { () -> Repair in
+            var directory = open(root.path, O_RDONLY | O_DIRECTORY | O_CLOEXEC)
+            guard directory >= 0 else { return .refresh }
+            defer { close(directory) }
+            let parents = [folder, "snapshots", model.revision] + path.dropLast()
+            for (index, component) in parents.enumerated() {
+                let child = openat(directory, component, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
+                guard child >= 0 else {
+                    return errno == ENOENT && index >= 3 ? .downloadMissing : .refresh
+                }
+                close(directory)
+                directory = child
+            }
+            var info = stat()
+            if fstatat(directory, file, &info, AT_SYMLINK_NOFOLLOW) == 0 { return .moveToTrash }
+            return errno == ENOENT ? .downloadMissing : .refresh
+        }.value
+    }
+
     public func scan(catalog: [CatalogModel] = []) async throws -> Snapshot {
         let task = Task.detached(priority: .utility) { try scanLocal(catalog: catalog) }
         return try await withTaskCancellationHandler {
@@ -114,7 +147,7 @@ public struct HuggingFaceCache: Sendable {
     public func trash(_ repository: Repository, activeModel: String?,
                       move: @Sendable (URL) throws -> Void) throws {
         guard activeModel?.caseInsensitiveCompare(repository.model) != .orderedSame else {
-            throw EngineFailure.input("Wait for this model’s download or installation to finish.")
+            throw EngineFailure.input("Wait for this model change to finish.")
         }
         guard Self.modelName(repository.id) == repository.model,
               Self.physicalPath(root.path) == repository.root,

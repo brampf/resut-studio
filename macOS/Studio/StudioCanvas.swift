@@ -70,9 +70,15 @@ struct StudioCanvas: View {
             } else if studio.needsModel {
                 VStack(spacing: 8) {
                     StudioEye(progress: 0, compact: compact)
-                    Text("Add your first model").font(.title2.weight(.semibold))
-                    Text("Choose a model to create images on this Mac.").foregroundStyle(.secondary)
-                    Button("Choose a Model…") { openWindow(id: "models") }
+                    if studio.models.legacyEngine {
+                        Text("Update the Engine").font(.title2.weight(.semibold))
+                        Text(ModelManager.legacyMessage).foregroundStyle(.secondary)
+                        Button("Open Settings…") { openSettings() }
+                    } else {
+                        Text(studio.modelNotice == nil ? "Choose a model" : "No models ready").font(.title2.weight(.semibold))
+                        Text(studio.modelNotice ?? "Choose a model to create images on this Mac.").foregroundStyle(.secondary)
+                        Button("Choose a Model…") { openWindow(id: "models") }
+                    }
                 }
             } else {
                 VStack(spacing: 8) {
@@ -104,6 +110,7 @@ struct StudioCanvas: View {
                 ProgressView(value: studio.models.inventoryProgress)
                     .frame(width: 210)
                     .accessibilityLabel("Model check progress")
+                Button("Cancel Model Check") { studio.models.cancelStoreCheck() }
             } else {
                 Text("Studio couldn’t check your models.").font(.title2.weight(.semibold))
                 HStack {

@@ -1,13 +1,13 @@
 # Engine contract fixtures
 
 Byte-for-byte public contracts from Resut Engine 0.3.0, commit
-[`8d5232b`](https://github.com/brampf/resut-engine/tree/8d5232b7616940a5730eb7c57298f5d38375af0b/schemas),
+[`bb9fe9f`](https://github.com/brampf/resut-engine/tree/bb9fe9fb4c619c94a1dcae49567a079cc765fba7/schemas),
 verified on 2026-12-20. The `schemas/` and `fixtures/` directories come from
 Engine `schemas/v1/` and `schemas/fixtures/`, respectively.
 
 ```text
 5fed468a7aa76060963eee6cc5336df7dea5a330edbeaddcedcb3cb6f05c800a  schemas/build-identity.schema.json
-043944f328245c4d51949119c2ffb8e8d4c059bfe044e1cf7f2113f7c0d8f7ae  schemas/capabilities.schema.json
+77eb0bc9e06d32d976c6484435292554e1ee5ca7593f4e858a6a9d4435724d57  schemas/capabilities.schema.json
 d4ac0d51a18c8a5a849e5066a8263e291c0da2d397346bcc7e9e4f62cbcac467  schemas/client-hello.schema.json
 075b607a53297929fbf241dc1aae05bf36be5da8c094e73aaaa1b3b045445c08  schemas/daemon-status.schema.json
 eb6dbbe46f76c0e709004c44c7bcee7266d4b699a5c5d4729903b81028adb42e  schemas/daemon-transition.schema.json
@@ -15,17 +15,17 @@ eb6dbbe46f76c0e709004c44c7bcee7266d4b699a5c5d4729903b81028adb42e  schemas/daemon
 af36c4cc87838213c1f64be7bcafaff2d49427c33ef1ab7f0ba788a8dc5d7d70  schemas/generation-request.schema.json
 ccf900e9645a07ed0847d2f570a4acc2f71929e9d26853e3823d100afdefad8c  schemas/generation-result.schema.json
 e4388368a325a512b3d3ece72e470bf34d380faf2e50c9d00b64629780e0c854  schemas/ipc-request.schema.json
-e2c22e7ca73be9ebf38b7c0f47a775544ebff6d449f6ede064540060b569d3d7  schemas/ipc-response.schema.json
+245dc17ed4cf670a1f631ccde145f86702d0023581b93e68b2ffbfde511f43c8  schemas/ipc-response.schema.json
 16fd1e96605c223573fb2de36f5f0d4cf525757ee0a17bb6e37dd039f1298a07  schemas/job-event.schema.json
 a068a61511abca9f1d730668cbf89a142a499e12f559e829efa3c14416a25ed3  schemas/job-snapshot.schema.json
 a71c0622bdf4d2910685af436982df7f545915245bc36d66ce15e7378427f79a  schemas/job-submission.schema.json
 b0875aa7f9a1aff167e623c4ca0b9e94bfc346e57eb5ff392960116c26daed03  schemas/job-transition.schema.json
 0c4ca79084576b24e0ce3005ec255e5c476075cf5f4d10c67390ff7f61d4fb3d  schemas/model-download-plan.schema.json
-28f24c05523b5356362bbddf55aae4df037e21a4b40e2d8797bd2124ae206371  schemas/model-download-result.schema.json
+49255c9999d0d8496db3e6b6100b2fe0022351d88d8e762ff9f0a81d5d1470a7  schemas/model-download-result.schema.json
 aeb9095f9d68ca2d0e227da10e793e9ead11d8a73ea71e50f10fd93d3a29472f  schemas/model-manifest.schema.json
-4d56ca968d8eb98ff6c686f67477da7f66e347ee73d1666111c44eeaea76b20b  schemas/model-operation-event.schema.json
+992d686212e7fa1ef296e3c85bf066d7481f211b6b6abf19441c5e800a688021  schemas/model-operation-event.schema.json
 46721f2538fa8b887011235752617faba81a9b87a4931f2f7f2ca67d00f4df2d  schemas/model-transition.schema.json
-3993e162a9ad364374e475a443b81842655d6430d8f2d2356121b27f5bf5ce91  schemas/server-hello.schema.json
+224c05e136c7c259c628b984cdbda4f01a91aad22fb78132666fb8797be6ad44  schemas/server-hello.schema.json
 d0b8fc46ed2645ff8c3376eb33c070dafcb7d9842ea83f2dabf7a42d49b3bb21  schemas/structured-error.schema.json
 077f7187f2de433f0e50b6e05499eed48c3455435aa18e1c4aec8ff3a4a420a9  fixtures/build-identity.json
 cae21aee4f54bd9debe23a118205cfdfda93790d47e9fdf38f81bca147cf6b88  fixtures/capabilities.json

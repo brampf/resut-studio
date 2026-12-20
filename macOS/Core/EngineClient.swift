@@ -178,13 +178,25 @@ public struct EngineClient: Sendable {
     }
 
     public func capabilities() async throws -> Capabilities {
-        let capabilities: Capabilities = try await command(["capabilities", "--json"])
+        let capabilities: Capabilities = try await command(["capabilities", "--json"], timeout: 120)
         try capabilities.checkCompatibility()
         return capabilities
     }
 
     public func status() async throws -> DaemonStatus {
         try await command(["status", "--json"])
+    }
+
+    /// Event streams always inspect the invoking CLI's cache. When serving,
+    /// capabilities verifies the daemon’s own cache and reports its live limits.
+    public func modelInventory(onProgress: @Sendable (ModelOperationEvent.Event) async -> Void = { _ in }) async throws -> ModelInventory {
+        let status = try await status()
+        if status.state == .ready {
+            let live = try await capabilities()
+            return ModelInventory(status: status, capabilities: live, rows: live.models.map(\.inventoryRow))
+        }
+        let rows = try await models(onProgress: onProgress)
+        return ModelInventory(status: status, capabilities: nil, rows: rows)
     }
 
     public func models(cancellation: ModelTransferCancellation? = nil,
@@ -196,24 +208,12 @@ public struct EngineClient: Sendable {
         return models
     }
 
-    /// Some inventories list only local files. An offline plan can also
-    /// identify an absent model or return the Engine's supported pins.
-    public func catalogAdditions(to catalog: [CatalogModel]) async throws -> [CatalogModel] {
-        let known = [CatalogModel.flux3, "black-forest-labs/FLUX.2-klein-4B", "Tongyi-MAI/Z-Image-Turbo"]
-        let names = Set(catalog.map { $0.model.lowercased() })
-        var additions: [CatalogModel] = []
-        for source in known where !names.contains(source.lowercased()) {
-            try Task.checkCancellation()
-            do {
-                let plan = try await modelDownloadPlan(source: source, precisions: ["bf16"])
-                if plan.model == source { additions.append(plan.catalog) }
-            } catch EngineFailure.command(let failure) where failure.code == .unsupportedCapability {
-                if let supported = failure.context.supportedModels {
-                    return additions + supported.filter { !catalog.contains($0) && !additions.contains($0) }
-                }
-            }
+    public func inspectModel(_ model: CatalogModel) async throws -> StoreModel {
+        let reply = try await ipc(["model", "inspect", model.model, "--revision", model.revision, "--json"])
+        guard reply.kind == .model, let row = reply.model, row.catalog == model else {
+            throw EngineFailure.protocolError("Expected the requested model revision.")
         }
-        return additions
+        return row
     }
 
     public func removeModel(_ model: CatalogModel, removal: ModelRemoval, cancellation: ModelTransferCancellation? = nil,
@@ -234,7 +234,7 @@ public struct EngineClient: Sendable {
 
     public func downloadModel(_ plan: ModelDownloadPlan, offline: Bool = false, cancellation: ModelTransferCancellation,
                               onProgress: @Sendable (ModelOperationEvent.Event) async -> Void) async throws {
-        guard plan.matches(plan.precisions) else {
+        guard !plan.localOnly, plan.matches(plan.precisions) else {
             throw EngineFailure.input("This model requires a local snapshot.")
         }
         let source = "https://huggingface.co/\(plan.model)/tree/\(plan.revision)"
@@ -243,27 +243,13 @@ public struct EngineClient: Sendable {
         let output: ModelOperationEvent.Result.Output
         do {
             output = try await modelOperation(arguments, cancellation: cancellation, onProgress: onProgress)
-        } catch let error as StructuredError where error.context.resource == "download_required" && !plan.localOnly {
+        } catch let error as StructuredError where error.context.resource == "download_required" {
             throw EngineFailure.modelFilesChanged
         }
         guard case .download(let finished, let response) = output,
               finished.supported, finished.model == plan.model, finished.revision == plan.revision, finished.matches(plan.precisions),
               response.reply.kind == .model, response.reply.model?.catalog == plan.catalog else {
-            throw EngineFailure.protocolError("The Engine did not confirm the requested model installation.")
-        }
-    }
-
-    public func importModel(_ plan: ModelDownloadPlan, directory: URL, cancellation: ModelTransferCancellation,
-                            onProgress: @Sendable (ModelOperationEvent.Event) async -> Void) async throws {
-        guard directory.isFileURL, plan.localOnly, plan.matches(plan.precisions) else {
-            throw EngineFailure.input("Choose a local snapshot folder for this model.")
-        }
-        let pin = [plan.model, "--revision", plan.revision]
-        try await changeModel(["model", "import"] + pin + ["--directory", directory.path],
-                              model: plan.catalog, cancellation: cancellation, onProgress: onProgress)
-        for precision in plan.precisions {
-            try await changeModel(["model", "convert"] + pin + ["--precision", precision],
-                                  model: plan.catalog, cancellation: cancellation, onProgress: onProgress)
+            throw EngineFailure.protocolError("The Engine did not confirm the requested model download.")
         }
     }
 

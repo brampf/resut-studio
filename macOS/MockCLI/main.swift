@@ -11,13 +11,18 @@ private struct MockCLI {
     private let scenario: String
     private let files = FileManager.default
     private let job = "job-fixture"
-    private let managedModel = "black-forest-labs/FLUX.2-klein-4B"
-    private let managedRevision = "e7b7dc27f91deacad38e78976d1f2b499d76a294"
+    private let klein = "black-forest-labs/FLUX.2-klein-4B"
+    private let kleinRevision = "e7b7dc27f91deacad38e78976d1f2b499d76a294"
+    private let zImage = "Tongyi-MAI/Z-Image-Turbo"
+    private let zRevision = "f332072aa78be7aecdf3ee76d5c247082da564a6"
+    private var target: String { arguments.count > 2 && arguments[2].contains(zImage) ? zImage : klein }
+    private var targetRevision: String { target == klein ? kleinRevision : zRevision }
     private let flux = "black-forest-labs/flux-3-image-klein"
     private let fluxPromptLimit = 8_192
     private let fluxRevision = "3b767ff9b5261d71645e2ec49d87d298d955238d"
-    private var fluxScene: Bool { scenario.hasPrefix("flux3-") || scenario.hasPrefix("models-flux3") }
-    private var fluxInstalled: Bool { scenario.hasPrefix("flux3-") || exists("flux-installed") }
+    private var catalogScene: Bool {
+        scenario.hasPrefix("flux3-") || scenario.hasPrefix("models") || scenario == "disappearing"
+    }
     private let png: Data
 
     init(arguments: [String], root: URL) throws {
@@ -75,6 +80,7 @@ private struct MockCLI {
             try emit(status())
         case ["capabilities", "--json"]:
             guard exists("running") else { return try failure("unavailable") }
+            if scenario == "models-live-check" { sleep(30) }
             try emit(capabilities())
         default:
             if arguments.first == "model" { return try modelCommand() }
@@ -85,26 +91,15 @@ private struct MockCLI {
     }
 
     private func modelCommand() throws -> Int32 {
-        let managing = scenario.hasPrefix("models")
         let events = arguments.suffix(2) == ["--events", "jsonl"]
         if arguments.prefix(2) == ["model", "list"] {
             if events {
                 try modelProgress("rehash")
-                if scenario == "models-list-wait" { sleep(20) }
+                if ["models-list-wait", "models-checking", "models-verifying"].contains(scenario) { sleep(30) }
             }
-            if fluxScene {
-                let models = try require(capabilities()["models"] as? [Object])
-                let rows = models.map { row in
-                    if row["model"] as? String == flux { return fluxRow }
-                    return ["model": row["model"]!, "revision": row["revision"]!, "state": row["state"]!,
-                     "store_bytes": 64, "referenced": false,
-                     "installed_precisions": row["installed_precisions"]!] as Object
-                }
-                // Keep the import row visible at the top of the review window.
-                let visible = scenario.hasPrefix("models-flux3") ? Array(rows.reversed()) : rows
-                try modelResult(reply(kind: "models", values: ["models": visible]), events: events)
-            } else if managing {
-                try modelResult(reply(kind: "models", values: ["models": [storeModel()]]), events: events)
+            if catalogScene {
+                let rows = try inventory()
+                try modelResult(reply(kind: "models", values: ["models": rows]), events: events)
             } else {
                 let rows = try require(capabilities()["models"] as? [Object])
                 let summaries = rows.map { row in
@@ -120,14 +115,40 @@ private struct MockCLI {
             }
             return 0
         }
-        if fluxScene, arguments.count > 3, arguments[2].contains(flux) {
-            return try fluxCommand(events: events)
+        guard catalogScene, arguments.count > 3 else { return try failure("invalid_input") }
+        if arguments[1] == "inspect" {
+            if try conflictingFileExists() {
+                return try failure("integrity_failed", field: "model_index.json", message: "File digest does not match.")
+            }
+            if ["models-incomplete", "models-repair-plan"].contains(scenario), try !cached(klein, kleinRevision) {
+                return try failure("integrity_failed", field: "model_index.json", message: "Required file is missing.")
+            }
+            if scenario == "models-unreadable" {
+                return try failure("permission_denied", field: "tokenizer/tokenizer.json", message: "Cannot open the tokenizer.")
+            }
+            let row = try require(inventory().first { $0["model"] as? String == arguments[2] })
+            try modelResult(reply(kind: "model", values: ["model": row, "manifest": NSNull()]), events: events)
+            return 0
         }
-        guard managing, arguments.count > 3 else { return try failure("invalid_input") }
+        if arguments[2].contains(flux) {
+            guard arguments[1] == "download", arguments.contains("--plan") else { return try failure("unsupported_capability") }
+            var plan = try fixture("model-download-plan", "resume-with-same-volume-clone")
+            plan["model"] = flux
+            plan["revision"] = fluxRevision
+            plan["license"] = "FLUX Kommunity License v1.0 and component terms"
+            plan["supported"] = try cached(flux, fluxRevision)
+            plan["precisions"] = ["bf16"]
+            for key in ["transfer_bytes", "staged_bytes", "conversion_bytes_needed"] { plan[key] = 0 }
+            try modelResult(plan, events: events)
+            return 0
+        }
         if arguments[1] == "download" {
+            if target == klein, try conflictingFileExists() {
+                return try failure("integrity_failed", field: "model_index.json", message: "File digest does not match.")
+            }
             let source = arguments[2]
-            guard [managedModel, "https://huggingface.co/\(managedModel)",
-                   "https://huggingface.co/\(managedModel)/tree/\(managedRevision)"].contains(source) else {
+            guard [target, "https://huggingface.co/\(target)",
+                   "https://huggingface.co/\(target)/tree/\(targetRevision)"].contains(source) else {
                 return try modelFailure("unsupported-download-source", events: false)
             }
             var selected: [String] = []
@@ -135,10 +156,10 @@ private struct MockCLI {
                 selected.append(arguments[index + 1])
             }
             var plan = try fixture("model-download-plan", "resume-with-same-volume-clone")
-            plan["model"] = managedModel
-            plan["revision"] = managedRevision
+            plan["model"] = target
+            plan["revision"] = targetRevision
             plan["precisions"] = selected
-            let store = try modelStore()
+            let store = try privateStore(target)
             if !files.fileExists(atPath: store.appending(path: "partial").path) {
                 var file = try require((plan["files"] as? [Object])?.first)
                 file["staged_bytes"] = 0
@@ -147,22 +168,40 @@ private struct MockCLI {
                 plan["staged_bytes"] = 0
                 plan["transfer_bytes"] = file["size_bytes"]
             }
-            let installed = try installedPrecisions()
+            let installed = try installedPrecisions(target)
             let hasOriginals = files.fileExists(atPath: store.appending(path: "originals").path)
-            let fromCache = try files.fileExists(atPath: cachedModelFile().path)
+            let fromCache = try cached(target, targetRevision)
             let stagedComplete = files.fileExists(atPath: store.appending(path: "staged-complete").path)
-            let alreadyInstalled = selected.allSatisfy(installed.contains)
+            let alreadyInstalled = selected.allSatisfy { installed.contains($0) || ($0 == "bf16" && fromCache) }
             let local = alreadyInstalled || hasOriginals || fromCache || stagedComplete
             if local {
                 plan["transfer_bytes"] = 0
                 plan["staged_bytes"] = stagedComplete && !alreadyInstalled && !hasOriginals ? 32 : 0
                 plan["original_bytes_needed"] = hasOriginals || alreadyInstalled ? 0 : 32
-                plan["conversion_bytes_needed"] = alreadyInstalled ? 0 : 128
                 plan["cache_bytes"] = fromCache && !hasOriginals && !alreadyInstalled && !stagedComplete ? 32 : 0
                 var file = try require((plan["files"] as? [Object])?.first)
                 for key in ["transfer_bytes", "staged_bytes", "cache_bytes"] { file[key] = plan[key] }
                 plan["files"] = [file]
             }
+            if !local, target == klein, ["models-incomplete", "models-repair-plan"].contains(scenario) {
+                var missing = try require((plan["files"] as? [Object])?.first)
+                missing["file"] = "model_index.json"
+                missing["size_bytes"] = 8
+                missing["transfer_bytes"] = 8
+                missing["cache_bytes"] = 0
+                var reusable = missing
+                reusable["file"] = "config.json"
+                reusable["size_bytes"] = 24
+                reusable["cache_bytes"] = 24
+                reusable["transfer_bytes"] = 0
+                plan["files"] = [missing, reusable]
+                plan["transfer_bytes"] = 8
+                plan["cache_bytes"] = 24
+                plan["original_bytes_needed"] = 8
+            }
+            let packed = selected.contains { $0 != "bf16" }
+            plan["conversion_bytes_needed"] = packed && !alreadyInstalled ? (selected.contains("u8") ? 64 : 48) : 0
+            plan["required_free_bytes"] = (plan["transfer_bytes"] as? Int ?? 0) + (plan["conversion_bytes_needed"] as? Int ?? 0)
             let offline = arguments.contains("--offline")
             if arguments.contains("--plan") {
                 guard !offline else { return try failure("invalid_input") }
@@ -174,16 +213,16 @@ private struct MockCLI {
             if offline {
                 guard local else { return try modelFailure("offline-install-download-required", events: false) }
                 try modelProgress("rehash")
-                if exists("running") { return try modelFailure("daemon-running-during-publication", events: true) }
+                if packed && exists("running") { return try modelFailure("daemon-running-during-publication", events: true) }
                 return try publishModel(plan: plan, selected: selected, store: store)
             }
             return try transfer(plan: plan, selected: selected)
         }
-        if arguments.count >= 6, arguments[1] == "remove", arguments[2] == managedModel,
-           arguments[3...4] == ["--revision", managedRevision] {
+        if arguments.count >= 6, arguments[1] == "remove", arguments[2] == target,
+           arguments[3...4] == ["--revision", targetRevision] {
             if exists("running") { return try modelFailure("daemon-running-during-publication", events: events) }
-            let store = try modelStore()
-            var installed = try installedPrecisions()
+            let store = try privateStore(target)
+            var installed = try installedPrecisions(target)
             if let index = arguments.firstIndex(of: "--precision"), index + 1 < arguments.count {
                 installed.removeAll { $0 == arguments[index + 1] }
                 try installed.joined(separator: ",").write(to: store.appending(path: "installed"), atomically: true, encoding: .utf8)
@@ -196,92 +235,65 @@ private struct MockCLI {
                     if files.fileExists(atPath: url.path) { try files.removeItem(at: url) }
                 }
             }
-            try modelResult(reply(kind: "model", values: ["model": storeModel(), "manifest": NSNull()]), events: events)
+            try modelResult(reply(kind: "model", values: ["model": storeModel(target, targetRevision), "manifest": NSNull()]), events: events)
             return 0
         }
         return try failure("invalid_input")
     }
 
-    private func fluxCommand(events: Bool) throws -> Int32 {
-        _ = try modelStore()
-        let cached = scenario == "models-flux3-import" || exists("flux-cache")
-        let bytes = 18_000_000_000
-        var plan = try fixture("model-download-plan", "resume-with-same-volume-clone")
-        plan["model"] = flux
-        plan["revision"] = fluxRevision
-        plan["license"] = "FLUX Kommunity License v1.0 and component terms"
-        plan["supported"] = cached || fluxInstalled
-        plan["precisions"] = ["bf16"]
-        plan["free_bytes"] = scenario == "models-flux3-space" ? 1_000 : 60_000_000_000
-        plan["required_free_bytes"] = fluxInstalled ? 0 : 2 * bytes
-        plan["original_bytes_needed"] = fluxInstalled ? 0 : bytes
-        plan["conversion_bytes_needed"] = fluxInstalled ? 0 : bytes
-        plan["cache_bytes"] = cached && !fluxInstalled ? bytes : 0
-        plan["transfer_bytes"] = 0
-        plan["staged_bytes"] = 0
-        var file = try require((plan["files"] as? [Object])?.first)
-        file["file"] = "weights.safetensors"
-        file["size_bytes"] = bytes
-        for key in ["transfer_bytes", "staged_bytes", "cache_bytes"] { file[key] = plan[key] }
-        plan["files"] = [file]
-
-        let download = arguments[1] == "download"
-        if download {
-            guard arguments.count >= 5, arguments[3...4] == ["--precision", "bf16"],
-                  [flux, "https://huggingface.co/\(flux)", "https://huggingface.co/\(flux)/tree/\(fluxRevision)"].contains(arguments[2])
-            else { return try modelFailure("unsupported-download-source", events: false) }
-            if arguments.contains("--plan") {
-                try modelResult(plan, events: events)
-                return 0
-            }
-            guard arguments.contains("--offline") else { return try failure("unsupported_capability") }
-            guard cached else { return try modelFailure("offline-install-download-required", events: false) }
-        } else {
-            guard arguments.count >= 7, arguments[2...4] == [flux, "--revision", fluxRevision] else {
-                return try failure("invalid_input", field: "/revision", message: "Wrong snapshot revision.")
-            }
-        }
-        if exists("running") { return try modelFailure("daemon-running-during-publication", events: false) }
-        if scenario == "models-flux3-space" {
-            return try modelFailure("resource_refused", resource: "disk_space", events: false)
-        }
-        if arguments[1] == "import" {
-            guard arguments[5] == "--directory", arguments[6].hasPrefix("/") else { return try failure("invalid_input") }
-            if scenario == "models-flux3-revision" {
-                return try failure("integrity_failed", field: "weights.safetensors", message: "File does not match the pinned revision.")
-            }
-            try Data().write(to: state("flux-originals"))
-        } else if !download {
-            guard arguments[1] == "convert", arguments[5...6] == ["--precision", "bf16"],
-                  exists("flux-originals") else { return try failure("invalid_input") }
-        }
-        if events {
-            try modelProgress("rehash")
-            if download || arguments[1] == "import" { try modelProgress("import") }
-            if scenario == "models-flux3-import" { sleep(20) }
-        }
-        if download || arguments[1] == "convert" {
-            if events { try modelProgress("convert") }
-            try Data().write(to: state("flux-installed"))
-        }
-        let response = reply(kind: "model", values: ["model": fluxRow, "manifest": NSNull()])
-        try modelResult(download ? ["download": plan, "response": response] : response, events: events)
-        return 0
-    }
-
-    private var fluxRow: Object {
-        let conversions: [Object] = fluxInstalled ? [
-            ["profile": "reference", "precision": "bf16", "state": "available", "store_bytes": 18_000_000_000]
-        ] : []
-        return ["model": flux, "revision": fluxRevision, "state": fluxInstalled ? "available" : "absent",
-                "referenced": false, "store_bytes": fluxInstalled ? 36_000_000_000 : 0,
-                "installed_precisions": conversions]
-    }
-
-    private func cachedModelFile() throws -> URL {
-        _ = try modelStore() // Verify that both mock roots are in the test workspace.
+    private func asset(_ name: String, _ revision: String) throws -> URL {
+        _ = try modelStore() // Validate both isolated roots before accessing either.
         let cache = URL(fileURLWithPath: try require(ProcessInfo.processInfo.environment["HF_HUB_CACHE"]))
-        return cache.appending(path: "models--black-forest-labs--FLUX.2-klein-4B/snapshots/\(managedRevision)/tokenizer/tokenizer.json")
+        let folder = "models--" + name.replacingOccurrences(of: "/", with: "--")
+        return cache.appending(path: "\(folder)/snapshots/\(revision)/tokenizer/tokenizer.json")
+    }
+
+    private func cached(_ name: String, _ revision: String) throws -> Bool {
+        if scenario.hasPrefix("flux3-") { return true }
+        return try files.fileExists(atPath: asset(name, revision).path)
+    }
+
+    private func publishSnapshot(_ name: String, _ revision: String) throws {
+        let file = try asset(name, revision)
+        try files.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data(repeating: 32, count: 32).write(to: file)
+    }
+
+    private func conflictingFileExists() throws -> Bool {
+        guard scenario == "models-conflict" else { return false }
+        let snapshot = try asset(klein, kleinRevision).deletingLastPathComponent().deletingLastPathComponent()
+        return files.fileExists(atPath: snapshot.appending(path: "model_index.json").path)
+    }
+
+    private func inventory() throws -> [Object] {
+        let pins = [(klein, kleinRevision), (zImage, zRevision), (flux, fluxRevision)]
+        if !exists("seeded") {
+            if scenario == "models-other" {
+                try publishSnapshot("example/other-model", String(repeating: "a", count: 40))
+            }
+            if ["models-incomplete", "models-repair-plan", "models-conflict"].contains(scenario) {
+                let snapshot = try asset(klein, kleinRevision).deletingLastPathComponent().deletingLastPathComponent()
+                try files.createDirectory(at: snapshot, withIntermediateDirectories: true)
+                let file = scenario == "models-conflict" ? "model_index.json" : "config.json"
+                try Data(repeating: 32, count: 24).write(to: snapshot.appending(path: file))
+            }
+            if ["models-cache", "models-other", "models-loading", "models-unloading", "models-smaller",
+                "models-mixed", "models-trash", "models-remove", "models-checking", "models-verifying",
+                "disappearing"].contains(scenario) {
+                for (name, revision) in pins { try publishSnapshot(name, revision) }
+            }
+            if ["models-owned", "models-mixed", "models-packed", "models-remove"].contains(scenario) {
+                let store = try privateStore(klein)
+                try files.createDirectory(at: store, withIntermediateDirectories: true)
+                let versions = scenario == "models-owned" ? "bf16,u8,u4" : "u8"
+                try versions.write(to: store.appending(path: "installed"), atomically: true, encoding: .utf8)
+            }
+            try Data().write(to: state("seeded"))
+        } else if scenario == "disappearing", try cached(klein, kleinRevision) {
+            try files.removeItem(at: asset(klein, kleinRevision))
+        }
+        let rows = try pins.map { try storeModel($0.0, $0.1) }
+        return scenario == "models-terms" ? Array(rows.reversed()) : rows
     }
 
     private func modelProgress(_ phase: String) throws {
@@ -299,7 +311,7 @@ private struct MockCLI {
     }
 
     private func transfer(plan: Object, selected: [String]) throws -> Int32 {
-        let store = try modelStore()
+        let store = try privateStore(target)
         try files.createDirectory(at: store, withIntermediateDirectories: true)
         let partial = store.appending(path: "partial")
         let staged = files.fileExists(atPath: partial.path)
@@ -312,7 +324,7 @@ private struct MockCLI {
         try emit(fixture("model-operation-event", "resumed-file-progress"))
         try Data().write(to: partial)
         if !staged {
-            for _ in 0..<(scenario == "models-installing" ? 1_800 : 320) {
+            for _ in 0..<(scenario == "models-downloading" ? 1_800 : 320) {
                 if cancelled.withLock({ $0 }) { return try modelFailure("cancelled", events: true) }
                 usleep(25_000)
             }
@@ -322,20 +334,25 @@ private struct MockCLI {
         }
         if cancelled.withLock({ $0 }) { return try modelFailure("cancelled", events: true) }
         try Data().write(to: store.appending(path: "staged-complete"))
-        if exists("running") { return try modelFailure("daemon-running-during-publication", events: true) }
+        if exists("running"), selected.contains(where: { $0 != "bf16" }) {
+            return try modelFailure("daemon-running-during-publication", events: true)
+        }
         return try publishModel(plan: plan, selected: selected, store: store)
     }
 
     private func publishModel(plan: Object, selected: [String], store: URL) throws -> Int32 {
         try files.createDirectory(at: store, withIntermediateDirectories: true)
-        let installed = Set(try installedPrecisions() + selected).sorted()
-        try installed.joined(separator: ",").write(to: store.appending(path: "installed"), atomically: true, encoding: .utf8)
-        try Data().write(to: store.appending(path: "originals"))
+        if try !cached(target, targetRevision) { try publishSnapshot(target, targetRevision) }
+        let packed = selected.filter { $0 != "bf16" }
+        if !packed.isEmpty {
+            let installed = Set(try installedPrecisions(target) + packed).sorted()
+            try installed.joined(separator: ",").write(to: store.appending(path: "installed"), atomically: true, encoding: .utf8)
+        }
         for name in ["partial", "staged-complete"] {
             let item = store.appending(path: name)
             if files.fileExists(atPath: item.path) { try files.removeItem(at: item) }
         }
-        let response = reply(kind: "model", values: ["model": try storeModel(), "manifest": NSNull()])
+        let response = reply(kind: "model", values: ["model": try storeModel(target, targetRevision), "manifest": NSNull()])
         try emit(["event_revision": 1, "event": ["type": "result", "result": [
             "status": "succeeded", "output": ["download": plan, "response": response]
         ]]])
@@ -347,8 +364,8 @@ private struct MockCLI {
         if let resource { failure["context"] = ["resource": resource] }
         if label == "unsupported-download-source" {
             failure["context"] = ["field": "/source", "supported_models": [
-                ["model": managedModel, "revision": managedRevision],
-                ["model": "Tongyi-MAI/Z-Image-Turbo", "revision": "f332072aa78be7aecdf3ee76d5c247082da564a6"]
+                ["model": klein, "revision": kleinRevision],
+                ["model": zImage, "revision": zRevision], ["model": flux, "revision": fluxRevision]
             ]]
         }
         if events {
@@ -369,24 +386,41 @@ private struct MockCLI {
         return store
     }
 
-    private func installedPrecisions() throws -> [String] {
+    private func privateStore(_ name: String) throws -> URL {
         let store = try modelStore()
+        return name == klein ? store : store.appending(path: name)
+    }
+
+    private func installedPrecisions(_ name: String) throws -> [String] {
+        let store = try privateStore(name)
         let text = try? String(contentsOf: store.appending(path: "installed"), encoding: .utf8)
         return (text ?? "").split(separator: ",").map(String.init)
     }
 
-    private func storeModel() throws -> Object {
-        let store = try modelStore()
-        let installed = try installedPrecisions().map { precision in
+    private func storeModel(_ name: String, _ revision: String) throws -> Object {
+        let store = try privateStore(name)
+        let owned = try installedPrecisions(name)
+        var versions = owned.map { precision in
             ["precision": precision, "profile": precision == "bf16" ? "reference" : "optimized",
-             "state": "available", "store_bytes": 64] as Object
+             "state": "available", "source": "engine_store", "store_bytes": precision == "u4" ? 48 : 64] as Object
         }
-        let original = files.fileExists(atPath: store.appending(path: "originals").path) ? 128 : 0
+        let shared = try !owned.contains("bf16") && cached(name, revision)
+        if shared {
+            versions.append(["precision": "bf16", "profile": "reference", "state": "available",
+                             "source": "hugging_face_cache", "store_bytes": 0])
+        }
+        let conflict = try conflictingFileExists()
+        let broken = name == klein && (conflict || ["models-incomplete", "models-repair-plan", "models-unreadable"].contains(scenario))
+        let residency = name == klein && ["models-loading", "models-unloading"].contains(scenario)
+            ? String(scenario.dropFirst("models-".count)) : "available"
+        for index in versions.indices { versions[index]["state"] = residency }
         let partial = files.fileExists(atPath: store.appending(path: "staged-complete").path) ? 32 :
             files.fileExists(atPath: store.appending(path: "partial").path) ? 16 : 0
-        return ["model": managedModel, "revision": managedRevision, "state": installed.isEmpty ? "absent" : "available",
-                "store_bytes": installed.count * 64 + original, "referenced": false,
-                "installed_precisions": installed, "original_bytes": original, "partial_bytes": partial]
+        var row: Object = ["model": name, "revision": revision, "state": versions.isEmpty ? (broken ? "error" : "absent") : residency,
+                           "store_bytes": versions.reduce(0) { $0 + ($1["store_bytes"] as? Int ?? 0) },
+                           "referenced": false, "installed_precisions": versions, "original_bytes": 0, "partial_bytes": partial]
+        if !scenario.hasPrefix("models-legacy") { row["cache_bytes"] = shared ? 32 : 0 }
+        return row
     }
 
     private func jobOrArtifactCommand() throws -> Int32 {
@@ -444,7 +478,7 @@ private struct MockCLI {
               request["task"] as? String == "text_to_image", request["request_revision"] as? Int == 1,
               request["output_directory"] == nil else { return try failure("unsupported_capability") }
         if request["model"] as? String == flux {
-            guard fluxInstalled, parameters["guidance"] == nil, parameters["steps"] as? Int == 16 else {
+            guard parameters["guidance"] == nil, parameters["steps"] as? Int == 16 else {
                 return try failure("unsupported_capability")
             }
             if scenario == "flux3-prompt" {
@@ -519,7 +553,7 @@ private struct MockCLI {
         }
 
         if scenario == "reconnect" { return 5 }
-        if scenario == "cancel" {
+        if ["cancel", "models-loading", "models-unloading"].contains(scenario) {
             try Data().write(to: state("active"), options: .atomic)
             defer { try? files.removeItem(at: state("active")) }
             // The test waits for live progress before issuing the separate cancellation call.
@@ -615,7 +649,7 @@ private struct MockCLI {
     }
 
     private func capabilities() throws -> Object {
-        var value = try fixture("capabilities", fluxScene ? "bounded-area" : "minimal")
+        var value = try fixture("capabilities", catalogScene ? "bounded-area" : "minimal")
         value["engine"] = try daemonIdentity()
         switch scenario {
         case "discovery": value["discovery_revision"] = 2
@@ -629,8 +663,8 @@ private struct MockCLI {
         case "size-qhd", "size-qhd-portrait", "size-qhd-klein", "size-over-cap", "size-memory":
             let bounded = try fixture("capabilities", "bounded-area")
             var klein = try require((bounded["models"] as? [Object])?.first)
-            klein["model"] = managedModel
-            klein["revision"] = managedRevision
+            klein["model"] = target
+            klein["revision"] = targetRevision
             klein["admissible_max_square"] = 2048
             var zImage = klein
             zImage["model"] = "Tongyi-MAI/Z-Image-Turbo"
@@ -641,32 +675,25 @@ private struct MockCLI {
         default: break
         }
         let native = try require((value["models"] as? [Object])?.first)
-        if fluxScene {
-            var klein = native
-            klein["model"] = managedModel
-            klein["revision"] = managedRevision
-            klein["installed_precisions"] = [["precision": "bf16", "profile": "reference", "state": "available", "store_bytes": 64]]
-            var zImage = klein
-            zImage["model"] = "Tongyi-MAI/Z-Image-Turbo"
-            zImage["revision"] = "f332072aa78be7aecdf3ee76d5c247082da564a6"
-            zImage["guidance"] = ["min": 0.0, "max": 7.5]
-            var third = native
-            for key in ["model", "revision", "state", "installed_precisions"] { third[key] = fluxRow[key] }
-            third["steps"] = ["min": 16, "max": 16]
-            third["max_prompt_tokens"] = fluxPromptLimit
-            value["models"] = [klein, zImage, third]
-            return value
-        }
-        if scenario.hasPrefix("models") {
-            let stored = try storeModel()
-            var model = native
-            for key in ["model", "revision", "state", "installed_precisions", "original_bytes", "partial_bytes"] {
-                model[key] = stored[key]
+        if catalogScene {
+            let rows = try inventory()
+            value["models"] = try rows.map { row in
+                var model = native
+                for (key, field) in row where key != "referenced" { model[key] = field }
+                var versions = try require(row["installed_precisions"] as? [Object])
+                for i in versions.indices {
+                    versions[i]["admissible_max_square"] = versions[i]["precision"] as? String == "bf16" ? 2000 : 2048
+                }
+                model["installed_precisions"] = versions
+                model["profiles"] = Array(Set(versions.compactMap { $0["profile"] as? String })).sorted()
+                model["precision"] = versions.compactMap { $0["precision"] as? String }
+                if row["model"] as? String == zImage { model["guidance"] = ["min": 0.0, "max": 7.5] }
+                if row["model"] as? String == flux {
+                    model["steps"] = ["min": 16, "max": 16]
+                    model["max_prompt_tokens"] = fluxPromptLimit
+                }
+                return model
             }
-            let conversions = try require(stored["installed_precisions"] as? [Object])
-            model["profiles"] = Array(Set(conversions.compactMap { $0["profile"] as? String })).sorted()
-            model["precision"] = conversions.compactMap { $0["precision"] as? String }
-            value["models"] = [model]
             return value
         }
         var optimized = native

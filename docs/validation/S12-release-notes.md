@@ -17,9 +17,10 @@ the Engine and models are ready.
 The Models window lists the Engine's supported models, including FLUX.2 klein,
 Z-Image Turbo and FLUX 3 Image Klein. For FLUX 3, first accept the
 [publisher's terms](https://huggingface.co/black-forest-labs/flux-3-image-klein)
-and obtain the pinned snapshot. Use **Import…** to install it from the
-local Hugging Face cache or a folder. Allow 36 GiB for a full copy and
-conversion. Studio never asks for a token.
+and download the pinned snapshot to the shared Hugging Face cache. Studio
+never asks for a token. With a cache-aware Engine build, all three models
+can run directly from verified snapshots. Models offers downloads and
+optional smaller versions for FLUX.2 and Z-Image.
 
 FLUX 3 uses 16 fixed steps and works best with full scene descriptions.
 Engine 0.3.0 accepts up to 8,192 rendered tokens. All three models offer
@@ -29,7 +30,7 @@ QHD. Larger FLUX 3 images can take considerably longer than the default
 Earlier [hardware checks](S6-qualification.md#support-matrix) covered
 FLUX.2 klein and Z-Image Turbo on an Apple M5 Pro with 64 GB and macOS
 27.3. The [0.3.0 validation record](S12-new-models.md) distinguishes mock
-checks from live runs. The real FLUX 3 import and generation check and
-the mock UI suite passed. Spoken VoiceOver, larger text,
+checks from live runs. Those runs predate the [direct cache changes](S13-cached-models.md).
+Live and visual checks of the new flow are pending. Spoken VoiceOver, larger text,
 increased contrast and reduced motion remain unverified.
 See the [changelog](../../CHANGELOG.md).

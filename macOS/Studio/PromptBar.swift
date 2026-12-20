@@ -53,6 +53,17 @@ struct PromptBar: View {
                             .font(.caption).monospacedDigit().foregroundStyle(.secondary)
                     }
                 }
+                if let notice = studio.modelNotice {
+                    Text(notice).font(.callout.weight(.medium))
+                }
+                if studio.models.inventoryCheck == .checking &&
+                    (studio.initialModelCheck != .checking || studio.image != nil || studio.selectedHistory != nil) {
+                    HStack {
+                        ProgressView(value: studio.models.inventoryProgress) { Text("Checking your models…") }
+                        Button("Cancel Model Check") { studio.models.cancelStoreCheck() }
+                    }
+                    .controlSize(.small)
+                }
                 if let reason = studio.createBlocker {
                     Text(reason).font(.caption).foregroundStyle(.secondary)
                 }
