@@ -83,7 +83,6 @@ and optionally `small` for the main window, for example
 sh tools/review-models.sh models-cache
 sh tools/review-models.sh models-loading
 sh tools/review-models.sh models-unloading
-sh tools/review-models.sh models-other
 sh tools/review-models.sh flux3-picker
 sh tools/review-models.sh models-missing
 sh tools/review-models.sh models-terms
@@ -109,7 +108,7 @@ sh tools/review-models.sh models-legacy-main
 ```
 
 - **Cache and picker** show three ready models. **Loading** and **unloading**
-  keep FLUX.2 ready. **Other** expands the unrelated cache group.
+  keep FLUX.2 ready. See [S14](S14-model-info.md) for the current model rows and menu.
 - **Missing** shows **Not downloaded** and two online downloads. **Terms**
   puts the FLUX 3 steps and Copy Command first. **Incomplete** offers
   **Download Missing Files…**. **Repair plan** shows the smaller transfer.

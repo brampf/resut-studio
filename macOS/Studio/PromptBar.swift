@@ -162,7 +162,7 @@ struct PromptBar: View {
         .layoutPriority(1)
         .accessibilityLabel("Model")
         .accessibilityValue(modelLabel)
-        .help(studio.selectedModel?.summary ?? "Choose a model")
+        .help(studio.selectedModel?.highlights ?? "Choose a model")
         #if DEBUG
         .background {
             if studio.reviewModelPicker {
@@ -390,13 +390,13 @@ struct ModelChoices: View {
                 studio.selectedPrecision = conversion.precision
             }
         ))
-        .help(model.summary)
+        .help(model.highlights)
     }
 }
 
 #if DEBUG
 /// Present the same items as a native menu without synthesizing input.
-private struct ReviewModelMenu<Items: View>: NSViewRepresentable {
+struct ReviewModelMenu<Items: View>: NSViewRepresentable {
     let items: Items
 
     func makeNSView(context: Context) -> Anchor {

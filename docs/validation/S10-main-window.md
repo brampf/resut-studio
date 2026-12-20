@@ -51,13 +51,6 @@ case "$studio_scene" in
     mkdir -p "$studio_profile/store"
     : > "$studio_profile/store/partial"
     ;;
-  models-other)
-    studio_scenario=models
-    studio_snapshot="$studio_profile/hub/models--example--language-model/snapshots/sample"
-    mkdir -p "$studio_snapshot"
-    mkfile -n 25m "$studio_snapshot/weights-q4.gguf"
-    printf '%s\n' '{"model_type":"qwen3_5"}' > "$studio_snapshot/config.json"
-    ;;
   models-installing) studio_scenario=models-installing ;;
   models-checking) studio_scenario=models-list-wait ;;
   nomodel|models-installable) studio_scenario=models ;;
@@ -76,8 +69,8 @@ RESUT_STUDIO_REVIEW_FRAME="$studio_frame" \
 The main scenes are `result`, `ready`, `generating`, `error`, `firstrun`
 and `nomodel`. Use `models-checking` for the first inventory check in the
 main window. `models` is an alias for `models-installed`. Use
-`models-installable`, `models-installing`, `models-interrupted` or
-`models-other` to see the other Models states. Use `settings` for Engine
+`models-installable`, `models-installing` or `models-interrupted` to see
+other Models states. Use `settings` for Engine
 settings and `settings-storage` for Storage. The appearance is `light` or
 `dark`. The app uses a 780 × 560 review frame for `small` and 1180 × 760
 otherwise. Close each review copy before starting the next comparison.

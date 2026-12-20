@@ -19,7 +19,7 @@ final class MockCLITests: XCTestCase {
             let rows = try await harness.client.models()
             let catalog = rows.map(\.catalog)
             XCTAssertEqual(catalog.map(\.id), live.map(\.id))
-            XCTAssertTrue(catalog.allSatisfy { !$0.summary.isEmpty })
+            XCTAssertTrue(catalog.allSatisfy { !$0.highlights.isEmpty })
             switch scene {
             case "size-qhd":
                 XCTAssertEqual(catalog, legacyModels)
@@ -70,6 +70,37 @@ final class MockCLITests: XCTestCase {
         XCTAssertFalse(log.contains("model download"))
         XCTAssertFalse(log.contains("--rehash"))
         XCTAssertFalse(FileManager.default.fileExists(atPath: harness.root.appending(path: "store").path))
+    }
+
+    func testModelInformationScenesUseOnlyLivePresetEstimates() async throws {
+        for scene in ["models-info", "models-info-stopped", "models-info-small", "models-info-menu"] {
+            let harness = try Harness(scene)
+            defer { harness.remove() }
+            let stopped = try await harness.client.modelInventory()
+            XCTAssertNil(stopped.capabilities)
+            XCTAssertEqual(stopped.rows.map(\.catalog.information), [.klein, .zImage, .flux3])
+            XCTAssertEqual(stopped.rows.map(\.cacheBytes), [15_980_131_745, 32_848_305_533, 20_321_000_992])
+            XCTAssertTrue(stopped.rows.allSatisfy { $0.totalBytes == 0 && $0.ready })
+            XCTAssertTrue(stopped.rows.allSatisfy { SizePreset.largestFitting(.whileStopped($0)) == nil })
+            XCTAssertEqual(stopped.rows.map(\.smallerVersions), [["u8", "u4"], ["u8", "u4"], []])
+            _ = try await harness.client.start()
+            let serving = try await harness.client.modelInventory()
+            let models = try XCTUnwrap(serving.capabilities).models
+            XCTAssertEqual(models.map { SizePreset.largestFitting($0)?.id },
+                           ["2560x1440", "2560x1440", scene == "models-info-small" ? "1024x1024" : "2560x1440"])
+            for model in models.prefix(2) {
+                let catalog = model.inventoryRow.catalog
+                XCTAssertEqual(catalog.promptLimit(reportedTokens: model.maxPromptTokens), "\(16_384.formatted()) characters")
+                XCTAssertEqual(catalog.promptLimit(reportedTokens: nil, locale: Locale(identifier: "en_US")), "16,384 characters")
+                XCTAssertEqual(catalog.promptLimit(reportedTokens: nil, locale: Locale(identifier: "de_DE")), "16.384 characters")
+                XCTAssertEqual(catalog.promptLimit(reportedTokens: 256), "256 tokens")
+                XCTAssertEqual(catalog.information?.licenseTitle, "Apache 2.0")
+                XCTAssertEqual(catalog.information?.imageUse, "Commercial use allowed.")
+            }
+            XCTAssertEqual(models.last?.maxPromptTokens, 8192)
+            XCTAssertEqual(models.first?.inventoryRow.catalog.information?.licenseURL.host, "huggingface.co")
+            XCTAssertEqual(models[1].inventoryRow.catalog.information?.licenseURL.host, "www.apache.org")
+        }
     }
 
     func testOlderInventoryDoesNotInventCacheOwnership() async throws {
@@ -246,7 +277,7 @@ final class MockCLITests: XCTestCase {
                     XCTAssertEqual(plan.transferBytes, 8)
                     XCTAssertEqual(plan.cacheBytes, 24)
                 } else if action == .moveToTrash {
-                    let snapshot = try await cache.scan()
+                    let snapshot = try await cache.scan(catalog: legacyModels)
                     let repository = try XCTUnwrap(snapshot.repositories.first)
                     try cache.trash(repository, activeModel: nil) { url in
                         try FileManager.default.moveItem(at: url, to: harness.root.appending(path: "trash"))

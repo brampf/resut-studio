@@ -217,10 +217,14 @@ final class StudioModel {
         models.checkStore(using: self)
     }
 
+    func preferredVersion(for model: ModelCapability) -> InstalledPrecision? {
+        model.conversion(precision: preferredPrecisions[model.id]) ?? model.conversion()
+    }
+
     var selectedPrecision: String? {
         get {
             guard let model = selectedModel else { return nil }
-            return (model.conversion(precision: preferredPrecisions[model.id]) ?? model.conversion())?.precision
+            return preferredVersion(for: model)?.precision
         }
         set {
             guard let model = selectedModel, let newValue,

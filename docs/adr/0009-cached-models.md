@@ -81,8 +81,8 @@ with the daemon running. Private publication may require a restart.
 
 Count private `store_bytes` plus `partial_bytes` once. Originals and
 private versions are already included in the store total. Display the
-selected shared snapshot’s logical `cache_bytes` separately. Group unrelated
-entries as **Not used by Resut**. Keep the all-apps cache total in Storage
+selected shared snapshot’s logical `cache_bytes` separately. [S14](../validation/S14-model-info.md)
+limits Models to the Engine catalog. Keep the all-apps cache total in Storage
 settings, using the bounded scan with file identity deduplication.
 Never sum logical snapshot sizes as private use.
 

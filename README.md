@@ -75,6 +75,25 @@ choose the model in the prompt bar right away. The Engine verifies the exact
 revision and reads complete snapshots directly from the shared Hugging Face
 cache. No second copy is needed. It also recognizes existing Resut versions.
 
+Models lists the Engine’s supported models. Each entry gives a prompt
+limit, image-use summary and license link for the tested release. Read
+the license before using images commercially. When the Engine is running,
+**On this Mac** shows the largest Studio preset within its reported memory
+budget and image limits for your chosen version. The estimate can change.
+The Engine checks the actual request when you create an image.
+
+- **FLUX.2 klein** was fastest in our tests. Its QHD scenes held together
+  across the frame.
+- **Z-Image Turbo** took about three times as long at the sizes tested.
+  Fine detail can break down near the edges at QHD.
+- **FLUX 3 Image Klein** took about ten times as long. Try it for lettering
+  and detailed scenes. Describe the whole scene, including where things
+  belong. The prompt limit includes formatting.
+
+The [comparison and license sources](docs/validation/S14-model-info.md)
+explain the test sizes, limits and conditions. These ratios are rough
+comparisons with FLUX.2 klein. Timing varies by Mac and request.
+
 The first check or a change to the files can take several seconds per model.
 You can type your prompt, cancel or retry. Studio checks again when you return
 to the app. In Models, press Command-R to refresh. Loading a model into
@@ -106,17 +125,18 @@ the selection and telling you what changed.
   signed in to your authorized account. It downloads the required revision
   to the shared cache and skips optional variants. Resut finds the model
   automatically when you return. Studio never asks for a token or downloads FLUX 3.
-- **Create smaller version…** offers 8-bit and 4-bit versions of FLUX.2 and
-  Z-Image. They use less memory and may reduce image quality. Review the
+- Open the **More** menu (ellipsis) for FLUX.2 or Z-Image and choose
+  **Create smaller version…** for an 8-bit or 4-bit version. These versions use
+  less memory and may reduce image quality. Review the
   additional space in the Resut store and any required transfer before confirming.
 
 ### Storage and removal
 
 **Used by Resut** counts private model files and unfinished downloads.
-Models shows shared sizes by model. **Not used by Resut** groups unrelated
-models. Settings shows the size of the whole shared cache across apps.
+Models shows shared sizes by supported model. **Settings → Storage**
+shows the cache location and the size of the whole shared cache across apps.
 **Remove…** deletes a private version.
-The file menu also offers removal of private originals, partial downloads or
+The **More** menu also offers removal of private originals, partial downloads or
 all Resut files for that model. When a change needs a restart, Studio asks
 first, checks the Engine is idle and restarts it afterward. Studio checks
 whether the model remains ready after removal.
@@ -163,11 +183,8 @@ Like FLUX.2 and Z-Image, FLUX 3 accepts sides from 256 to 2560 pixels in
 steps of 16, up to 4,194,304 pixels total. Start the Engine to see the
 full range of presets, including QHD.
 FLUX 3 uses 16 steps, no guidance, BF16 storage and FP32 arithmetic.
-Only the last eight hexadecimal seed digits affect the noise. At 1024 × 1024
-it can use about 20 GB of memory. Larger images can take much longer.
-On the reference Mac, cold runs took 2 min 29 s at 1024 × 1024, 11 min 8 s
-at QHD and 13 min 25 s at 2048 × 2048. See the [size comparison](docs/validation/S12-new-models.md#flux-3-cold-runs).
-Studio shows elapsed time and keeps Cancel available.
+Only the last eight hexadecimal seed digits affect the noise. Studio
+shows elapsed time and keeps Cancel available.
 
 The sidebar searches up to 200 finished images, grouped by date. Select
 one to see its image and restore the prompt and settings. If the Engine

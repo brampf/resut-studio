@@ -28,9 +28,10 @@ Engine after the attempt if it stopped it for this operation. An installed conve
 precision and advisory limit. The history field is optional for older entries.
 
 Studio scans the selected Hugging Face cache locally and passes that same path
-as `HF_HUB_CACHE` to the CLI. The scan limits entry count, depth and metadata
-reads. It counts files by device and inode, includes shared blobs once in the
-total and reads recognized metadata through physical paths within the cache.
+as `HF_HUB_CACHE` to the CLI. Under [S14](../validation/S14-model-info.md),
+the scan limits entry count and depth, counts files by device and inode
+and includes shared blobs once in the total. It reads no model metadata
+files. Only supported models have repository actions.
 The Engine’s offline plan determines whether a pinned bundle can install from
 the cache. User consent can move one repository folder to the Trash. Studio
 checks the folder identity and in-cache size again before the move and leaves

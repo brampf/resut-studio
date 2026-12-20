@@ -4,7 +4,6 @@ import SwiftUI
 struct ModelsView: View {
     @Bindable var studio: StudioModel
     @State private var planSheet: PlanSheet?
-    @State private var otherModels = false
     @State private var removal: Removal?
     #if DEBUG
     @State private var presentedReview = false
@@ -66,7 +65,7 @@ struct ModelsView: View {
 
     var body: some View {
         Form {
-            Section("For Resut") {
+            Section {
                 if manager.inventoryCheck == .checking || (manager.checkingStore && manager.inventory == nil) {
                     HStack {
                         ProgressView(value: manager.inventoryProgress) { Text("Checking your models…") }
@@ -88,27 +87,12 @@ struct ModelsView: View {
                 }
                 if let message = manager.message, planSheet == nil { Text(message).foregroundStyle(.secondary) }
                 if let error = manager.inventoryError { Text(error).font(.caption).foregroundStyle(.secondary) }
-            }
-            ForEach(manager.inventory ?? []) { row in modelSection(row) }
-            Section("Other models on this Mac") {
-                DisclosureGroup(isExpanded: $otherModels) {
-                    if otherRepositories.isEmpty {
-                        Text(manager.refreshing ? "Checking the cache…" : "No other models found.")
-                            .foregroundStyle(.secondary)
-                    }
-                    ForEach(otherRepositories) { repository in cacheRow(repository) }
-                } label: {
-                    LabeledContent("Not used by Resut", value: ModelStorageText.bytes(otherBytes))
-                        .help(cacheStorageHelp)
-                }
-                .disclosureGroupStyle(DisclosureRowStyle(
-                    spokenLabel: "Not used by Resut, \(ModelStorageText.bytes(otherBytes))"
-                ))
                 if manager.cache?.truncated == true {
                     Text("The cache scan reached its limit. Cache sizes are incomplete.").font(.caption)
                 }
                 if let error = manager.cacheError { Text(error).font(.caption).foregroundStyle(.secondary) }
             }
+            ForEach(manager.inventory ?? []) { row in modelSection(row) }
         }
         .formStyle(.grouped)
         .frame(minWidth: 620, minHeight: 470)
@@ -159,7 +143,6 @@ struct ModelsView: View {
             default: break
             }
         }
-        .onAppear { otherModels = studio.reviewScene == "models-other" }
         #endif
         .sheet(item: $planSheet) { confirmation($0) }
         .alert(removal?.title ?? "Remove model files?", isPresented: Binding(
@@ -183,26 +166,11 @@ struct ModelsView: View {
         }
     }
 
-    private var cacheStorageHelp: String {
-        var help = "Sizes show up to the disk space used. Files in the store and cache can share space."
-        if let cache = manager.cacheSpace, cache.volume != manager.storeSpace?.volume {
-            help += " \(ModelStorageText.bytes(cache.freeBytes)) free on the cache drive."
-        }
-        return help
-    }
-
     private var subtitle: String {
         let used = manager.storeBytes.map { "\(ModelStorageText.bytes($0)) used by Resut" }
         let free = (manager.storeSpace ?? manager.cacheSpace).map { "\(ModelStorageText.bytes($0.freeBytes)) free" }
         return [used, free].compactMap { $0 }.joined(separator: " · ")
     }
-
-    private var otherRepositories: [HuggingFaceCache.Repository] {
-        let supported = Set(manager.catalog.map { $0.model.lowercased() })
-        return (manager.cache?.repositories ?? []).filter { !supported.contains($0.model.lowercased()) }
-    }
-
-    private var otherBytes: UInt64 { manager.cache?.otherModelBytes ?? 0 }
 
     private var changesBlocked: Bool {
         studio.client == nil || manager.locksConfiguration || manager.checkingStore ||
@@ -214,26 +182,25 @@ struct ModelsView: View {
         let cached = manager.cache?.repositories.first { $0.model.caseInsensitiveCompare(model.model) == .orderedSame }
         let versions = (row.installedPrecisions ?? []).filter { $0.source == .store && $0.usable }
         return Section {
-            HStack(alignment: .firstTextBaseline) {
-                VStack(alignment: .leading, spacing: 4) {
+            VStack(alignment: .leading, spacing: 5) {
+                HStack(alignment: .firstTextBaseline) {
                     Text(model.name).font(.headline)
-                    Text(model.summary).foregroundStyle(.secondary)
-                    if !manager.legacyEngine {
-                        storage(row)
+                    Spacer()
+                    if manager.inventoryCheck == .checking || (manager.checkingStore && !row.ready) {
+                        Text("Checking…")
+                    } else if manager.inventoryCheck == .failed {
+                        Text("Check again")
+                    } else if !manager.legacyEngine && manager.operation?.model != row.model {
+                        availability(row)
+                    }
+                    if row.totalBytes > 0 || cached != nil || !row.smallerVersions.isEmpty {
+                        modelMenu(row, cached: cached)
                     }
                 }
-                Spacer()
-                if manager.inventoryCheck == .checking || (manager.checkingStore && !row.ready) {
-                    Text("Checking…")
-                } else if manager.inventoryCheck == .failed {
-                    Text("Check again")
-                } else if !manager.legacyEngine && manager.operation?.model != row.model {
-                    availability(row)
-                }
-                if row.totalBytes > 0 || cached != nil {
-                    fileMenu(model, stored: row, cached: cached)
-                }
+                modelInformation(model)
+                if !manager.legacyEngine { storage(row) }
             }
+            .fixedSize(horizontal: false, vertical: true)
             if case .download(let plan) = manager.operation, plan.catalog == model, let activity = manager.activity {
                 HStack {
                     ProgressView(value: manager.progress) { Text(activity) }
@@ -277,16 +244,77 @@ struct ModelsView: View {
                         .disabled(changesBlocked)
                     }
                 }
-                if let first = row.smallerVersions.first {
-                    Button("Create smaller version…") {
-                        showPlan(.smaller(row), model: model, precision: first)
-                    }
-                    .controlSize(.small)
-                    .accessibilityLabel("Create smaller version of \(model.name)")
-                    .disabled(changesBlocked)
-                }
             }
         }
+    }
+
+    private func modelInformation(_ model: CatalogModel) -> some View {
+        let live = studio.daemon?.state == .ready ? studio.capabilities?.models.first { $0.id == model.id } : nil
+        let info = model.information
+        return VStack(alignment: .leading, spacing: 5) {
+            Text(model.highlights).fixedSize(horizontal: false, vertical: true)
+            Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 3) {
+                if let info {
+                    fact("Speed in tests", info.speed)
+                }
+                if let live, let version = studio.preferredVersion(for: live),
+                   let preset = SizePreset.largestFitting(live, precision: version.precision) {
+                    let variant = live.selectablePrecisions.count > 1 ? " · \(InstalledPrecision.label(version.precision))" : ""
+                    fact("On this Mac", "Up to \(preset.name) (\(preset.width) × \(preset.height))\(variant)")
+                        .help("Estimated from the running Engine’s memory budget. The Engine checks each request.")
+                }
+                if let limit = model.promptLimit(reportedTokens: live?.maxPromptTokens) {
+                    let hint = live?.maxPromptTokens == nil && (info == .klein || info == .zImage)
+                        ? "Some characters count more than once. The Engine counts Unicode scalars."
+                        : "The token limit includes prompt formatting."
+                    fact("Prompt limit", limit)
+                        .help(hint)
+                        .accessibilityHint(hint)
+                }
+                if let info {
+                    GridRow(alignment: .top) {
+                        Text("Image use").foregroundStyle(.secondary)
+                        imageUse(info, name: model.name)
+                    }
+                }
+            }
+            .font(.callout)
+        }
+    }
+
+    @ViewBuilder
+    private func imageUse(_ info: ModelInformation, name: String) -> some View {
+        let link = Link(info.licenseTitle, destination: info.licenseURL)
+            .accessibilityLabel("\(name) license, \(info.licenseTitle)")
+        if info == .flux3 {
+            let hint = "Count gross annualized revenue, including affiliates. Read the license for all conditions."
+            let summary = Text(info.imageUse).help(hint).accessibilityHint(hint)
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 5) {
+                    summary
+                    link
+                }
+                .fixedSize()
+                VStack(alignment: .leading, spacing: 2) {
+                    summary
+                    link
+                }
+                .fixedSize(horizontal: false, vertical: true)
+            }
+        } else {
+            HStack(spacing: 5) {
+                Text(info.imageUse)
+                link
+            }
+        }
+    }
+
+    private func fact(_ label: String, _ value: String) -> some View {
+        GridRow(alignment: .firstTextBaseline) {
+            Text(label).foregroundStyle(.secondary)
+            Text(value).fixedSize(horizontal: false, vertical: true)
+        }
+        .accessibilityElement(children: .combine)
     }
 
     @ViewBuilder
@@ -364,9 +392,37 @@ struct ModelsView: View {
                          version.storeBytes, row.removalNotice, restart: needsRestart)
     }
 
-    private func fileMenu(_ model: CatalogModel, stored: StoreModel, cached: HuggingFaceCache.Repository?) -> some View {
-        let title = "Manage \(model.name) files"
+    private func modelMenu(_ row: StoreModel, cached: HuggingFaceCache.Repository?) -> some View {
+        let title = "More actions for \(row.catalog.name)"
         return Menu {
+            modelActions(row, cached: cached)
+        } label: {
+            Label(title, systemImage: "ellipsis.circle").labelStyle(.iconOnly)
+        }
+        .menuStyle(.borderlessButton)
+        .fixedSize()
+        .accessibilityLabel(title)
+        .help(title)
+        .disabled(changesBlocked)
+        #if DEBUG
+        .background {
+            if studio.reviewScene == "models-info-menu", row.id == manager.inventory?.first?.id,
+               cached != nil, !manager.refreshing, !changesBlocked {
+                ReviewModelMenu(items: modelActions(row, cached: cached))
+            }
+        }
+        #endif
+    }
+
+    @ViewBuilder
+    private func modelActions(_ stored: StoreModel, cached: HuggingFaceCache.Repository?) -> some View {
+        if let first = stored.smallerVersions.first {
+            Button("Create smaller version…") {
+                showPlan(.smaller(stored), model: stored.catalog, precision: first)
+            }
+            if stored.totalBytes > 0 || cached != nil { Divider() }
+        }
+        Group {
             if let size = stored.originalBytes, size > 0 {
                 Button("Remove Originals…") {
                     removal = .store(stored, .originals, "originals", size,
@@ -386,37 +442,8 @@ struct ModelsView: View {
                 }
             }
             if let cached { Button("Move to Trash…") { removal = .cache(cached) } }
-        } label: {
-            Label(title, systemImage: "ellipsis.circle").labelStyle(.iconOnly)
         }
-        .menuStyle(.borderlessButton)
-        .accessibilityLabel(title)
-        .disabled(changesBlocked || studio.generating)
-    }
-
-    private func cacheRow(_ repository: HuggingFaceCache.Repository) -> some View {
-        HStack {
-            VStack(alignment: .leading, spacing: 4) {
-                Text(repository.model)
-                Text(cacheReason(repository)).foregroundStyle(.secondary)
-                let detail = [repository.format, repository.precision, repository.license].compactMap { $0 }
-                if !detail.isEmpty { Text(detail.joined(separator: " · ")).font(.caption).foregroundStyle(.secondary) }
-            }
-            Spacer()
-            Text(ModelStorageText.bytes(repository.bytes)).foregroundStyle(.secondary)
-            Button("Move to Trash…") { removal = .cache(repository) }
-                .accessibilityLabel("Move \(repository.model) to Trash")
-                .disabled(manager.locksConfiguration || manager.checkingStore || studio.generating)
-        }
-    }
-
-    private func cacheReason(_ repository: HuggingFaceCache.Repository) -> String {
-        guard repository.hasModelFiles else { return "Incomplete, no model files" }
-        switch repository.type {
-        case "Image model": return "Image model that Resut doesn’t support yet."
-        case "Unknown type": return "Unknown type. Resut doesn’t recognize this model."
-        default: return "\(repository.type). Resut only generates images."
-        }
+        .disabled(studio.generating)
     }
 
     private func showPlan(_ sheet: PlanSheet, model: CatalogModel, precision: String = "bf16") {

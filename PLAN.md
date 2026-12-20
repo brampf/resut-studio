@@ -55,6 +55,7 @@ build the app with Xcode. There is no app download, updater or signing key.
 | S11 | QHD presets, pixel cap and Z-Image quality note | S10; Engine P4 | `done` |
 | S12 | New image models and local FLUX 3 import | S11, Engine N4 | `done` |
 | S13 | Cached models just work | S12, Engine E5 | `done` (2026-12-20) |
+| S14 | Model information | S13 | `done` (2026-12-20) |
 
 Each milestone is implemented by a Codex **implementation** session on its own branch
 and closed by a Claude review before merge (AGENTS.md). The implementer makes the
@@ -584,12 +585,10 @@ does not depend on Engine internals for any of them.
 
 - **Status:** done (approved 2026-12-19) · **Role:** Codex implementation session ·
   **Branch:** `m/s9-models` · **Candidate:** `1bbf5b9`
-- **Outcome:** requested by the user on 2026-12-19. One window lists the models in the
-  Engine's store and in the local Hugging Face cache with type, precision and disk use.
-  Models Resut can run are highlighted; others appear from their metadata, disabled, with
-  the reason. A pasted Hugging Face link and a chosen precision download, verify and
-  convert a supported model with progress. Models can be deleted after a confirmation
-  that names the size and what else may use them.
+- **Outcome** The owner requested one window for the Engine store and local
+  Hugging Face cache on 2026-12-19. S9 introduced download by link, progress,
+  precision choices and removal with a size and sharing warning. S13 and
+  S14 define the current catalog, cache behavior and actions.
 - **Engine first (E4):** complete at `fe3db74`, with offline installation added
   by the release revision `5915b77`. Studio uses offline planning, local
   installation, resumable model operations, multiple installed precisions and
@@ -755,6 +754,23 @@ does not depend on Engine internals for any of them.
 - **Approval** On 2026-12-20 the owner approved the merge into 0.3.0 and the
   amended UI-014, UI-015, NFR-005 and REL-013.
 
+## S14 — Model information
+
+- **Status** `done` · **Role** Codex implementation · **Branch** `m/s14-model-info`
+  over `059b369`, merged into `release/0.3.0`.
+- **Scope** The owner approved the 2026-12-20 amendments to UI-014, UI-016
+  and NFR-005 for 0.3.0. Models lists the Engine catalog, shows information
+  for verified pins and live size estimates, and puts smaller versions in
+  the row menu. Storage retains the whole-cache total and location.
+- **Checks** 82 Core and mock tests passed with two live opt-ins skipped.
+  Release and UI build-for-testing passed. The mock inputs for four
+  [review scenes](docs/validation/S14-model-info.md) were checked headlessly.
+- **Review** Claude reviewed `de63ee5` with screenshots in light and dark,
+  stopped and smaller-Mac scenes and the model menu. Fixes for a clipped
+  license link, number formatting, wording and a redundant heading passed.
+  84 Core and mock tests (two live opt-ins skipped) and all 15 UI journeys
+  passed. A manual VoiceOver session was not part of this review.
+
 ## Decisions for the user
 
 Only product and identity choices. Each has a recommendation. Everything technical is
@@ -773,5 +789,5 @@ decided above.
 
 ## Next action
 
-Studio 0.3.0 with S13 and Engine 0.3.0 with E5 are ready as local source
-candidates. The owner decides whether to publish them (U4).
+Studio 0.3.0 with S13 and S14 and Engine 0.3.0 with E5 are ready as local
+source candidates. The owner decides whether to publish them (U4).
