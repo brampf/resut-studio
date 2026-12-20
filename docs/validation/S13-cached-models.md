@@ -158,3 +158,21 @@ Only these facts change in the [requirements](../requirements/Resut_Studio_Requi
   Local verification may record private Engine receipts.
 - **REL-013** An explicit CLI download may publish verified files to the
   shared cache. Existing consent rules for removal and stop remain.
+
+## Reviewer-run acceptance
+
+On 2026-12-20 the reviewer accepted `fb0892e` after rereading the
+corrections and capturing the revised scenes, in light appearance and one
+in dark. After owner approval the reviewer ran these checks on the
+reference Mac.
+
+- Core and mock suite, 78 passed and 2 live tests skipped.
+- `tools/check-cached-models.sh` with the clean Engine build at `bb9fe9f`
+  passed in 50 seconds. All three models were ready from the shared cache,
+  each created and verified a 256 × 256 PNG, and the private store stayed
+  empty. File identities, sizes and timestamps in the three shared
+  repositories were unchanged.
+- The `Resut Studio UI Tests` scheme passed all 14 journeys in 197 seconds
+  with the mock CLI.
+
+A manual VoiceOver session was not part of this run.

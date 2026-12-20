@@ -54,7 +54,7 @@ build the app with Xcode. There is no app download, updater or signing key.
 | S10 | Interface redesign | S9 | `done` (2026-12-19) |
 | S11 | QHD presets, pixel cap and Z-Image quality note | S10; Engine P4 | `done` |
 | S12 | New image models and local FLUX 3 import | S11, Engine N4 | `done` |
-| S13 | Cached models just work | S12, Engine E5 | `in-progress` |
+| S13 | Cached models just work | S12, Engine E5 | `review` (passed, merge and wording pending) |
 
 Each milestone is implemented by a Codex **implementation** session on its own branch
 and closed by a Claude review before merge (AGENTS.md). The implementer makes the
@@ -774,6 +774,6 @@ decided above.
 
 ## Next action
 
-The owner reviews the S13 wording and revised scenes, then commits the
-candidate for independent recheck. Run the S13 live check under the shared
-GPU lock only with authorization. Publication remains an owner decision (U4).
+Candidate `fb0892e` passed independent review, the live shared-cache check
+and all 14 UI journeys. The owner decides on the four proposed requirement
+wordings and on merging it with Engine E5 into 0.3.0.
