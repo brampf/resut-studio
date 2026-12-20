@@ -1827,7 +1827,7 @@
     },
     "Prompt": {
       "type": "string",
-      "maxLength": 16384,
+      "maxLength": 65536,
       "minLength": 0,
       "pattern": "^[^\\x00]*$"
     },

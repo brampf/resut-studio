@@ -1,30 +1,32 @@
 # Engine contract fixtures
 
 Byte-for-byte public schemas and conformance fixtures from Resut Engine
-`bf39ec373f31bbb347d3b5013a7eee3e92004f2d`. The `schemas/` and `fixtures/`
-directories come from Engine `schemas/v1/` and `schemas/fixtures/`, respectively.
+`m/n4-flux3-inference`, working snapshot on 2026-12-20. The hashes below
+identify the snapshot while that branch is changing. The `schemas/` and
+`fixtures/` directories come from Engine `schemas/v1/` and `schemas/fixtures/`,
+respectively. The fixtures are unchanged from `bf39ec3`.
 
 ```text
 5fed468a7aa76060963eee6cc5336df7dea5a330edbeaddcedcb3cb6f05c800a  schemas/build-identity.schema.json
-7a809521716cd3b2414b1a0ab0f21afed139055d96d9e761572e4661af0ed5e4  schemas/capabilities.schema.json
+043944f328245c4d51949119c2ffb8e8d4c059bfe044e1cf7f2113f7c0d8f7ae  schemas/capabilities.schema.json
 d4ac0d51a18c8a5a849e5066a8263e291c0da2d397346bcc7e9e4f62cbcac467  schemas/client-hello.schema.json
 075b607a53297929fbf241dc1aae05bf36be5da8c094e73aaaa1b3b045445c08  schemas/daemon-status.schema.json
 eb6dbbe46f76c0e709004c44c7bcee7266d4b699a5c5d4729903b81028adb42e  schemas/daemon-transition.schema.json
 5054ba072a8e6c227d80b66e163333b959b991aea6011358d1b420a6860585a8  schemas/evidence-bundle.schema.json
-88f8313a73bcc826b7a4d649be93363bba4fb8b91240f9fd5d35cf25d8f6a2a3  schemas/generation-request.schema.json
+af36c4cc87838213c1f64be7bcafaff2d49427c33ef1ab7f0ba788a8dc5d7d70  schemas/generation-request.schema.json
 ccf900e9645a07ed0847d2f570a4acc2f71929e9d26853e3823d100afdefad8c  schemas/generation-result.schema.json
-0336c6b5de94f19cd895805ce0903ee2392192b8ad5ce7799638ceb99d07b2dc  schemas/ipc-request.schema.json
-aaec01dc6a1667403dee68cef4199d6920f22dc2154e2b582c8ef44740e7089c  schemas/ipc-response.schema.json
+e4388368a325a512b3d3ece72e470bf34d380faf2e50c9d00b64629780e0c854  schemas/ipc-request.schema.json
+e2c22e7ca73be9ebf38b7c0f47a775544ebff6d449f6ede064540060b569d3d7  schemas/ipc-response.schema.json
 16fd1e96605c223573fb2de36f5f0d4cf525757ee0a17bb6e37dd039f1298a07  schemas/job-event.schema.json
-c4202635c0f443cb120e4b5c448ff29ae8ff91660f45aac901b198df59656a36  schemas/job-snapshot.schema.json
+a068a61511abca9f1d730668cbf89a142a499e12f559e829efa3c14416a25ed3  schemas/job-snapshot.schema.json
 a71c0622bdf4d2910685af436982df7f545915245bc36d66ce15e7378427f79a  schemas/job-submission.schema.json
 b0875aa7f9a1aff167e623c4ca0b9e94bfc346e57eb5ff392960116c26daed03  schemas/job-transition.schema.json
 0c4ca79084576b24e0ce3005ec255e5c476075cf5f4d10c67390ff7f61d4fb3d  schemas/model-download-plan.schema.json
-84b95f0da4d43edfb2e5958afcdd019155572871c7e248bf83744083a7962d65  schemas/model-download-result.schema.json
+28f24c05523b5356362bbddf55aae4df037e21a4b40e2d8797bd2124ae206371  schemas/model-download-result.schema.json
 aeb9095f9d68ca2d0e227da10e793e9ead11d8a73ea71e50f10fd93d3a29472f  schemas/model-manifest.schema.json
-79fd759c1bd747f8baa23bbbbf13dd11883eb45799baea2cb5f7eb5af0404502  schemas/model-operation-event.schema.json
+4d56ca968d8eb98ff6c686f67477da7f66e347ee73d1666111c44eeaea76b20b  schemas/model-operation-event.schema.json
 46721f2538fa8b887011235752617faba81a9b87a4931f2f7f2ca67d00f4df2d  schemas/model-transition.schema.json
-a7cbc2b309424a695c3b2dcc5463076efd994efbc9864294ee0eecfde6f14af3  schemas/server-hello.schema.json
+3993e162a9ad364374e475a443b81842655d6430d8f2d2356121b27f5bf5ce91  schemas/server-hello.schema.json
 d0b8fc46ed2645ff8c3376eb33c070dafcb7d9842ea83f2dabf7a42d49b3bb21  schemas/structured-error.schema.json
 077f7187f2de433f0e50b6e05499eed48c3455435aa18e1c4aec8ff3a4a420a9  fixtures/build-identity.json
 cae21aee4f54bd9debe23a118205cfdfda93790d47e9fdf38f81bca147cf6b88  fixtures/capabilities.json

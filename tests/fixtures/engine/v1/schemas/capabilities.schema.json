@@ -294,6 +294,17 @@
             }
           ]
         },
+        "max_prompt_tokens": {
+          "description": "Maximum rendered prompt tokens, including the model's chat delimiters.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Positive"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "model": {
           "$ref": "#/$defs/ModelId"
         },
