@@ -31,6 +31,7 @@ Earlier [hardware checks](S6-qualification.md#support-matrix) covered
 FLUX.2 klein and Z-Image Turbo on an Apple M5 Pro with 64 GB and macOS
 27.3. The [0.3.0 validation record](S12-new-models.md) distinguishes mock
 checks from live runs. Those runs predate the [direct cache changes](S13-cached-models.md).
-Live and visual checks of the new flow are pending. Spoken VoiceOver, larger text,
+A live run then used all three models directly from the shared cache, and
+all 14 mock UI journeys passed. Spoken VoiceOver, larger text,
 increased contrast and reduced motion remain unverified.
 See the [changelog](../../CHANGELOG.md).

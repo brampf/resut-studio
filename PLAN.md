@@ -54,7 +54,7 @@ build the app with Xcode. There is no app download, updater or signing key.
 | S10 | Interface redesign | S9 | `done` (2026-12-19) |
 | S11 | QHD presets, pixel cap and Z-Image quality note | S10; Engine P4 | `done` |
 | S12 | New image models and local FLUX 3 import | S11, Engine N4 | `done` |
-| S13 | Cached models just work | S12, Engine E5 | `review` (passed, merge and wording pending) |
+| S13 | Cached models just work | S12, Engine E5 | `done` (2026-12-20) |
 
 Each milestone is implemented by a Codex **implementation** session on its own branch
 and closed by a Claude review before merge (AGENTS.md). The implementer makes the
@@ -741,20 +741,19 @@ does not depend on Engine internals for any of them.
 
 ## S13 — Cached models just work
 
-- **Status** `in-progress` · **Role** Codex implementation · **Branch** `m/s13-cache-models`
-  over `7d181d3`. Uncommitted for owner review.
+- **Status** `done` · **Role** Codex implementation · **Branch** `m/s13-cache-models`
+  over `7d181d3`, merged into `release/0.3.0`.
 - **Decision** On 2026-12-20 the owner requested direct use of verified
   Hugging Face snapshots. [ADR 0009](docs/adr/0009-cached-models.md) supersedes
   the affected S9 and S12 model setup rules. Engine E5 keeps revision 1.
 - **Checks** All 42 contract files match the Engine pin. Direct XCTest passed
   78 Core and mock tests with two live opt-ins skipped. Release and UI
   build-for-testing passed. See [S13 validation](docs/validation/S13-cached-models.md)
-  for scene commands, remaining checks and proposed requirements wording.
-- **Review** The independent reviewer accepted the ready state. Follow-up
-  changes A–G cover generation selection, storage, repair, FLUX 3, older
-  Engine guidance and smaller versions. These changes await recheck.
-- **Pending** Owner review and commit, independent recheck, UI, accessibility
-  and the authorized real-Engine check. No candidate or approval recorded.
+  for scene commands and results.
+- **Review** Claude accepted `fb0892e` after corrections A–G. The live check
+  with all three cached models and all 14 UI journeys passed.
+- **Approval** On 2026-12-20 the owner approved the merge into 0.3.0 and the
+  amended UI-014, UI-015, NFR-005 and REL-013.
 
 ## Decisions for the user
 
@@ -774,6 +773,5 @@ decided above.
 
 ## Next action
 
-Candidate `fb0892e` passed independent review, the live shared-cache check
-and all 14 UI journeys. The owner decides on the four proposed requirement
-wordings and on merging it with Engine E5 into 0.3.0.
+Studio 0.3.0 with S13 and Engine 0.3.0 with E5 are ready as local source
+candidates. The owner decides whether to publish them (U4).
