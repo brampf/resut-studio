@@ -131,7 +131,8 @@ The S15 request extends S14 to a fourth catalog entry. It also updates
 the S12 defaults for switching between grids and the progress display.
 
 - Keep the S14 card. Under **Speed in tests**, align dimensions and times
-  for 256 × 256, 1024 × 1024 and the largest measured area. Include all
+  for 256 × 256, 1024 × 1024 and the largest measured area. Prefer
+  landscape when both orientations tie for largest area. Include all
   measurements and their context in the tooltip and VoiceOver value.
   Keep pixel dimensions ungrouped (1024 × 1024) in every view, tooltip
   and accessibility value. Localize counts, durations and storage sizes.
@@ -153,8 +154,9 @@ the S12 defaults for switching between grids and the progress display.
   block Create until valid. More Options shows **40 (fixed)** and no guidance.
 - Keep the elapsed clock and Cancel visible through long runs. Show completed
   steps and a short estimate such as **About 19 min left** only during
-  drawing, after two measured steps. Show **Reading prompt…** before
-  drawing and **Finishing image…** during decoding. Use **Working…** for
+  drawing, after two measured steps. Show **Switching model…** during
+  unload, **Loading model…** during load, **Reading prompt…** during
+  encoding and **Finishing image…** during PNG output. Use **Working…** for
   unfamiliar indeterminate stages. Explain the estimate on hover and in
   the VoiceOver hint. Keep the same information beside the prompt
   while viewing history. Clear estimates during a reconnect, stage change

@@ -13,10 +13,16 @@ empty isolated cache and store. `qwen-incomplete` in `structured-error.json`
 comes from `model inspect` with an empty pinned snapshot directory.
 Its download line was updated to the pending Engine text supplied in
 review. The mock uses this same fixture. Recapture at the final Engine pin.
-The separate `fixtures/qwen-cancel.jsonl` replay comes from a public
-`generate --events jsonl` stream at the same pin. All eight records and
-relative event times are preserved. Job identifiers, build hashes, the
-toolchain string and the time origin use synthetic fixture values.
+
+Two public `generate --events jsonl` replays at the same pin retain all
+events and relative times. Job identifiers, build hashes, the toolchain
+string and the time origin use synthetic fixture values.
+
+- `fixtures/qwen-cancel.jsonl` covers cancellation in eight events.
+- `fixtures/z-image-switch.jsonl` covers a model switch through success
+  in 18 events. It omits optional measurements and substitutes a fixture
+  seed, output identifier and digest. No image is included.
+
 See [S15 validation](../../../../docs/validation/S15-qwen-image.md).
 
 ```text
@@ -63,4 +69,5 @@ a239c573e7a6614139fea2003de75994c0c0252143dfbe5cb314b8ebe5427a53  fixtures/model
 d772cc3a992f60a3059d89e19b76a505e0c30f3c749fc360e452aee07c80e10f  fixtures/qwen-cancel.jsonl
 ea108c18da5fcb4d87b604cbc8e384a2d497430678c818fbdb300e142184b00d  fixtures/server-hello.json
 1b344b40fab3c50cd300c2d2183382bdfd79c365737c2bcad6f937901e296f8a  fixtures/structured-error.json
+3995fc505e90148374471c64a571136919ed9cc0e9368e978d23e023de0334f0  fixtures/z-image-switch.jsonl
 ```

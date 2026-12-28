@@ -366,3 +366,22 @@ ed3c5cb783afe825c3a78e0069474a99e7ed0ab57c343028ce998d42f023656a  resut (reporte
   Engine implementation source was used. No exposure reported. See
   [S15 validation](../validation/S15-qwen-image.md) for the mock and
   isolated checks, remaining limits and review scenes.
+
+## 2026-12-29 · S15 successful generation streams
+
+- Role IMPLEMENTATION, continuing on Studio `1fe6bd8`. Claude supplied
+  two Qwen timings (1440 × 2560 at 721 s and 2560 × 1440 at 723 s) and
+  four successful public CLI streams at Engine `b25f8f7`. Compared them
+  with Studio’s fixtures, mock, stage handling and tests. The original
+  streams remain untracked. SHA-256 values for the supplied streams follow.
+
+```text
+343ea2dc00c2829c9d8c5f42b2ca39703569a0562c8019bd802aac109db26764  FLUX.2 klein
+2d94ab8cbda49869750cd33eb6444b8709d37a7a15290a309e995b685574975f  Z-Image Turbo
+5ceccc14deb7a73fe2ba93315a6ba78c50dfc44cf153e2391c8e48a51fb51045  FLUX 3 Image Klein
+568b4881824d05de825c1ecaca65ff2bea32a3cd3841c01cb6bc6308a2cc59bb  Qwen-Image-2.1
+```
+
+- The [fixture inventory](../../tests/fixtures/engine/v1/SOURCE.md) records
+  the sanitized Z-Image replay and substitutions. No research corpus,
+  third-party target source or Engine implementation was used.

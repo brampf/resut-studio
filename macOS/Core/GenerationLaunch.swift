@@ -61,6 +61,7 @@ public func studioDuration(_ duration: Duration, locale: Locale = .autoupdatingC
 /// Revision 1 defines progress kinds but leaves stage identifiers open.
 /// Use steps for new drawing stages while keeping setup and decoding separate.
 public enum GenerationStage: String, Sendable {
+    case switching = "Switching model…"
     case loading = "Loading model…"
     case prompt = "Reading prompt…"
     case drawing = "Creating image…"
@@ -69,11 +70,11 @@ public enum GenerationStage: String, Sendable {
 
     public init(_ identifier: String, progress: JobEvent.Progress.Kind? = nil) {
         switch identifier {
-        case "model_load", "load", "model_loader": self = .loading
-        case "text_encoder", "text_encode", "text_encoding": self = .prompt
-        case "denoiser", "denoise", "denoising": self = .drawing
-        case "decoder", "decode", "decoding", "vae", "vae_decode", "vae_decoder",
-             "image_decode", "image_decoder", "png_encode", "png_encoder": self = .finishing
+        case "model_unload": self = .switching
+        case "model_load", "load": self = .loading
+        case "text_encoder": self = .prompt
+        case "denoiser", "denoise": self = .drawing
+        case "png": self = .finishing
         default: self = progress == .steps ? .drawing : .other
         }
     }

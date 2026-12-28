@@ -83,6 +83,7 @@ private struct MockCLI {
             try emit(status())
         case ["stop", "--json"]:
             if exists("running") { try files.removeItem(at: state("running")) }
+            if exists("loaded-model") { try files.removeItem(at: state("loaded-model")) }
             try emit(status())
         case ["capabilities", "--json"]:
             guard exists("running") else { return try failure("unavailable") }
@@ -299,7 +300,7 @@ private struct MockCLI {
                 }
             }
             if scenario.hasPrefix("models-info") || [
-                "models-cache", "models-loading", "models-unloading", "models-smaller",
+                "models-cache", "models-switch-replay", "models-loading", "models-unloading", "models-smaller",
                 "models-mixed", "models-trash", "models-remove", "models-checking", "models-verifying",
                 "disappearing"
             ].contains(scenario) {
@@ -482,7 +483,7 @@ private struct MockCLI {
             guard ["reconnect", "out-of-order"].contains(scenario) else { return try failure("not_found") }
             try emit(fixture("job-event", "queued"))
             try emit(fixture("job-event", "running"))
-            try emit(event(["type": "result", "result": result(label: "succeeded")], sequence: 5))
+            try emit(event(["type": "result", "result": result(label: "succeeded")], sequence: 6))
         default:
             if arguments.count == 6, Array(arguments.prefix(3)) == ["artifact", "export", "image-fixture"],
                arguments[3] == "--directory", arguments[5] == "--json" {
@@ -550,76 +551,86 @@ private struct MockCLI {
             try emit(result(label: "succeeded"))
             return 0
         }
-        if scenario == "qwen-cancel-replay" {
-            let capture = try Data(contentsOf: root.appending(path: "fixtures/qwen-cancel.jsonl"))
-            try Data().write(to: state("cancelled"))
+        if scenario == "qwen-cancel-replay" || scenario == "models-switch-replay" {
+            let cancelled = scenario == "qwen-cancel-replay"
+            let name = cancelled ? "qwen-cancel.jsonl" : "z-image-switch.jsonl"
+            let capture = try Data(contentsOf: root.appending(path: "fixtures").appending(path: name))
+            if cancelled { try Data().write(to: state("cancelled")) }
             try FileHandle.standardOutput.write(contentsOf: capture)
-            return 6
+            return cancelled ? 6 : 0
         }
+
         try emit(fixture("job-event", "queued"))
         try emit(fixture("job-event", "running"))
-        let prompt = event(["type": "progress", "stage": "text_encoder",
-                            "progress": ["kind": "indeterminate"]], sequence: 2)
-        try emit(prompt)
-        if isQwen || request["model"] as? String == flux {
-            let total = isQwen ? 40 : 16
-            try Data().write(to: state("active"), options: .atomic)
-            defer { try? files.removeItem(at: state("active")) }
-            for step in 0...total {
-                try emit(event(["type": "progress", "stage": "denoiser",
-                                "progress": ["kind": "steps", "completed": step, "total": total]], sequence: 3 + step, elapsedSteps: step))
-                if ["flux3-slow", "qwen-slow"].contains(scenario), step < total {
+        var sequence = 2
+        var completed = 0
+        func progress(_ stage: String, _ detail: Object = ["kind": "indeterminate"]) throws {
+            try emit(event(["type": "progress", "stage": stage, "progress": detail],
+                           sequence: sequence, elapsedSteps: completed))
+            sequence += 1
+        }
+        let name = try require(request["model"] as? String)
+        let loaded = try? String(contentsOf: state("loaded-model"), encoding: .utf8)
+        if loaded != name {
+            if loaded != nil { try progress("model_unload") }
+            try progress("model_load")
+            try name.write(to: state("loaded-model"), atomically: true, encoding: .utf8)
+        }
+        try progress("text_encoder")
+
+        let total = parameters["steps"] as? Int ?? defaultSteps(for: name)
+        let waitForCancel = ["cancel", "models-loading", "models-unloading"].contains(scenario)
+        try Data().write(to: state("active"), options: .atomic)
+        defer { try? files.removeItem(at: state("active")) }
+        for step in 0...total {
+            completed = step
+            try progress("denoiser", ["kind": "steps", "completed": step, "total": total])
+            switch scenario {
+            case "out-of-order":
+                try emit(event(["type": "progress", "stage": "text_encoder",
+                                "progress": ["kind": "indeterminate"]], sequence: sequence - 2))
+                return 5
+            case "interrupted":
+                try files.removeItem(at: state("running"))
+                return 5
+            case "reconnect": return 5
+            case "failed": return try finish("failed", from: "running", sequence: sequence, exit: 5)
+            default: break
+            }
+
+            if waitForCancel && step == 1 {
+                let deadline = ContinuousClock.now.advanced(by: .seconds(20))
+                while !exists("cancelled"), ContinuousClock.now < deadline { usleep(10_000) }
+                guard exists("cancelled") else { return 5 }
+            } else if step < total {
+                switch scenario {
+                case "qwen-slow", "flux3-slow":
                     for _ in 0..<(isQwen ? 300 : 85) {
-                        if exists("cancelled") {
-                            try emit(event(["type": "transition", "transition": ["from": "running", "to": "cancelling"]], sequence: 4 + step, elapsedSteps: step))
-                            return try finish("cancelled", from: "cancelling", sequence: 5 + step, exit: 6, elapsedSteps: step)
-                        }
+                        if exists("cancelled") { break }
                         usleep(100_000)
                     }
+                case "long": usleep(650_000)
+                case "review-generating": usleep(7_000_000)
+                default: break
                 }
             }
-            // Simulate finishing after the last step. The cancellation capture ends earlier.
-            try emit(event(["type": "progress", "stage": "decoder",
-                            "progress": ["kind": "indeterminate"]], sequence: 4 + total, elapsedSteps: total))
-            return try finish("succeeded", from: "running", sequence: 5 + total, exit: 0, elapsedSteps: total)
-        }
-        try emit(event(["type": "progress", "stage": "denoiser",
-                        "progress": ["kind": "steps", "completed": 0, "total": 4]], sequence: 3))
-
-        if scenario == "out-of-order" {
-            try emit(prompt)
-            return 5
-        }
-        if scenario == "interrupted" {
-            try files.removeItem(at: state("running"))
-            return 5
-        }
-        if scenario == "long" || scenario == "review-generating" {
-            try Data().write(to: state("active"), options: .atomic)
-            defer { try? files.removeItem(at: state("active")) }
-            for step in 1...4 {
-                usleep(scenario == "review-generating" ? 7_000_000 : 650_000)
-                try emit(event(["type": "progress", "stage": "denoiser",
-                                "progress": ["kind": "steps", "completed": step, "total": 4]], sequence: 3 + step))
+            if exists("cancelled") {
+                try emit(event(["type": "transition", "transition": ["from": "running", "to": "cancelling"]],
+                               sequence: sequence, elapsedSteps: step))
+                return try finish("cancelled", from: "cancelling", sequence: sequence + 1, exit: 6, elapsedSteps: step)
             }
-            return try finish("succeeded", from: "running", sequence: 8, exit: 0)
         }
+        try progress("png")
+        return try finish("succeeded", from: "running", sequence: sequence, exit: 0, elapsedSteps: total)
+    }
 
-        if scenario == "reconnect" { return 5 }
-        if ["cancel", "models-loading", "models-unloading"].contains(scenario) {
-            try Data().write(to: state("active"), options: .atomic)
-            defer { try? files.removeItem(at: state("active")) }
-            // The test waits for live progress before issuing the separate cancellation call.
-            try emit(event(["type": "progress", "stage": "denoiser",
-                            "progress": ["kind": "steps", "completed": 1, "total": 4]], sequence: 4))
-            let deadline = ContinuousClock.now.advanced(by: .seconds(20))
-            while !exists("cancelled"), ContinuousClock.now < deadline { usleep(10_000) }
-            guard exists("cancelled") else { return 5 }
-            try emit(event(["type": "transition", "transition": ["from": "running", "to": "cancelling"]], sequence: 5))
-            return try finish("cancelled", from: "cancelling", sequence: 6, exit: 6)
+    private func defaultSteps(for model: String) -> Int {
+        switch model {
+        case qwen: 40
+        case flux: 16
+        case zImage: 9
+        default: 4
         }
-        if scenario == "failed" { return try finish("failed", from: "running", sequence: 4, exit: 5) }
-        return try finish("succeeded", from: "running", sequence: 4, exit: 0)
     }
 
     private func accepts(precision: String?, profile: String?, model: Object) -> Bool {
@@ -686,7 +697,7 @@ private struct MockCLI {
         var identity = try fixture("build-identity", "version-with-build-metadata")
         identity["engine_version"] = scenario == "version" ? "0.2.0" : "0.3.0+mock.1"
         if qwenScene && scenario != "qwen-preview" { identity["engine_version"] = "0.4.0" }
-        if scenario == "qwen-cancel-replay" { identity["engine_version"] = "0.3.0" }
+        if ["qwen-cancel-replay", "models-switch-replay"].contains(scenario) { identity["engine_version"] = "0.3.0" }
         identity["dirty"] = ["dirty", "rebuilt"].contains(scenario)
         if scenario == "rebuilt" { identity["git_commit"] = String(repeating: "c", count: 40) }
         identity["variant"] = scenario == "minimal" ? "minimal" : "standard"
@@ -801,9 +812,9 @@ private struct MockCLI {
             for key in ["model", "revision", "width", "height", "seed", "profile"] {
                 effective[key] = request[key]
             }
-            let isQwen = request["model"] as? String == qwen
-            if isQwen { effective["scheduler"] = "qwen_image_euler" }
-            effective["steps"] = parameters["steps"] ?? (isQwen ? 40 : 4)
+            let name = try require(request["model"] as? String)
+            if name == qwen { effective["scheduler"] = "qwen_image_euler" }
+            effective["steps"] = parameters["steps"] ?? defaultSteps(for: name)
             effective["guidance"] = parameters["guidance"] ?? 0
             effective["precision"] = [["component": "transformer", "weights": parameters["precision"] ?? "bf16",
                                        "arithmetic": request["model"] as? String == flux ? "f32" : "bf16", "accumulator": "f32"]]

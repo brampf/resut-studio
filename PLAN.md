@@ -780,18 +780,19 @@ does not depend on Engine internals for any of them.
   model-specific geometry, Qwen selection, terms and local setup, and
   progress during long jobs (UI-001–004, UI-011–012, UI-014–015).
   See [ADR 0010](docs/adr/0010-qwen-image.md).
-- **Checks** 21 schemas matched `b25f8f7` and all 43 recorded digests
-  passed. Direct XCTest passed 90 Core and mock tests with two live
+- **Checks** 21 schemas matched `b25f8f7` and all 44 recorded digests
+  passed. Direct XCTest passed 92 Core and mock tests with two live
   opt-ins skipped. Release and UI build-for-testing passed. Isolated
   CLI and layout checks are in [S15 validation](docs/validation/S15-qwen-image.md).
 - **Review** Claude accepted the implementation approach. Follow-up fixes
   cover the complete pinned download, card text, timing rows, localized
-  counts, ungrouped pixel sizes and drawing estimates. The mock replays
-  a sanitized public cancellation stream and exercises real stage names.
+  counts, ungrouped pixel sizes and drawing estimates. After `1fe6bd8`,
+  verified stage order against successful streams for all four models.
+  Tests replay a sanitized switch through success and a cancellation.
   The inspection fixture uses the pending Engine command from review.
 - **Open** Final Engine pin and contract refresh, follow-up review and
   candidate commit, native window and accessibility checks, real
-  generation and larger reference timings.
+  generation in Studio and the 2048 × 2048 reference timing.
   No UI automation, real daemon, GPU or model download in this session.
 
 ## Decisions for the user

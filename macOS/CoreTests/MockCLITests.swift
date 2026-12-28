@@ -254,7 +254,7 @@ final class MockCLITests: XCTestCase {
         let events = await recorder.events
         XCTAssertEqual(events.compactMap { $0.event.drawingSteps?.completed }, Array(0...40))
         let stages = events.filter { $0.event.type == .progress }
-        XCTAssertEqual(stages.first?.event.stage, "text_encoder")
+        XCTAssertEqual(stages.prefix(2).map(\.event.stage), ["model_load", "text_encoder"])
         XCTAssertTrue(stages.filter { $0.event.progress?.kind == .steps }.allSatisfy { $0.event.stage == "denoiser" })
         XCTAssertEqual(stages.last?.event.generationStage, .finishing)
         var estimate = StepEstimate()
@@ -273,6 +273,53 @@ final class MockCLITests: XCTestCase {
         XCTAssertNil(variation.parameters.guidance)
         _ = try await client.generate(variation) { _ in }
         XCTAssertEqual(try harness.attempts(), 2)
+    }
+
+    func testRecordedModelSwitchThroughSuccessfulResult() async throws {
+        let harness = try Harness("models-switch-replay")
+        defer { harness.remove() }
+        let live = try await harness.client.prepareGeneration(GenerationLaunch())
+        let model = try XCTUnwrap(live.models.first { $0.inventoryRow.catalog.information == .zImage })
+        let request = try GenerationRequest(model: model, prompt: "A pear", width: 256, height: 256,
+                                            seed: "000000000000002a", steps: 9)
+        let recorder = EventRecorder()
+        let result = try await harness.client.generate(request) { await recorder.record($0) }
+        let events = await recorder.events
+        XCTAssertEqual(events.map(\.sequence), Array(0...17))
+        XCTAssertEqual(events.compactMap { $0.event.transition?.to }, [.running, .succeeded])
+        let stages = events.filter { $0.event.type == .progress }
+        XCTAssertEqual(stages.filter { $0.event.progress?.kind == .indeterminate }.map(\.event.generationStage.rawValue),
+                       ["Switching model…", "Loading model…", "Reading prompt…", "Finishing image…"])
+        XCTAssertEqual(stages.compactMap { $0.event.drawingSteps?.completed }, Array(0...9))
+        XCTAssertEqual(stages.last?.event.stage, "png")
+        XCTAssertNil(stages.last?.event.drawingSteps)
+        XCTAssertEqual(events.last?.event.result?.outcome.state, .succeeded)
+        let effective = try XCTUnwrap(result.outcome.effectiveSettings)
+        XCTAssertEqual(effective.model, model.model)
+        XCTAssertEqual(effective.steps, 9)
+        XCTAssertEqual(effective.scheduler, "z_image_euler")
+        XCTAssertEqual(result.outcome.outputs?.first?.image?.width, 256)
+    }
+
+    func testMockProgressForColdStartSwitchesAndWarmReuse() async throws {
+        let harness = try Harness("qwen-ready")
+        defer { harness.remove() }
+        let live = try await harness.client.prepareGeneration(GenerationLaunch())
+        let qwen = try XCTUnwrap(live.models.last)
+        for (index, model) in (live.models + [qwen]).enumerated() {
+            let request = try GenerationRequest(model: model, prompt: "A pear", width: 256, height: 256,
+                                                seed: "000000000000002a")
+            let recorder = EventRecorder()
+            _ = try await harness.client.generate(request) { await recorder.record($0) }
+            let events = await recorder.events
+            let stages = events.filter { $0.event.type == .progress }
+            let setup = index == 0 ? ["model_load"] : index == live.models.count ? [] : ["model_unload", "model_load"]
+            let total = [4, 9, 16, 40, 40][index]
+            XCTAssertEqual(stages.compactMap(\.event.stage),
+                           setup + ["text_encoder"] + Array(repeating: "denoiser", count: total + 1) + ["png"])
+            XCTAssertEqual(stages.compactMap { $0.event.drawingSteps?.completed }, Array(0...total))
+            XCTAssertTrue(stages.filter { $0.event.stage != "denoiser" }.allSatisfy { $0.event.progress?.kind == .indeterminate })
+        }
     }
 
     func testRecordedQwenCancellationAndDrawingEstimate() async throws {
@@ -1217,10 +1264,11 @@ final class MockCLITests: XCTestCase {
             let recorder = EventRecorder()
             let result = try await client.generate(request) { await recorder.record($0) }
             let events = await recorder.events
-            XCTAssertEqual(events.map(\.sequence), [0, 1, 2, 3, 4, 5])
-            XCTAssertEqual(events.map(\.event.type), [.queued, .transition, .progress, .progress, .transition, .result])
+            XCTAssertEqual(events.map(\.sequence), Array(0..<UInt64(events.count)))
+            XCTAssertEqual(events.prefix(2).map(\.event.type), [.queued, .transition])
+            XCTAssertEqual(events.suffix(2).map(\.event.type), [.transition, .result])
             XCTAssertEqual(events[1].event.transition?.to, .running)
-            XCTAssertEqual(events[3].event.progress?.total, 4)
+            XCTAssertEqual(events.compactMap { $0.event.drawingSteps?.completed }, Array(0...4))
             XCTAssertEqual(result.outcome.state, .succeeded)
             let status = try await client.jobStatus(result.jobId)
             XCTAssertEqual(status.state, .succeeded)
@@ -1317,7 +1365,7 @@ final class MockCLITests: XCTestCase {
         let result = try await harness.client.generate(request) { await recorder.record($0) }
         XCTAssertEqual(result.outcome.state, .succeeded)
         let events = await recorder.events
-        XCTAssertEqual(events.map(\.sequence), [0, 1, 2, 3, 5])
+        XCTAssertEqual(events.map(\.sequence), [0, 1, 2, 3, 4, 6])
         XCTAssertEqual(Set(events.map(\.jobId)), [result.jobId])
     }
 
@@ -1394,7 +1442,7 @@ final class MockCLITests: XCTestCase {
         let events = EventRecorder()
         let result = try await harness.client.generate(request) { await events.record($0) }
         let sequences = await events.events.map(\.sequence)
-        XCTAssertEqual(sequences, [0, 1, 2, 3, 5])
+        XCTAssertEqual(sequences, [0, 1, 2, 3, 4, 6])
         XCTAssertEqual(result.outcome.state, .succeeded)
         XCTAssertEqual(try harness.attempts(), 1)
     }
@@ -1441,7 +1489,7 @@ final class MockCLITests: XCTestCase {
         async let result = client.generate(request) { event in
             XCTAssertFalse(Thread.isMainThread)
             await events.record(event)
-            if event.sequence == 4 {
+            if event.event.drawingSteps?.completed == 1 {
                 await MainActor.run { heartbeat.fulfill() }
             }
         }
@@ -1454,8 +1502,8 @@ final class MockCLITests: XCTestCase {
         XCTAssertFalse(liveEvents.contains { $0.event.type == .result })
 
         let complete = try await result
-        let progress = await events.events.filter { $0.sequence >= 4 }.compactMap { $0.event.progress?.completed }
-        XCTAssertEqual(progress, [1, 2, 3, 4])
+        let progress = await events.events.compactMap { $0.event.drawingSteps?.completed }
+        XCTAssertEqual(progress, [0, 1, 2, 3, 4])
         let observations = try XCTUnwrap(complete.outcome.measurements?.map(\.observation))
         XCTAssertEqual(observations.map(\.availability), [.estimated, .unavailable])
         XCTAssertEqual(observations.first?.value, 4096)

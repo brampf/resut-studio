@@ -119,12 +119,17 @@ public enum ModelInformation: String, Sendable {
         Timing(width: 1280, height: 736, seconds: 160),
         Timing(width: 1024, height: 1024, seconds: 172),
         Timing(width: 1536, height: 1024, seconds: 262),
-        Timing(width: 1920, height: 1088, seconds: 359)
+        Timing(width: 1920, height: 1088, seconds: 359),
+        Timing(width: 1440, height: 2560, seconds: 721),
+        Timing(width: 2560, height: 1440, seconds: 723)
     ]
 
     public var representativeTimings: [Timing] {
         guard self == .qwen else { return [] }
-        let largest = Self.qwenTimings.max { $0.width * $0.height < $1.width * $1.height }
+        // Prefer landscape when both orientations have the same area.
+        let largest = Self.qwenTimings.max {
+            ($0.width * $0.height, $0.width) < ($1.width * $1.height, $1.width)
+        }
         return Self.qwenTimings.filter {
             ($0.width == $0.height && [256, 1024].contains($0.width)) || $0 == largest
         }

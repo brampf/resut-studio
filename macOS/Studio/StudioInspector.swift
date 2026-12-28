@@ -108,6 +108,7 @@ struct StudioInspector: View {
             ForEach(Array(samples.enumerated()), id: \.offset) { _, sample in
                 let stage = sample.stage.flatMap { name -> String? in
                     switch GenerationStage(name) {
+                    case .switching: "Model switch"
                     case .loading: "Model load"
                     case .prompt: "Prompt processing"
                     case .drawing: "Image creation"

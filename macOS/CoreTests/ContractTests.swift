@@ -160,6 +160,8 @@ final class ContractTests: XCTestCase {
         XCTAssertEqual(examples.last.map { $0.width * $0.height }, measurements.map { $0.width * $0.height }.max())
         let detail = ModelInformation.qwen.speed(locale: german).components(separatedBy: "\n").dropFirst()
         XCTAssertTrue(detail.contains("1920 × 1088 in 5 min 59 s"))
+        XCTAssertTrue(detail.contains("1440 × 2560 in 12 min 1 s"))
+        XCTAssertTrue(detail.contains("2560 × 1440 in 12 min 3 s"))
         XCTAssertEqual(detail.count, measurements.count)
         for sample in measurements {
             XCTAssertTrue(detail.contains("\(sample.size) in \(sample.time(locale: german))"))
@@ -191,14 +193,14 @@ final class ContractTests: XCTestCase {
         sample(4, 1_800)
         sample(8, 1_900)
         XCTAssertNotNil(estimate.label)
-        sample(9, 1_910, stage: "decode")
+        sample(9, 1_910, stage: "png")
         XCTAssertNil(estimate.label)
-        sample(12, 2_000, stage: "decode")
+        sample(12, 2_000, stage: "png")
         XCTAssertNil(estimate.label)
-        sample(0, 2_100, stage: "denoising")
-        sample(2, 2_160, stage: "denoising")
+        sample(0, 2_100, stage: "denoiser")
+        sample(2, 2_160, stage: "denoiser")
         XCTAssertEqual(estimate.label, "About 19 min left")
-        sample(3, 2_100, stage: "denoising")
+        sample(3, 2_100, stage: "denoiser")
         XCTAssertNil(estimate.label)
 
         sample(0, 3_000, stage: "new_sampler")
@@ -206,13 +208,13 @@ final class ContractTests: XCTestCase {
         XCTAssertEqual(estimate.label, "About 19 min left")
         sample(5, 3_150, stage: "another_sampler")
         XCTAssertNil(estimate.label)
-        for stage in ["load", "model_load", "text_encoder", "decoder", "vae_decoder", "vae_decode"] {
+        for stage in ["load", "model_unload", "model_load", "text_encoder", "png"] {
             sample(0, 4_000, stage: stage)
             sample(2, 4_060, stage: stage)
             XCTAssertNil(estimate.label, stage)
         }
         XCTAssertEqual(GenerationStage("model_load").rawValue, "Loading model…")
-        XCTAssertEqual(GenerationStage("vae_decoder").rawValue, "Finishing image…")
+        XCTAssertEqual(GenerationStage("png").rawValue, "Finishing image…")
         XCTAssertEqual(GenerationStage("new_stage", progress: .indeterminate).rawValue, "Working…")
     }
 

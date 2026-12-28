@@ -1,13 +1,13 @@
 # S15 · Qwen-Image-2.1
 
-Implementation checks on 2026-12-28 for the working tree on
-`m/s15-qwen-image` over `4d9c321`. Claude owns the candidate commit and
-independent review. The app still reports 0.3.0.
+Implementation checks on 2026-12-28 and 2026-12-29 on
+`m/s15-qwen-image`, including the follow-up to `1fe6bd8`.
+Claude owns the candidate commit and independent review. The app still reports 0.3.0.
 
 ## Reference times
 
 The owner supplied the first four reference Mac observations for the
-validated Qwen revision. Claude supplied the fifth during review.
+validated Qwen revision. Claude supplied three more during review.
 The UI makes no assumptions about cold or warm starts, repetition or
 other Macs.
 
@@ -18,9 +18,12 @@ other Macs.
 | 1024 × 1024 | 172 | 2 min 52 s |
 | 1536 × 1024 | 262 | 4 min 22 s |
 | 1920 × 1088 | 359 | 5 min 59 s |
+| 1440 × 2560 | 721 | 12 min 1 s |
+| 2560 × 1440 | 723 | 12 min 3 s |
 
 The card shows 256 × 256, 1024 × 1024 and the largest measured area.
-The tooltip and VoiceOver value include every measurement.
+Landscape wins the tie between the two largest sizes. The tooltip and
+VoiceOver value include all seven measurements.
 
 Add further measured sizes to `ModelInformation.qwenTimings` in
 [ModelManagement.swift](../../macOS/Core/ModelManagement.swift). Studio
@@ -38,10 +41,10 @@ a clean Standard release at `b25f8f7` reporting 0.3.0. The optional
 license is present on Qwen even when its files are missing.
 
 - Compared all 21 schema files with the permitted Git blobs at that
-  commit. Five differed from the old pin. All 43 [inventory digests](../../tests/fixtures/engine/v1/SOURCE.md)
+  commit. Five differed from the old pin. All 44 [inventory digests](../../tests/fixtures/engine/v1/SOURCE.md)
   matched. Two of the 111 labelled cases come from the public CLI.
-  The inspection fixture includes the review correction below. The
-  separate eight-event replay is a JSONL file.
+  The inspection fixture includes the review correction below. Two
+  separate JSONL replays cover cancellation and a successful switch.
   The earlier conformance examples were retained from Studio. No new
   Engine fixture directory was inspected.
 - Used private, empty data, runtime, store and Hub cache roots under
@@ -92,38 +95,48 @@ estimate, then simulates a second 8,366 ms interval in memory. This gives
 “About 5 min left”. Cancellation clears the estimate. The simulated event
 is absent from the capture.
 
+On 2026-12-29 Claude supplied four successful 256 × 256 public CLI
+streams at the same pin. All four ended drawing with **`png`**, followed
+by the success transition and result. The first run loaded FLUX.2 klein.
+Each subsequent switch began with **`model_unload`** before `model_load`.
+The [sanitized Z-Image replay](../../tests/fixtures/engine/v1/fixtures/z-image-switch.jsonl)
+keeps the complete 18-event sequence through the successful result.
+It excludes optional machine telemetry. Tests check the stage labels,
+step counts, result state, effective settings and output dimensions.
+
+| Stage | Progress | Studio label |
+| --- | --- | --- |
+| `model_unload` | Indeterminate | Switching model… |
+| `model_load` | Indeterminate | Loading model… |
+| `text_encoder` | Indeterminate | Reading prompt… |
+| `denoiser` | Steps, starting at zero | Creating image… |
+| `png` | Indeterminate | Finishing image… |
+
 The [job event schema](../../tests/fixtures/engine/v1/schemas/job-event.schema.json)
-requires a stage identifier but defines no closed list. It distinguishes
-`steps` from `indeterminate`. The pinned public guides do not enumerate
-decoder stage names. Studio uses steps even for unfamiliar identifiers,
-excludes known setup and finishing stages and resets on stage changes.
-Unknown indeterminate stages show “Working…”.
+keeps identifiers open. Studio retains `load` and `denoise` from the
+older fixtures. Unfamiliar step stages can still drive estimates.
+Unfamiliar indeterminate stages show “Working…”.
 
-Compared the replay with an independently generated slow mock stream
-cancelled after step 1. Also inspected mock capabilities and a successful
-mock result for the same dimensions against the public guides.
-
-- **Events.** The old mock used `load` and `denoise`. It now sends
-  `text_encoder` with indeterminate progress, then `denoiser` starting at
-  0 of 40. Only steps advance the extra simulated time. After excluding
-  timestamps and build identity all eight mock events matched the replay,
-  including the cancelling and cancelled transitions. The slow mock uses
-  30 seconds per step. Its successful path adds a synthetic `decoder`
-  stage to exercise the end of drawing.
-- **Results.** The cancellation error now says “job was cancelled”.
-  The state, code, retryability and job reference matched. The capture
-  has no successful result. The success mock uses a 1 × 1 PNG, a single
-  synthetic transformer precision row, zero effective guidance and no
-  Qwen measurements. It cannot verify real output dimensions, component
-  details for the BF16 language model and denoiser or FP32 decoder,
-  warnings, timings or exact finishing stage names.
-- **Capabilities.** The capture contains no discovery response. The
+- **Events.** Compared the four mock streams in the same order against
+  the captures. Sequence numbers, revisions, progress payloads, transitions
+  and terminal states matched across all 104 events (12 FLUX.2, 18 Z-Image,
+  25 FLUX 3 and 49 Qwen). Totals were 4, 9, 16 and 40 steps respectively.
+  The mock skips both loading events on warm reuse, as seen in the earlier
+  Qwen cancellation stream. The slow scene uses 30 seconds per step.
+- **Results.** The cancellation error matches the captured code, message,
+  retryability and job reference. Successful recordings include five
+  precision rows and stage measurements. Qwen reports BF16 text encoding
+  and denoising with FP32 decoding. The generated mock still uses a
+  1 × 1 PNG, one transformer precision row and synthetic hardware settings.
+  Only the sanitized switch replay supplies the recorded result structure
+  with all five precision rows.
+- **Capabilities.** The captures contain no discovery response. The
   ready mock agrees with the published pin, license, reference BF16,
   fixed 40 steps, omitted guidance control, scheduler, 32-pixel grid,
   side limits, area cap and 8,205 rendered tokens. Its 2000-pixel square
   is a synthetic budget. The mock simplifies admission to an area test,
   skips tokenization and uses fixture timeouts. Its normal Qwen scenes
-  report 0.4.0, while the replay preserves the preview’s 0.3.0. The mock
+  report 0.4.0, while both replays preserve the preview’s 0.3.0. The mock
   previously required explicit steps. An omitted count now also yields
   40, verified with a mock request.
 
@@ -149,14 +162,14 @@ studio_build -scheme 'Resut Studio' -configuration Release build
 studio_build -scheme 'Resut Studio UI Tests' build-for-testing
 ```
 
-- Core passed 34 contract and 56 mock tests. Two opt-in live tests skipped,
+- Core passed 34 contract and 58 mock tests. Two opt-in live tests skipped,
   zero failures. Covered license presence, omission, null and wrong types,
   all five schemas, 0.3 and 0.4 discovery, local-only plans and commands,
   per-axis geometry, cap, presets, switching, saved settings, history,
   variations, fixed steps, cancellation and drawing time estimates.
   The follow-up checks cover the full timing list, three examples,
   US English and German formatting, snapshot bytes and the absence of
-  estimates even after multiple decoding events.
+  estimates during switching, loading, text encoding and PNG output.
   The final discovery guard blocked malformed sizes before any mock
   generation attempt. The independent Engine area refusal probe uses
   a deliberately invalid request through the copied CLI invocation.
@@ -170,7 +183,8 @@ Used isolated mock profiles, SwiftUI sizing with a detached hosting
 controller and in-memory rendering, in light and dark. No Studio window
 was opened. Tested 540 and 660 points of content width inside the small
 620 × 470 and default 740 × 690 Models layouts. The review run produced
-54 renders including all four ready cards. At the narrower width Qwen
+62 renders including all four ready cards and the four indeterminate
+stages of the Z-Image replay in both appearances. At the narrower width Qwen
 needed about 180 points when ready, 249 when missing and 278 when
 incomplete, before outer form insets. The 510-point link sheet needed
 341 points of height. The three timing rows stayed aligned. The ready
@@ -210,7 +224,7 @@ sh tools/review-models.sh qwen-options light small
 sh tools/review-models.sh qwen-slow dark small
 ```
 
-1. Models scenes put Qwen first. Check the terms, all five times on
+1. Models scenes put Qwen first. Check the terms, all seven times on
    hover and with VoiceOver, the live size estimate and its absence
    when stopped. Missing and incomplete show **Copy Command**. Expand
    the diagnostic. In **Add from Link**, click **Check Link**.
@@ -222,5 +236,5 @@ sh tools/review-models.sh qwen-slow dark small
    time and cancel with Command-period. Verify history and reuse of
    effective settings with a successful mock image in the size scene.
 
-Larger measured times, real generation, switching and cancellation remain
-for separately coordinated checks. See [ADR 0010](../adr/0010-qwen-image.md).
+The 2048 × 2048 time and live generation, switching and cancellation in
+Studio remain for separately coordinated checks. See [ADR 0010](../adr/0010-qwen-image.md).
