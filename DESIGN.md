@@ -125,6 +125,43 @@ apps. Studio no longer reads model cards or configurations from that cache.
 
 See [S14 evidence and scenes](docs/validation/S14-model-info.md).
 
+## S15 Qwen-Image-2.1
+
+The S15 request extends S14 to a fourth catalog entry. It also updates
+the S12 defaults for switching between grids and the progress display.
+
+- Keep the S14 card. Under **Speed in tests**, align dimensions and times
+  for 256 × 256, 1024 × 1024 and the largest measured area. Include all
+  measurements and their context in the tooltip and VoiceOver value.
+  Keep pixel dimensions ungrouped (1024 × 1024) in every view, tooltip
+  and accessibility value. Localize counts, durations and storage sizes.
+  Show “8,191 tokens” in US English and explain counting in the hint.
+  Keep the research and evaluation restriction and agreement link visible
+  in every state. Omit the live memory estimate while stopped.
+- Repeat the restriction and **Read terms** beside the prompt whenever
+  Qwen is selected, including selection from history. This is information,
+  with no acceptance action or stored consent. A missing snapshot and
+  **Add from Link** ask the user to read the terms first, then offer a
+  selectable command for the entire revision and **Copy Command**.
+  Keep the full inspection diagnostic available without repeating the
+  instructions on the face of the card.
+- Use the selected grid for each axis. The 16:9 family includes 1280 × 736
+  and 1920 × 1088 on Qwen’s 32-pixel grid. Show actual pixels in the fields.
+  A grid change carries the old dimensions into a new model’s first settings.
+  Saved settings take priority. Announce adjustments and restored sizes in
+  the prompt bar. Keep typed values editable, offer a valid correction and
+  block Create until valid. More Options shows **40 (fixed)** and no guidance.
+- Keep the elapsed clock and Cancel visible through long runs. Show completed
+  steps and a short estimate such as **About 19 min left** only during
+  drawing, after two measured steps. Show **Reading prompt…** before
+  drawing and **Finishing image…** during decoding. Use **Working…** for
+  unfamiliar indeterminate stages. Explain the estimate on hover and in
+  the VoiceOver hint. Keep the same information beside the prompt
+  while viewing history. Clear estimates during a reconnect, stage change
+  or cancellation. Show **Cancelling…** until confirmation.
+
+See [S15 review scenes](docs/validation/S15-qwen-image.md#review-scenes).
+
 ## Look
 
 System font, semantic colors and system materials. Liquid Glass only on the toolbar,

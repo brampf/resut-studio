@@ -122,7 +122,7 @@ struct StudioCanvas: View {
     }
 
     private var fraction: Double? {
-        guard let progress = studio.progress, let count = progress.completed,
+        guard !studio.cancelling, let progress = studio.progress, let count = progress.completed,
               let total = progress.total, total > 0 else { return nil }
         return Double(count) / Double(total)
     }
@@ -130,8 +130,10 @@ struct StudioCanvas: View {
     private var working: some View {
         VStack(spacing: 8) {
             StudioEye(progress: fraction ?? 0, compact: compact)
-            Text(studio.message ?? "Creating image…").font(.title2.weight(.semibold))
-            if studio.jobState == .queued, let status = studio.daemon, studio.jobID != status.activeJob, status.waitingJobs > 0 {
+            Text(studio.stageLabel).font(.title2.weight(.semibold))
+            if studio.cancelling, studio.jobState?.isTerminal != true {
+                Text("Waiting for the Engine to stop the job.").foregroundStyle(.secondary)
+            } else if studio.jobState == .queued, let status = studio.daemon, studio.jobID != status.activeJob, status.waitingJobs > 0 {
                 Text("In line · \(status.waitingJobs) waiting").foregroundStyle(.secondary)
             }
             if let start = studio.startedAt {
@@ -140,11 +142,14 @@ struct StudioCanvas: View {
                         .monospacedDigit().foregroundStyle(.secondary)
                 }
             }
-            if let fraction, let finished = studio.progress?.completed, let total = studio.progress?.total {
-                ProgressView(value: fraction) {
-                    Text("Step \(min(finished + 1, total)) of \(total)").font(.caption)
+            if let fraction, let label = studio.stepLabel {
+                ProgressView(value: fraction) { Text(label).font(.caption).monospacedDigit() }
+                    .frame(width: 210)
+                if let remaining = studio.remainingTime {
+                    Text(remaining).font(.callout).foregroundStyle(.secondary)
+                        .help(StepEstimate.hint)
+                        .accessibilityHint(StepEstimate.hint)
                 }
-                .frame(width: 210)
             } else {
                 ProgressView().controlSize(.small).accessibilityLabel("Image progress")
             }

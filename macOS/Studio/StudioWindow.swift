@@ -86,6 +86,7 @@ struct StudioWindow: View {
         case .failed: return "Model check needed"
         case .idle: break
         }
+        if studio.cancelling { return "Cancelling…" }
         if studio.generating, studio.imageSelection.historyID == nil { return "Creating image" }
         if studio.generating { return "Creating another image" }
         if studio.openingHistory { return "Opening image…" }

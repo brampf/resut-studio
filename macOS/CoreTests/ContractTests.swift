@@ -106,6 +106,116 @@ final class ContractTests: XCTestCase {
         }
     }
 
+    func testOptionalLicenseInAllFiveResponseSchemas() throws {
+        let captured = try fixtureData("model-operation-event", "qwen-stopped-inventory")
+        let event = try Wire.decode(ModelOperationEvent.self, from: captured)
+        guard case .reply(let response) = event.event.result?.output else { return XCTFail("Expected inventory") }
+        let rows = try XCTUnwrap(response.reply.models)
+        XCTAssertEqual(rows.count, 4)
+        XCTAssertTrue(rows.dropLast().allSatisfy { $0.license == nil })
+        let qwen = try XCTUnwrap(rows.last)
+        let notice = try XCTUnwrap(qwen.license)
+        XCTAssertTrue(notice.contains(ModelInformation.qwen.imageUse))
+        XCTAssertTrue(notice.hasSuffix(ModelInformation.qwen.licenseURL.absoluteString))
+        XCTAssertEqual(qwen.catalog.information, .qwen)
+        XCTAssertEqual(qwen.availability, .missing)
+        XCTAssertEqual(ModelCapability.whileStopped(qwen).inventoryRow.license, notice)
+
+        // Exercise the same member in each embedding, including the strict
+        // server-hello schema that Studio validates without speaking IPC.
+        for (schema, label) in [("capabilities", "bounded-area"), ("server-hello", "accepted"),
+                                ("ipc-response", "installed-precisions"), ("model-download-result", "completed-download"),
+                                ("model-operation-event", "completed-download")] {
+            let bytes = try fixtureData(schema, label)
+            // Only model objects have a revision and state. Locate them by
+            // structure, since precision rows can have their own state.
+            let object = try JSONSerialization.jsonObject(with: bytes)
+            func inserting(_ value: Any, in node: Any) -> Any {
+                if var dict = node as? [String: Any] {
+                    if dict["model"] is String && dict["state"] != nil { dict["license"] = value }
+                    return dict.mapValues { inserting(value, in: $0) }
+                }
+                if let list = node as? [Any] { return list.map { inserting(value, in: $0) } }
+                return node
+            }
+            func encoded(_ value: Any) throws -> Data {
+                try JSONSerialization.data(withJSONObject: inserting(value, in: object))
+            }
+            for value: Any in [notice, NSNull()] {
+                _ = try ContractSchema.decodeDocument(schema, from: encoded(value))
+            }
+            XCTAssertThrowsError(try ContractSchema.decodeDocument(schema, from: encoded(42)), schema)
+            if schema == "model-download-result" {
+                XCTAssertEqual(try Wire.decode(ModelDownloadResult.self, from: encoded(notice)).response.reply.model?.license, notice)
+            }
+        }
+    }
+
+    func testModelSpeedShowsThreeExamplesAndAllMeasurementsInDetail() {
+        let german = Locale(identifier: "de_DE")
+        let examples = ModelInformation.qwen.representativeTimings
+        XCTAssertEqual(examples.count, 3)
+        XCTAssertEqual(examples.prefix(2).map(\.size), ["256 × 256", "1024 × 1024"])
+        let measurements = ModelInformation.qwenTimings
+        XCTAssertEqual(examples.last.map { $0.width * $0.height }, measurements.map { $0.width * $0.height }.max())
+        let detail = ModelInformation.qwen.speed(locale: german).components(separatedBy: "\n").dropFirst()
+        XCTAssertTrue(detail.contains("1920 × 1088 in 5 min 59 s"))
+        XCTAssertEqual(detail.count, measurements.count)
+        for sample in measurements {
+            XCTAssertTrue(detail.contains("\(sample.size) in \(sample.time(locale: german))"))
+        }
+        for model in [ModelInformation.klein, .zImage, .flux3] {
+            XCTAssertTrue(model.representativeTimings.isEmpty)
+            XCTAssertFalse(model.speed().isEmpty)
+        }
+    }
+
+    func testStepEstimateExcludesSetupAndResetsBetweenStages() {
+        var estimate = StepEstimate()
+        func sample(_ count: Int, _ seconds: UInt64, stage: String = "denoise") {
+            let progress = JobEvent.Progress(kind: .steps, completed: count, total: 40)
+            let event = JobEvent.Event(type: .progress, transition: nil, stage: stage, progress: progress, result: nil)
+            estimate.update(JobEvent(eventRevision: 1, jobId: "test", sequence: 1, timestampUnixMs: seconds * 1000, event: event))
+        }
+        sample(0, 500)
+        sample(1, 530)
+        XCTAssertNil(estimate.label)
+        sample(2, 560)
+        XCTAssertEqual(estimate.label, "About 19 min left")
+        sample(20, 1_100)
+        XCTAssertEqual(estimate.label, "About 10 min left")
+        sample(39, 1_670)
+        XCTAssertEqual(estimate.label, "Under a minute left")
+        sample(40, 1_700)
+        XCTAssertNil(estimate.label)
+        sample(4, 1_800)
+        sample(8, 1_900)
+        XCTAssertNotNil(estimate.label)
+        sample(9, 1_910, stage: "decode")
+        XCTAssertNil(estimate.label)
+        sample(12, 2_000, stage: "decode")
+        XCTAssertNil(estimate.label)
+        sample(0, 2_100, stage: "denoising")
+        sample(2, 2_160, stage: "denoising")
+        XCTAssertEqual(estimate.label, "About 19 min left")
+        sample(3, 2_100, stage: "denoising")
+        XCTAssertNil(estimate.label)
+
+        sample(0, 3_000, stage: "new_sampler")
+        sample(2, 3_060, stage: "new_sampler")
+        XCTAssertEqual(estimate.label, "About 19 min left")
+        sample(5, 3_150, stage: "another_sampler")
+        XCTAssertNil(estimate.label)
+        for stage in ["load", "model_load", "text_encoder", "decoder", "vae_decoder", "vae_decode"] {
+            sample(0, 4_000, stage: stage)
+            sample(2, 4_060, stage: stage)
+            XCTAssertNil(estimate.label, stage)
+        }
+        XCTAssertEqual(GenerationStage("model_load").rawValue, "Loading model…")
+        XCTAssertEqual(GenerationStage("vae_decoder").rawValue, "Finishing image…")
+        XCTAssertEqual(GenerationStage("new_stage", progress: .indeterminate).rawValue, "Working…")
+    }
+
     func testNonObjectsAndUnknownRevisionsAreRejected() throws {
         for bytes in ["[]", "\"text\"", "null", "42"] {
             XCTAssertThrowsError(try Wire.decode(DaemonStatus.self, from: Data(bytes.utf8)))
@@ -126,7 +236,8 @@ final class ContractTests: XCTestCase {
 
         let cases = ["0.1.0": false, "0.2.99": false, "0.3.0-rc.1": false,
                      "0.3.0": true, "0.3.0+local": true, "0.3.7-alpha.1": true, "0.3.99": true,
-                     "0.4.0-rc.1": false, "0.4.0": false, "1.0.0": false]
+                     "0.4.0-rc.1": false, "0.4.0": true, "0.4.8+local": true,
+                     "0.5.0-rc.1": false, "0.5.0": false, "1.0.0": false]
         for (version, supported) in cases {
             let data = Data(String(decoding: bytes, as: UTF8.self)
                 .replacingOccurrences(of: identity.engineVersion, with: version).utf8)
@@ -424,7 +535,7 @@ final class ContractTests: XCTestCase {
         let row = model.inventoryRow
         let fullOnly = StoreModel(model: row.model, revision: row.revision, state: "available", storeBytes: 64,
                                   cacheBytes: 0, installedPrecisions: [try XCTUnwrap(row.fullQuality)],
-                                  originalBytes: nil, partialBytes: nil)
+                                  originalBytes: nil, partialBytes: nil, license: nil)
         var updates = ModelInventoryUpdates()
         XCTAssertNotNil(updates.receive(live, rows: [row]))
         for latest in [[fullOnly], []] {

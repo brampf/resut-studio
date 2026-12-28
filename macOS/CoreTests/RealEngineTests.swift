@@ -147,9 +147,8 @@ final class RealEngineTests: XCTestCase {
         if let (model, width, height) = areaProbe {
             let probe = try request(model, side: 256).withWireSize(width: width, height: height)
             do {
-                _ = try await client.generate(probe) { _ in
-                    XCTFail("A pixel-cap refusal should occur before queueing.")
-                }
+                // Send the deliberate out-of-range probe outside Studio's submission guard.
+                _ = try await runCopiedInvocation(client.reproduction(of: probe).invocation, temporaryDirectory: root)
                 XCTFail("Expected a pixel-cap refusal")
             } catch EngineFailure.command(let error) {
                 XCTAssertEqual(error.code, .invalidInput)
@@ -275,6 +274,8 @@ func runCopiedInvocation(_ invocation: String, temporaryDirectory: URL) async th
         case .exit(let code): exit = code
         }
     }
+    if let failure = try? Wire.decode(StructuredError.self, from: bytes) { throw EngineFailure(engine: failure) }
+    if let failure = try? Wire.decode(IPCResponse.self, from: bytes).reply.error { throw EngineFailure(engine: failure) }
     guard exit == 0 else { throw EngineFailure.exitStatus(exit ?? -1, submissionUnconfirmed: false) }
     let result = try Wire.decode(GenerationResult.self, from: bytes)
     try result.outcome.validate()

@@ -1,6 +1,7 @@
 # Resut Studio
 
-Resut Studio 0.3.0 is a native macOS app for generating images locally with Resut Engine 0.3.x.
+Resut Studio is a native macOS app for generating images locally with Resut Engine.
+This source preview for Studio 0.4.0 works with Engine 0.3.x and 0.4.x.
 Studio shows job progress and provenance and saves verified PNGs.
 
 ## Build and test
@@ -10,10 +11,11 @@ to finish its first-launch setup. Studio needs no developer account or
 package downloads. Build the Engine separately. Studio can use verified
 models directly from your Hugging Face cache.
 
-Once 0.3.0 is published, use these commands to clone the tagged source.
+For this preview, build from the current checkout. Once 0.4.0 is published,
+you can clone the tagged source instead.
 
 ```sh
-git clone --branch v0.3.0 https://github.com/brampf/resut-studio.git
+git clone --branch v0.4.0 https://github.com/brampf/resut-studio.git
 cd resut-studio
 ```
 
@@ -52,7 +54,8 @@ in the Engine checkout’s `build/target/release` directory. Put any custom
 model store or cache location in **Settings → Storage**. **Engine → Advanced**
 holds overrides for the data folder, runtime folder and memory limit.
 
-Studio accepts Engine `>=0.3.0, <0.4.0` with CLI and discovery revision 1.
+Studio accepts Engine 0.3.x and 0.4.x with CLI and discovery revision 1.
+Qwen requires an Engine that lists it. The 0.3.0 release keeps its three models.
 Use a build with direct cache support (Engine `bb9fe9f` or compatible).
 Earlier 0.3.0 builds can still generate with existing versions. Models asks
 you to rebuild the Engine before managing shared files. If no model is
@@ -89,6 +92,10 @@ The Engine checks the actual request when you create an image.
 - **FLUX 3 Image Klein** took about ten times as long. Try it for lettering
   and detailed scenes. Describe the whole scene, including where things
   belong. The prompt limit includes formatting.
+- **Qwen-Image-2.1** supports long, detailed prompts. **Research and
+  evaluation use only.** A 1024 × 1024 image took 2 min 52 s on the
+  reference Mac. Hover over **Speed in tests** or use VoiceOver for
+  [all measured sizes](docs/validation/S15-qwen-image.md#reference-times).
 
 The [comparison and license sources](docs/validation/S14-model-info.md)
 explain the test sizes, limits and conditions. These ratios are rough
@@ -125,6 +132,18 @@ the selection and telling you what changed.
   signed in to your authorized account. It downloads the required revision
   to the shared cache and skips optional variants. Resut finds the model
   automatically when you return. Studio never asks for a token or downloads FLUX 3.
+- For **Qwen-Image-2.1**, read the [Qwen Research License Agreement](https://huggingface.co/Qwen/Qwen-Image-2.1/blob/d26bb61231c349cf6b7896fa83353113880e1ba3/LICENSE).
+  If the terms allow your use, choose **Copy Command** in Models. Run
+  this command in Terminal with the Hugging Face CLI to get the full
+  snapshot (33.13 GB) or complete a partial download.
+
+  ```sh
+  hf download Qwen/Qwen-Image-2.1 --revision d26bb61231c349cf6b7896fa83353113880e1ba3
+  ```
+
+  Use the same cache as Studio, then return to Studio or press Command-R
+  in Models. Studio never accepts terms or downloads Qwen on your behalf.
+
 - Open the **More** menu (ellipsis) for FLUX.2 or Z-Image and choose
   **Create smaller version…** for an 8-bit or 4-bit version. These versions use
   less memory and may reduce image quality. Review the
@@ -163,17 +182,29 @@ disappears. Saved history remains available.
    edge in portrait. Open **More options** to set steps, guidance when
    available, and a fixed seed. After a memory refusal, choosing the
    suggested smaller size creates it again.
-3. Watch progress or use **Cancel** or Command-period during creation.
+3. Watch the stage, elapsed time and completed steps. After two measured
+   drawing steps, Studio estimates the time left to draw the image.
+   Loading, decoding and saving take additional time. **Cancel** or Command-period requests
+   cancellation. Wait for the Engine to confirm that the job stopped.
 4. Save the verified PNG with **Save PNG** or Command-S, drag it to Finder
    or another app, or use **Copy Image** or **Share**. **Details** shows the
    settings and reported performance, with memory in the same decimal units
    as Models. **Technical Details** holds exact measurements and Engine information.
 
-Studio starts each model at 1024 × 1024 when supported. It remembers size,
+Studio normally starts at 1024 × 1024 when supported. It remembers size,
 step and guidance settings, seed options and precision for each model
 revision. The model menu offers precision choices when multiple
 versions are ready. Models with fixed steps show the count in More
 Options. Switching models leaves the prompt alone.
+
+Qwen uses full quality (BF16), 40 fixed steps and no guidance. Each side
+must be 256–2560 pixels in multiples of 32, with at most 4,194,304 pixels
+in total. Wide presets include 1280 × 736 and 1920 × 1088. On first
+switching between models with different increments, Studio carries over
+your size and tells you if it changes. A previously saved size takes
+precedence. For custom sizes, review the suggested correction before
+applying it. Qwen allows 8,191 tokens including turn delimiters.
+The Engine adds another 14 system tokens and refuses overlong prompts.
 
 For FLUX 3, describe the full scene, placement, lighting and any lettering
 in quotes. Longer prompts take more time. The Engine checks the token count

@@ -2,7 +2,7 @@
 
 Requirements: [docs/requirements/Resut_Studio_Requirements.md](docs/requirements/Resut_Studio_Requirements.md).
 Roles and review flow: [AGENTS.md](AGENTS.md). Engine interface baseline:
-`brampf/resut-engine` 0.3.0 at `bb9fe9f`, identified by the
+`brampf/resut-engine` 0.4.0 preview at `b25f8f7` (reports 0.3.0), identified by the
 [public contract hashes](tests/fixtures/engine/v1/SOURCE.md).
 S11 used P4 at `bf39ec3` with its public `schemas/v1` and
 fixtures. S9 used the release’s public model management CLI at `5915b77`.
@@ -56,6 +56,7 @@ build the app with Xcode. There is no app download, updater or signing key.
 | S12 | New image models and local FLUX 3 import | S11, Engine N4 | `done` |
 | S13 | Cached models just work | S12, Engine E5 | `done` (2026-12-20) |
 | S14 | Model information | S13 | `done` (2026-12-20) |
+| S15 | Qwen-Image-2.1 and Engine 0.4 compatibility | S14, Engine revision 1 | `in-progress` (implementation checks complete, candidate pending) |
 
 Each milestone is implemented by a Codex **implementation** session on its own branch
 and closed by a Claude review before merge (AGENTS.md). The implementer makes the
@@ -77,7 +78,7 @@ reads the Engine's private store.
    a trust problem.
 2. **Check.** Before submitting any work, Studio runs `resut --version --json` (build
    identity) and `resut capabilities --json`, and checks them against its declared range.
-   The range is Engine SemVer `>=0.3.0, <0.4.0`, CLI revision 1 and discovery revision 1
+   The supported Engine lines are 0.3.x and 0.4.x, CLI revision 1 and discovery revision 1
    (ADR 0001). If either is out of range, Studio reports the Engine as incompatible and
    names both versions (UI-002). Builds with `dirty: true` are accepted for development
    but marked as such.
@@ -167,8 +168,8 @@ does not depend on Engine internals for any of them.
   core framework target without UI code, plus its unit-test target. Tests use a mock CLI executable built
   as a separate test-helper target, which replays the vendored Engine fixtures. It uses no
   Python and no shell scripts (ARC-002: builds without sibling checkouts).
-- **Contract pinning:** copy `schemas/v1` and `schemas/fixtures` from the pinned Engine revision
-  into `tests/fixtures/engine/v1/`, with a `SOURCE.md` recording the Engine commit and the
+- **Contract pinning:** keep the public schemas and conformance examples
+  in `tests/fixtures/engine/v1/`, with a `SOURCE.md` recording each origin and the
   SHA-256 of each file. Tests decode every labelled fixture with Studio's Codable types
   and compare against `valid`. Studio rejects non-object JSON and unknown revisions.
   Updating the copy is a deliberate commit.
@@ -771,6 +772,28 @@ does not depend on Engine internals for any of them.
   84 Core and mock tests (two live opt-ins skipped) and all 15 UI journeys
   passed. A manual VoiceOver session was not part of this review.
 
+## S15 — Qwen-Image-2.1
+
+- **Status** `in-progress` on `m/s15-qwen-image` over `4d9c321`. Codex implements.
+  Claude coordinates, commits and reviews. The app version stays at 0.3.0.
+- **Scope** Studio 0.4.0 preview, revision-1 Engine 0.3.x and 0.4.x,
+  model-specific geometry, Qwen selection, terms and local setup, and
+  progress during long jobs (UI-001–004, UI-011–012, UI-014–015).
+  See [ADR 0010](docs/adr/0010-qwen-image.md).
+- **Checks** 21 schemas matched `b25f8f7` and all 43 recorded digests
+  passed. Direct XCTest passed 90 Core and mock tests with two live
+  opt-ins skipped. Release and UI build-for-testing passed. Isolated
+  CLI and layout checks are in [S15 validation](docs/validation/S15-qwen-image.md).
+- **Review** Claude accepted the implementation approach. Follow-up fixes
+  cover the complete pinned download, card text, timing rows, localized
+  counts, ungrouped pixel sizes and drawing estimates. The mock replays
+  a sanitized public cancellation stream and exercises real stage names.
+  The inspection fixture uses the pending Engine command from review.
+- **Open** Final Engine pin and contract refresh, follow-up review and
+  candidate commit, native window and accessibility checks, real
+  generation and larger reference timings.
+  No UI automation, real daemon, GPU or model download in this session.
+
 ## Decisions for the user
 
 Only product and identity choices. Each has a recommendation. Everything technical is
@@ -789,5 +812,7 @@ decided above.
 
 ## Next action
 
-Studio 0.3.0 with S13 and S14 and Engine 0.3.0 with E5 are ready as local
-source candidates. The owner decides whether to publish them (U4).
+Claude reviews the S15 fixes and [mock scenes](docs/validation/S15-qwen-image.md#review-scenes)
+and supplies the final Engine pin. Codex refreshes the contract and
+inspection fixture before Claude records the candidate commit.
+Publication remains with the owner (U4).

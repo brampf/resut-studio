@@ -76,7 +76,9 @@ struct StudioInspector: View {
             LabeledContent("Seed", value: settings.seed)
             LabeledContent("Profile", value: settings.profile)
             LabeledContent("Steps", value: settings.steps.formatted())
-            LabeledContent("Guidance", value: settings.guidance.formatted())
+            if settings.model != CatalogModel.qwen {
+                LabeledContent("Guidance", value: settings.guidance.formatted())
+            }
             LabeledContent("Scheduler", value: settings.scheduler)
             LabeledContent("Hardware path", value: settings.hardwarePath)
             ForEach(settings.precision, id: \.component) { precision in
@@ -104,7 +106,15 @@ struct StudioInspector: View {
         }
         if let samples = studio.measurements, !samples.isEmpty {
             ForEach(Array(samples.enumerated()), id: \.offset) { _, sample in
-                let stage = sample.stage == "model_load" ? "Model load" : sample.stage
+                let stage = sample.stage.flatMap { name -> String? in
+                    switch GenerationStage(name) {
+                    case .loading: "Model load"
+                    case .prompt: "Prompt processing"
+                    case .drawing: "Image creation"
+                    case .finishing: "Image finishing"
+                    case .other: nil
+                    }
+                }
                 LabeledContent([sample.metric, stage].compactMap { $0 }.joined(separator: " · "),
                                value: measurementValue(sample, technical: true))
                 if let reason = sample.observation.reason {

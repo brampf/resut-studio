@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.4.0 (unreleased)
+
+- Studio accepts Engine 0.3.x and 0.4.x with CLI and discovery revision 1.
+  The Engine catalog determines whether Qwen-Image-2.1 appears.
+- Qwen is for research and evaluation only. The prompt bar and Models
+  link to its terms. Models shows three reference times, with the full
+  list available on hover and in VoiceOver. Copy Command gives you the
+  Hugging Face command for the complete pinned revision.
+- Size controls, saved settings and history follow the selected model’s
+  pixel increments. Studio explains size adjustments and checks the
+  current limits again before submitting.
+- Long jobs show completed steps and an estimate during drawing.
+  Cancellation stays visible while the Engine responds.
+
 ## 0.3.0 (unreleased)
 
 First planned source release. Build Studio with Xcode 27 on Apple Silicon

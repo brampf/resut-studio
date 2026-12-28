@@ -1,13 +1,27 @@
 # Engine contract fixtures
 
-Byte-for-byte public contracts from Resut Engine 0.3.0, commit
-[`bb9fe9f`](https://github.com/brampf/resut-engine/tree/bb9fe9fb4c619c94a1dcae49567a079cc765fba7/schemas),
-verified on 2026-12-20. The `schemas/` and `fixtures/` directories come from
-Engine `schemas/v1/` and `schemas/fixtures/`, respectively.
+The 21 schemas match Resut Engine’s public `schemas/v1` at
+[`b25f8f7`](https://github.com/brampf/resut-engine/tree/b25f8f7c5ecd881268fe17a08f637b71d510e60f/schemas/v1),
+verified on 2026-12-28. Five response schemas add an optional model license.
+
+The 21 labelled fixture files retain the examples from the earlier
+[`bb9fe9f` pin](https://github.com/brampf/resut-engine/tree/bb9fe9fb4c619c94a1dcae49567a079cc765fba7/schemas/fixtures).
+Studio appended two cases from the public CLI at `b25f8f7`, reformatted
+in the existing fixture format. `qwen-stopped-inventory` in
+`model-operation-event.json` records `model list --events jsonl` with an
+empty isolated cache and store. `qwen-incomplete` in `structured-error.json`
+comes from `model inspect` with an empty pinned snapshot directory.
+Its download line was updated to the pending Engine text supplied in
+review. The mock uses this same fixture. Recapture at the final Engine pin.
+The separate `fixtures/qwen-cancel.jsonl` replay comes from a public
+`generate --events jsonl` stream at the same pin. All eight records and
+relative event times are preserved. Job identifiers, build hashes, the
+toolchain string and the time origin use synthetic fixture values.
+See [S15 validation](../../../../docs/validation/S15-qwen-image.md).
 
 ```text
 5fed468a7aa76060963eee6cc5336df7dea5a330edbeaddcedcb3cb6f05c800a  schemas/build-identity.schema.json
-77eb0bc9e06d32d976c6484435292554e1ee5ca7593f4e858a6a9d4435724d57  schemas/capabilities.schema.json
+176c023ec5be87fec5bf4a9a8adefe209d91aa334096c9550a5abb8128bbd96d  schemas/capabilities.schema.json
 d4ac0d51a18c8a5a849e5066a8263e291c0da2d397346bcc7e9e4f62cbcac467  schemas/client-hello.schema.json
 075b607a53297929fbf241dc1aae05bf36be5da8c094e73aaaa1b3b045445c08  schemas/daemon-status.schema.json
 eb6dbbe46f76c0e709004c44c7bcee7266d4b699a5c5d4729903b81028adb42e  schemas/daemon-transition.schema.json
@@ -15,17 +29,17 @@ eb6dbbe46f76c0e709004c44c7bcee7266d4b699a5c5d4729903b81028adb42e  schemas/daemon
 af36c4cc87838213c1f64be7bcafaff2d49427c33ef1ab7f0ba788a8dc5d7d70  schemas/generation-request.schema.json
 ccf900e9645a07ed0847d2f570a4acc2f71929e9d26853e3823d100afdefad8c  schemas/generation-result.schema.json
 e4388368a325a512b3d3ece72e470bf34d380faf2e50c9d00b64629780e0c854  schemas/ipc-request.schema.json
-245dc17ed4cf670a1f631ccde145f86702d0023581b93e68b2ffbfde511f43c8  schemas/ipc-response.schema.json
+ebbf1cf2eb3a813510a17702a713c29136b231de6120b04125cf14ce8f4f6ad0  schemas/ipc-response.schema.json
 16fd1e96605c223573fb2de36f5f0d4cf525757ee0a17bb6e37dd039f1298a07  schemas/job-event.schema.json
 a068a61511abca9f1d730668cbf89a142a499e12f559e829efa3c14416a25ed3  schemas/job-snapshot.schema.json
 a71c0622bdf4d2910685af436982df7f545915245bc36d66ce15e7378427f79a  schemas/job-submission.schema.json
 b0875aa7f9a1aff167e623c4ca0b9e94bfc346e57eb5ff392960116c26daed03  schemas/job-transition.schema.json
 0c4ca79084576b24e0ce3005ec255e5c476075cf5f4d10c67390ff7f61d4fb3d  schemas/model-download-plan.schema.json
-49255c9999d0d8496db3e6b6100b2fe0022351d88d8e762ff9f0a81d5d1470a7  schemas/model-download-result.schema.json
+9d67f24adf4dbba3bc20ad7d2e009dfd36854f46634085f26387e5c9152bef6d  schemas/model-download-result.schema.json
 aeb9095f9d68ca2d0e227da10e793e9ead11d8a73ea71e50f10fd93d3a29472f  schemas/model-manifest.schema.json
-992d686212e7fa1ef296e3c85bf066d7481f211b6b6abf19441c5e800a688021  schemas/model-operation-event.schema.json
+35d5ed1beb8d297cb4f06b5266458cdd3633d9f3c9f38f0c14a721db4fba5db3  schemas/model-operation-event.schema.json
 46721f2538fa8b887011235752617faba81a9b87a4931f2f7f2ca67d00f4df2d  schemas/model-transition.schema.json
-224c05e136c7c259c628b984cdbda4f01a91aad22fb78132666fb8797be6ad44  schemas/server-hello.schema.json
+a5a8ea1d8f3710d4ec8408d3877bbd23692470daf1334b843f29265c4b3ef37b  schemas/server-hello.schema.json
 d0b8fc46ed2645ff8c3376eb33c070dafcb7d9842ea83f2dabf7a42d49b3bb21  schemas/structured-error.schema.json
 077f7187f2de433f0e50b6e05499eed48c3455435aa18e1c4aec8ff3a4a420a9  fixtures/build-identity.json
 cae21aee4f54bd9debe23a118205cfdfda93790d47e9fdf38f81bca147cf6b88  fixtures/capabilities.json
@@ -44,8 +58,9 @@ b285872d9a8d107a3ca07710b172591c124e85711fdc798be8f7288a3db87319  fixtures/gener
 72e4dc34f2ce6a956b7ba8aa2ad2d59a4c6c94190e4d61f12dd2c551a722485e  fixtures/model-download-plan.json
 c46ab9f65c48a7d027a79ee583a14fae02d96001bafe5fe09102df3304f4b3f4  fixtures/model-download-result.json
 70f625440da91d23ab97b8ad4cc587532c499d9d661e3438d9e4e2baf798ba07  fixtures/model-manifest.json
-165dfac1cb27ed36b6cdca3b5bf398350cbbc305521e26c38ad93a288c8e4242  fixtures/model-operation-event.json
+5cc77c10657b5685d54ca6314b9644c04dc27a3f8e195b50eb296ef7ac813e8a  fixtures/model-operation-event.json
 a239c573e7a6614139fea2003de75994c0c0252143dfbe5cb314b8ebe5427a53  fixtures/model-transition.json
+d772cc3a992f60a3059d89e19b76a505e0c30f3c749fc360e452aee07c80e10f  fixtures/qwen-cancel.jsonl
 ea108c18da5fcb4d87b604cbc8e384a2d497430678c818fbdb300e142184b00d  fixtures/server-hello.json
-b0c52b15c2b416a9243c3f4f812e0834fe7b4156c6a19c920653fd9b93e8016e  fixtures/structured-error.json
+1b344b40fab3c50cd300c2d2183382bdfd79c365737c2bcad6f937901e296f8a  fixtures/structured-error.json
 ```

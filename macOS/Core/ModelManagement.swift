@@ -33,12 +33,15 @@ public struct CatalogModel: Codable, Identifiable, Equatable, Sendable {
         switch repository.lowercased() {
         case "black-forest-labs/flux.2-klein-4b": "FLUX.2 klein"
         case flux3: "FLUX 3 Image Klein"
+        case qwen.lowercased(): "Qwen-Image-2.1"
         case "tongyi-mai/z-image-turbo": "Z-Image Turbo"
         default: repository
         }
     }
 
     public static let flux3 = "black-forest-labs/flux-3-image-klein"
+    public static let qwen = "Qwen/Qwen-Image-2.1"
+    public var requiresLocalSnapshot: Bool { isFlux3 || model.caseInsensitiveCompare(Self.qwen) == .orderedSame }
     public var isFlux3: Bool { model.lowercased() == Self.flux3 }
 
     public var information: ModelInformation? { ModelInformation(rawValue: id) }
@@ -49,6 +52,11 @@ public struct CatalogModel: Codable, Identifiable, Equatable, Sendable {
 
     public func promptLimit(reportedTokens: Int?, locale: Locale = .autoupdatingCurrent) -> String? {
         let format = IntegerFormatStyle<Int>.number.locale(locale)
+        if information == .qwen {
+            // The Engine advertises the complete rendering, including 14 system tokens.
+            let retained = max(0, (reportedTokens ?? 8_205) - 14)
+            return "\(retained.formatted(format)) tokens"
+        }
         if let tokens = reportedTokens ?? (information == .flux3 ? 8_192 : nil) {
             let estimate = information == .flux3 && tokens == 8_192 ? ", roughly \(6_000.formatted(format)) words" : ""
             return "\(tokens.formatted(format)) tokens\(estimate)"
@@ -64,11 +72,18 @@ public struct CatalogModel: Codable, Identifiable, Equatable, Sendable {
         return "hf download \(Self.flux3) --revision \(revision) --exclude \"variants/*\""
     }
 
-    // Full snapshots measured in Engine E5. The on-demand plan prices the actual transfer.
+    public var localDownloadCommand: String? {
+        guard information == .qwen else { return flux3DownloadCommand }
+        return "hf download \(Self.qwen) --revision \(revision)"
+    }
+
+    // Full snapshots from Engine E5 and the pinned Qwen inspection.
+    // Managed downloads use the plan for the actual transfer.
     public var snapshotBytes: UInt64? {
         switch information {
         case .klein: 15_980_131_745
         case .zImage: 32_848_305_533
+        case .qwen: 33_131_616_761
         default: nil
         }
     }
@@ -78,38 +93,81 @@ public struct CatalogModel: Codable, Identifiable, Equatable, Sendable {
     }
 }
 
-/// Observations and terms apply to these exact releases. See S14 validation
+/// Observations and terms apply to these exact releases. See S14 and S15 validation
 /// for the matched sizes, timing boundaries and publisher records.
 public enum ModelInformation: String, Sendable {
     case klein = "black-forest-labs/FLUX.2-klein-4B@e7b7dc27f91deacad38e78976d1f2b499d76a294"
     case zImage = "Tongyi-MAI/Z-Image-Turbo@f332072aa78be7aecdf3ee76d5c247082da564a6"
     case flux3 = "black-forest-labs/flux-3-image-klein@3b767ff9b5261d71645e2ec49d87d298d955238d"
+    case qwen = "Qwen/Qwen-Image-2.1@d26bb61231c349cf6b7896fa83353113880e1ba3"
 
-    public var highlights: String {
-        switch self {
-        case .klein: "QHD scenes stayed coherent across the whole image in our tests."
-        case .zImage: "Fine detail can break down near the edges at QHD."
-        case .flux3: "A strong choice for lettering and detailed scenes. Describe the whole scene."
+    public struct Timing: Hashable, Sendable {
+        let width: Int
+        let height: Int
+        let seconds: Int
+
+        public var size: String { "\(width) × \(height)" }
+
+        public func time(locale: Locale = .autoupdatingCurrent) -> String {
+            studioDuration(.seconds(seconds), locale: locale)
         }
     }
 
-    public var speed: String {
+    // Reference observations only. Add larger measured sizes here.
+    static let qwenTimings: [Timing] = [
+        Timing(width: 256, height: 256, seconds: 16),
+        Timing(width: 1280, height: 736, seconds: 160),
+        Timing(width: 1024, height: 1024, seconds: 172),
+        Timing(width: 1536, height: 1024, seconds: 262),
+        Timing(width: 1920, height: 1088, seconds: 359)
+    ]
+
+    public var representativeTimings: [Timing] {
+        guard self == .qwen else { return [] }
+        let largest = Self.qwenTimings.max { $0.width * $0.height < $1.width * $1.height }
+        return Self.qwenTimings.filter {
+            ($0.width == $0.height && [256, 1024].contains($0.width)) || $0 == largest
+        }
+    }
+
+    public var highlights: String {
         switch self {
-        case .klein: "Fastest of the three"
-        case .zImage: "About 3 times as long as FLUX.2 klein"
-        case .flux3: "About 10 times as long as FLUX.2 klein"
+        case .qwen: "Try long, detailed prompts. Full quality only, with \(40.formatted()) fixed steps."
+        case .klein: "Scenes held together across the frame at QHD in our tests."
+        case .zImage: "Fine detail can break down near the edges at QHD."
+        case .flux3: "Try it for lettering and detailed scenes. Describe the whole scene."
+        }
+    }
+
+    public func speed(locale: Locale = .autoupdatingCurrent) -> String {
+        switch self {
+        case .qwen:
+            let times = Self.qwenTimings.map {
+                "\($0.size) in \($0.time(locale: locale))"
+            }
+            return (["Measured on a reference Mac. Times vary by Mac and prompt."] + times).joined(separator: "\n")
+        case .klein:
+            return "Faster than Z-Image Turbo and FLUX 3"
+        case .zImage, .flux3:
+            let factor = self == .zImage ? 3 : 10
+            return "About \(factor.formatted(.number.locale(locale))) times as long as FLUX.2 klein"
         }
     }
 
     public var imageUse: String {
         switch self {
+        case .qwen: "Research and evaluation use only."
         case .klein, .zImage: "Commercial use allowed."
-        case .flux3: "Mostly non-commercial. Commercial images require annual revenue under US$5 million."
+        case .flux3: "Mostly non-commercial. Commercial images require annual revenue under US$\(5.formatted()) million."
         }
     }
 
     public var licenseTitle: String {
-        self == .flux3 ? "Read the FLUX Kommunity License" : "Apache 2.0"
+        switch self {
+        case .qwen: "Read the Qwen Research License Agreement"
+        case .flux3: "Read the FLUX Kommunity License"
+        case .klein, .zImage: "Apache 2.0"
+        }
     }
 
     public var licenseURL: URL {
@@ -117,6 +175,8 @@ public enum ModelInformation: String, Sendable {
         case .zImage:
             // The pinned card declares Apache 2.0 but contains no separate license file.
             URL(string: "https://www.apache.org/licenses/LICENSE-2.0")!
+        case .qwen:
+            URL(string: "https://huggingface.co/" + rawValue.replacingOccurrences(of: "@", with: "/blob/") + "/LICENSE")!
         case .klein, .flux3:
             URL(string: "https://huggingface.co/" + rawValue.replacingOccurrences(of: "@", with: "/blob/") + "/LICENSE.md")!
         }
@@ -159,6 +219,7 @@ public struct StoreModel: Codable, Identifiable, Sendable {
     public let installedPrecisions: [InstalledPrecision]?
     public let originalBytes: UInt64?
     public let partialBytes: UInt64?
+    public let license: String?
 
     public var catalog: CatalogModel { CatalogModel(model: model, revision: revision) }
     public var id: String { catalog.id }
@@ -295,7 +356,7 @@ public struct ModelDownloadPlan: Decodable, Sendable, ContractDocument {
     public let freeBytes: UInt64
 
     public var catalog: CatalogModel { CatalogModel(model: model, revision: revision) }
-    public var localOnly: Bool { catalog.isFlux3 || !supported }
+    public var localOnly: Bool { catalog.requiresLocalSnapshot || !supported }
     public var createsSmallerVersion: Bool { precisions.contains { $0 == "u8" || $0 == "u4" } }
 
     // A zero-byte plan can still need to publish snapshot links from loose blobs.
@@ -315,7 +376,7 @@ public struct ModelDownloadPlan: Decodable, Sendable, ContractDocument {
     public func matches(_ requestedPrecisions: [String]) -> Bool {
         !requestedPrecisions.isEmpty && Set(precisions) == Set(requestedPrecisions)
             && (!localOnly || transferBytes == 0)
-            && (!catalog.isFlux3 || precisions == ["bf16"])
+            && (!catalog.requiresLocalSnapshot || precisions == ["bf16"])
     }
 }
 

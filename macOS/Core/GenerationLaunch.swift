@@ -46,13 +46,79 @@ public struct ImageSelection {
     }
 }
 
-public func studioDuration(_ duration: Duration) -> String {
+public func studioDuration(_ duration: Duration, locale: Locale = .autoupdatingCurrent) -> String {
     let seconds = max(0, duration.components.seconds)
+    let format = IntegerFormatStyle<Int64>.number.locale(locale)
     let hours = seconds / 3600
     let minutes = seconds / 60 % 60
     return [
-        hours > 0 ? "\(hours) h" : nil,
-        minutes > 0 ? "\(minutes) min" : nil,
-        "\(seconds % 60) s"
+        hours > 0 ? "\(hours.formatted(format)) h" : nil,
+        minutes > 0 ? "\(minutes.formatted(format)) min" : nil,
+        "\((seconds % 60).formatted(format)) s"
     ].compactMap { $0 }.joined(separator: " ")
+}
+
+/// Revision 1 defines progress kinds but leaves stage identifiers open.
+/// Use steps for new drawing stages while keeping setup and decoding separate.
+public enum GenerationStage: String, Sendable {
+    case loading = "Loading model…"
+    case prompt = "Reading prompt…"
+    case drawing = "Creating image…"
+    case finishing = "Finishing image…"
+    case other = "Working…"
+
+    public init(_ identifier: String, progress: JobEvent.Progress.Kind? = nil) {
+        switch identifier {
+        case "model_load", "load", "model_loader": self = .loading
+        case "text_encoder", "text_encode", "text_encoding": self = .prompt
+        case "denoiser", "denoise", "denoising": self = .drawing
+        case "decoder", "decode", "decoding", "vae", "vae_decode", "vae_decoder",
+             "image_decode", "image_decoder", "png_encode", "png_encoder": self = .finishing
+        default: self = progress == .steps ? .drawing : .other
+        }
+    }
+}
+
+extension JobEvent.Event {
+    public var generationStage: GenerationStage {
+        GenerationStage(stage ?? "", progress: progress?.kind)
+    }
+
+    public var drawingSteps: JobEvent.Progress? {
+        guard type == .progress, progress?.kind == .steps, generationStage == .drawing else { return nil }
+        return progress
+    }
+}
+
+/// Sample only completed steps in one uninterrupted stage. Queueing, loading,
+/// reconnects and final decoding are outside this estimate.
+public struct StepEstimate: Sendable {
+    public static let hint = "Based on completed drawing steps. Excludes final decoding and saving."
+
+    private var start: (stage: String, completed: Int, total: Int, timestamp: UInt64)?
+    public private(set) var label: String?
+
+    public init() {}
+
+    public mutating func update(_ event: JobEvent) {
+        label = nil
+        guard let progress = event.event.drawingSteps, let stage = event.event.stage,
+              let count = progress.completed, let total = progress.total,
+              count >= 0, count < total else {
+            start = nil
+            return
+        }
+        let now = event.timestampUnixMs
+        guard let start, start.stage == stage, start.total == total,
+              now > start.timestamp, count > start.completed else {
+            start = (stage, count, total, now)
+            return
+        }
+        let steps = count - start.completed
+        guard steps >= 2 else { return }
+        let seconds = Double(now - start.timestamp) / 1000 / Double(steps) * Double(total - count)
+        guard seconds >= 1 else { return }
+        label = seconds < 60 ? "Under a minute left" :
+            "About \((seconds / 60).rounded().formatted()) min left"
+    }
 }

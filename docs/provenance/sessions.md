@@ -326,3 +326,43 @@ c86edfdcc3b5b0d24dfffec331ead0c3f7f598299bf18052587d9731f0858c2d  docs/specs/flu
 - Checks used isolated mock data and native builds. No GPU, live Engine,
   personal cache or preferences, running Studio app or UI automation was
   accessed. The working tree awaits owner and independent review.
+
+## 2026-12-28 · S15 Qwen-Image-2.1
+
+- Role IMPLEMENTATION. Studio base `4d9c321`. Inputs included the owner’s
+  S15 request and four reference times, AGENTS, PLAN, DESIGN, README,
+  changelog, notices, requirement and ADR excerpts, S13 and S14 records,
+  S4 and S6 verification guidance, session records, the offline design
+  index, Studio, Core, mock CLI, native tests, build configuration,
+  existing Studio fixtures and review tools.
+- Engine inputs restricted to the public surface at
+  `b25f8f7c5ecd881268fe17a08f637b71d510e60f`. Read the public schemas,
+  README and schema guide excerpts, 0.4.0 draft release notes and CLI
+  outputs from version, stopped inventory, inspection and offline plans.
+  [Contract inventory](../../tests/fixtures/engine/v1/SOURCE.md) records
+  all schema and fixture hashes. Additional SHA-256 values follow.
+
+```text
+b7efb35ee25290b433eec16b403b4bbc78ee18838dd8655946b300f8ef703104  README.md
+5e8cee8e29e7535e60d76e6da28de608098310ad1b4316576745849b4ef47033  schemas/README.md
+c6bee61d6b4d86491bb2178292851f4d45af84867c5924083d0f6f38824a57e0  docs/validation/0.4.0-release-notes.md
+ed3c5cb783afe825c3a78e0069474a99e7ed0ab57c343028ce998d42f023656a  resut (reported binary digest)
+51e636024c9649910ac4b2b7a6922e3ec1b6b90326a023d59cb68f79478e1198  stopped model list JSONL
+66aa9565b03286c3312a4d534fecb4cc67ba75d3d3d8f5a4f43d7c0988c366fa  incomplete snapshot inspection JSON
+```
+
+- Claude supplied a public CLI event stream for a 1024 × 1024 Qwen job
+  cancelled after one step at `b25f8f7` (original SHA-256
+  `3943b8bb3d9bb7a87294da2e5a65b3e4c771b191e48df52c74e3ad05ca44d48c`).
+  Only the [sanitized replay](../../tests/fixtures/engine/v1/fixtures/qwen-cancel.jsonl)
+  enters the fixture inventory. Rechecked the public schemas and guides
+  at that pin against the replay and Studio mock output.
+- Follow-up inputs from Claude included the CLI 2.8.0 dry-run finding,
+  the pending plain download command, card and progress feedback and
+  the 1920 × 1088 observation (359 s). The inspection hash above covers
+  the original capture. The fixture inventory records the amended mock
+  diagnostic pending a fresh capture at the next Engine pin.
+- No research handoff, research corpus, third-party target source or
+  Engine implementation source was used. No exposure reported. See
+  [S15 validation](../validation/S15-qwen-image.md) for the mock and
+  isolated checks, remaining limits and review scenes.
