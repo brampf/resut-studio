@@ -190,6 +190,37 @@ studio_build -scheme 'Resut Studio UI Tests' build-for-testing
   build-for-testing passed. The UI target compiled 15 existing journeys.
   Debug, Release and UI Testing bundles all report 0.4.0.
 
+## Opt-in shared-cache check
+
+The follow-up to `952e8b0` built for testing and passed all 93 offline
+tests. Both live tests skipped. In a separate offline replay of the four
+successful public streams above, Studio mapped all 88 progress events to
+specific labels. Qwen produced 35 remaining-time estimates. The extended
+live check has **not been run** as part of this follow-up.
+
+With GPU approval, use a fresh shell in the Studio root and a short
+checkout path for the daemon socket. Set `RESUT_GPU_LOCK` to the existing
+shared lock, `HF_HUB_CACHE` to the authorized cache of complete snapshots
+and `RESUT_STUDIO_TEST_CLI` to the release CLI. Use absolute paths for
+the lock and cache. Run exactly this command once per Engine version.
+
+```sh
+RESUT_GPU_LOCK="$RESUT_GPU_LOCK" HF_HUB_CACHE="$HF_HUB_CACHE" \
+  sh tools/check-cached-models.sh "$RESUT_STUDIO_TEST_CLI"
+```
+
+The script holds `lockf -k "$RESUT_GPU_LOCK"` around the selected test
+and creates a fresh private root under `build/`. Confirm that
+`RealEngineTests/testAllSupportedModelsFromSharedCache` passed without
+a skip. Engine 0.3.x requires the original three models. Engine 0.4.x
+also requires Qwen. The test compares stopped and live inventories,
+checks every advertised model’s cache source and progress labels, and
+exports and verifies one full-quality 256 × 256 PNG per model. For Qwen
+it checks the license, 40 effective steps, no guidance, a remaining-time
+estimate and Studio’s adjustment from 1280 × 720 to 1280 × 736 without
+a second generation. It stops the private daemon and checks that the
+store still reports zero model bytes.
+
 ## Offscreen checks
 
 Used isolated mock profiles, SwiftUI sizing with a detached hosting

@@ -416,3 +416,13 @@ ff78a129a73905fcdea3cdbb5ff1d76ed58841dff2a9f058402dc2fafd420f4f  version JSON
 
 - No Engine implementation source, third-party target source or research
   corpus was inspected. No exposure reported.
+
+## 2026-12-29 · S15 shared-cache follow-up
+
+- Role IMPLEMENTATION, continuing from `952e8b0`. Used Claude’s test
+  request, Studio’s cache runner, Core and tests, S13 and S15 records,
+  retained diagnostics and the four public success streams recorded
+  above. No new Engine inputs or research handoff. No exposure reported.
+- Built for testing, ran the offline suite and replayed the recorded
+  progress events. The [live command](../validation/S15-qwen-image.md#opt-in-shared-cache-check)
+  remains for the reviewer. No daemon or GPU run.
