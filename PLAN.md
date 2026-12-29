@@ -56,7 +56,7 @@ build the app with Xcode. There is no app download, updater or signing key.
 | S12 | New image models and local FLUX 3 import | S11, Engine N4 | `done` |
 | S13 | Cached models just work | S12, Engine E5 | `done` (2026-12-20) |
 | S14 | Model information | S13 | `done` (2026-12-20) |
-| S15 | Qwen-Image-2.1 and Engine 0.4 compatibility | S14, Engine revision 1 | `review` (0.4.0 candidate, checks passed) |
+| S15 | Qwen-Image-2.1 and Engine 0.4 compatibility | S14, Engine revision 1 | `done` (2026-12-29) |
 
 Each milestone is implemented by a Codex **implementation** session on its own branch
 and closed by a Claude review before merge (AGENTS.md). The implementer makes the
@@ -774,7 +774,8 @@ does not depend on Engine internals for any of them.
 
 ## S15 — Qwen-Image-2.1
 
-- **Status** `review` on `m/s15-qwen-image`, candidate `ecb3d70`.
+- **Status** `done`, merged on 2026-12-29 into local `release/0.4.0`
+  (`4f3c04f`), candidate `ecb3d70`. Not pushed, tagged or published.
   Claude coordinates, commits and reviews the source-only Studio 0.4.0
   candidate. See the [release notes](docs/validation/S15-release-notes.md).
 - **Compatibility** Qwen requires Engine 0.4.0. Engine 0.3.x remains
@@ -800,7 +801,10 @@ does not depend on Engine internals for any of them.
 - **UI pass** All 17 journeys passed on `ecb3d70`, including two new Qwen
   journeys. They found and now guard against a window that grew off
   screen. VoiceOver listening was not done.
-- **Open** The owner’s merge and publication decision.
+- **Merge check** The merged tree equals the reviewed branch. All 93
+  offline tests, the Release and UI test builds and the window layout
+  check passed on it.
+- **Open** The owner’s publication decision.
 
 ## Decisions for the user
 
@@ -820,6 +824,5 @@ decided above.
 
 ## Next action
 
-Claude reviews the Studio 0.4.0 candidate and [mock scenes](docs/validation/S15-qwen-image.md#review-scenes),
-records the candidate commit and coordinates remaining live checks.
-Publication remains with the owner (U4).
+Studio 0.4.0 is complete on local `release/0.4.0`. Publication
+remains with the owner (U4).
