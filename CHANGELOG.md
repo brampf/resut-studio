@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Studio remembers the exact model revision chosen in the picker or through history recall.
 - Image details hide “Memory while loading” when the measured load-phase allocation is zero.
 - Qwen-Image-2.1 Turbo is the recommended Qwen model when the Engine lists
   it. Models shows its pinned download command, license and timings.

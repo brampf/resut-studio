@@ -412,9 +412,7 @@ struct ModelChoices: View {
         ForEach(CatalogModel.qwenTurboFirst(studio.availableModels.filter(\.canGenerate), by: \.model)) { model in
             Toggle(model.name, isOn: Binding(
                 get: { model.id == studio.selectedModel?.id },
-                set: { selected in
-                    if selected { studio.modelID = model.id }
-                }
+                set: { _ in studio.chooseModel(model.id) }
             ))
             .help(model.highlights)
             .accessibilityHint(model.highlights)

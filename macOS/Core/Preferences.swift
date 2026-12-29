@@ -8,10 +8,19 @@ public struct Preferences {
 
     private static let revision = 2
     private static let key = "studioPreferences"
+    private static let lastModelKey = "lastChosenModelID"
     private let defaults: UserDefaults
 
     public init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
+    }
+
+    public var lastChosenModelID: String? {
+        defaults.data(forKey: Self.lastModelKey).flatMap { String(data: $0, encoding: .utf8) }
+    }
+
+    public func saveModelChoice(_ id: String) {
+        defaults.set(Data(id.utf8), forKey: Self.lastModelKey)
     }
 
     public func load() throws -> EngineConfiguration {
