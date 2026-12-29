@@ -224,6 +224,8 @@ final class StudioJourneys: XCTestCase {
 
     private let qwen = "Qwen-Image-2.1"
     private let qwenRevision = "d26bb61231c349cf6b7896fa83353113880e1ba3"
+    private let turbo = "Qwen-Image-2.1 Turbo"
+    private let turboCommand = "hf download Qwen/Qwen-Image-2.1-Turbo --revision fc13ba1986fcb905854dc8de2f52eee395f49b5b --exclude 'assets/*'"
     private let restriction = "Research and evaluation use only."
     private let terms = "Read the Qwen Research License Agreement"
     private var fourModels: [String] { ["FLUX.2 klein", "Z-Image Turbo", "FLUX 3 Image Klein", qwen] }
@@ -242,7 +244,7 @@ final class StudioJourneys: XCTestCase {
         XCTAssertTrue(modelFact("\(qwen) ready").exists)
         XCTAssertTrue(modelFact(restriction).exists)
         XCTAssertTrue(modelFact("\(8_191.formatted()) tokens").exists)
-        XCTAssertTrue(modelFact("If Qwen gets a direction or pose wrong, try a different seed.").exists)
+        XCTAssertTrue(modelFact("If Qwen gets a direction or placement wrong, try a different seed.").exists)
         try checkQwenTimings()
         XCTAssertFalse(models.buttons["Download \(qwen)"].exists)
         capture(models, named: "Qwen model card")
@@ -262,7 +264,7 @@ final class StudioJourneys: XCTestCase {
         XCTAssertTrue(staticText(in: models, containing: "Not downloaded").exists)
         XCTAssertFalse(models.buttons["Download \(qwen)"].exists)
         capture(models, named: "Qwen missing setup")
-        try checkQwenCopy(copy)
+        try checkQwenCopy(copy, command: "hf download Qwen/Qwen-Image-2.1 --revision \(qwenRevision)")
 
         try control(models.buttons["Add from Link"], in: models).click()
         try wait("Add from Link opens") { self.app.buttons["Check Link"].exists }
@@ -293,6 +295,37 @@ final class StudioJourneys: XCTestCase {
         }
     }
 
+    func testQwenTurboCardAndLookup() throws {
+        try launch(scenario: "models-qwen-turbo-missing", connected: true, review: true)
+        let models = modelsWindow
+        let turboTitle = models.staticTexts[turbo]
+        try wait("The two Qwen cards appear in order") {
+            turboTitle.exists && self.modelActions(self.qwen).exists &&
+                turboTitle.frame.minY < self.modelActions(self.qwen).frame.minY
+        }
+        XCTAssertTrue(modelFact("Recommended Qwen model").exists)
+        XCTAssertTrue(modelFact("640 × 640 in 14 s").exists)
+        XCTAssertTrue(models.links["\(turbo) license, \(terms)"].exists)
+        XCTAssertFalse(models.buttons["Download \(turbo)"].exists)
+        let copy = try control(models.buttons["Copy Command"], in: models)
+        try checkQwenCopy(copy, command: turboCommand)
+        capture(models, named: "Qwen Turbo missing setup")
+
+        try control(models.buttons["Add from Link"], in: models).click()
+        try wait("Add from Link opens") { self.app.buttons["Check Link"].exists }
+        let sheet = panel(containingButton: "Check Link")
+        let source = try control(sheet.textFields["Hugging Face link or owner/name"], in: sheet)
+        replace(source, with: "example/unsupported")
+        try control(sheet.buttons["Check Link"], in: sheet).click()
+        let recommended = try control(sheet.buttons[turbo], in: sheet)
+        let base = try control(sheet.buttons[qwen], in: sheet)
+        XCTAssertLessThan(recommended.frame.minY, base.frame.minY)
+        recommended.click()
+        try control(sheet.links["\(turbo) license, \(terms)"], in: sheet)
+        let linkCopy = try control(sheet.buttons["Copy Command"], in: sheet)
+        try checkQwenCopy(linkCopy, command: turboCommand)
+    }
+
     private func checkQwenTimings() throws {
         let marker = "256 × 256 in"
         let rows = modelsWindow.descendants(matching: .any).matching(
@@ -317,7 +350,7 @@ final class StudioJourneys: XCTestCase {
         }
     }
 
-    private func checkQwenCopy(_ button: XCUIElement) throws {
+    private func checkQwenCopy(_ button: XCUIElement, command: String) throws {
         let board = NSPasteboard.general
         let before = board.changeCount
         // Materialize every representation before Studio takes ownership, including promised data.
@@ -336,14 +369,13 @@ final class StudioJourneys: XCTestCase {
             if !saved.isEmpty { XCTAssertTrue(board.writeObjects(saved)) }
         }
         button.click()
-        let command = "hf download Qwen/Qwen-Image-2.1 --revision \(qwenRevision)"
         try wait("Copy Command writes exactly the pinned one-line command") {
             board.changeCount != before && board.string(forType: .string) == command
         }
     }
 
     func testQwenCreationAndCancellation() throws {
-        try launch(scenario: "qwen-ready", connected: true)
+        try launch(scenario: "qwen-turbo-ready", connected: true)
         let window = mainWindow
         let model = window.descendants(matching: .any)["Model"].firstMatch
         let size = window.buttons["Aspect ratio and size"]
@@ -367,7 +399,8 @@ final class StudioJourneys: XCTestCase {
             try control(model, in: window).click()
             try wait("The model menu opens") { self.modelPopup() != nil }
             let menu = try XCTUnwrap(modelPopup())
-            for entry in fourModels { XCTAssertTrue(menu.menuItems[entry].exists, entry) }
+            for entry in fourModels + [turbo] { XCTAssertTrue(menu.menuItems[entry].exists, entry) }
+            XCTAssertLessThan(menu.menuItems[turbo].frame.minY, menu.menuItems[qwen].frame.minY)
             try control(menu.menuItems[name], in: menu).click()
             try wait("The menu closes with \(name) selected") { (model.value as? String)?.contains(name) == true }
             checkFrame()
@@ -434,13 +467,18 @@ final class StudioJourneys: XCTestCase {
         try clickInPopover(keep)
         try wait("The seed is unlocked") { !seed.exists }
         try dismissPopover(keep)
-        try choose("FLUX.2 klein")
-        try wait("The new image has different settings") { !image.exists && !license.exists && row.isHittable }
+        try choose(turbo)
+        try wait("The new image has different settings") { !image.exists && license.exists && row.isHittable }
+        options.click()
+        XCTAssertTrue(fact("8 (fixed)", in: app).exists)
+        XCTAssertFalse(app.textFields["Guidance"].exists)
+        try dismissPopover(keep)
         row.click()
         try wait("History restores the Qwen image and prompt") {
             image.exists && license.exists && self.prompt.value as? String == "A pear"
         }
         XCTAssertTrue((model.value as? String)?.contains(qwen) == true)
+        XCTAssertFalse((model.value as? String)?.contains(turbo) == true)
         checkFrame()
         size.click()
         try dimensions(1280, 736)
@@ -449,11 +487,12 @@ final class StudioJourneys: XCTestCase {
         try wait("History restores the locked seed") { seed.exists && seed.value as? String == originalSeed }
         try dismissPopover(keep)
 
-        try scenario("qwen-slow")
+        try choose(turbo)
+        try scenario("qwen-turbo-slow")
         try control(create, in: window).click()
         let cancel = window.buttons["Cancel"]
-        let steps = fact("2 of 40 steps complete", in: window)
-        let estimate = staticText(in: window, containing: "About \(19.formatted()) min left")
+        let steps = fact("2 of 8 steps complete", in: window)
+        let estimate = staticText(in: window, containing: "Under a minute left")
         try wait("Drawing shows progress and remaining time") { steps.exists && estimate.exists }
         checkFrame()
         try control(cancel, in: window)
@@ -849,10 +888,10 @@ final class StudioJourneys: XCTestCase {
         if value == "models-leftovers" {
             try Data().write(to: mockData.appending(path: "record-commands"))
         }
-        if value == "models-qwen" || value == "qwen-ready" {
+        if ["models-qwen", "models-qwen-turbo-missing", "qwen-ready", "qwen-turbo-ready"].contains(value) {
             try Data().write(to: mockData.appending(path: "running"))
         }
-        if value == "review-result" || value == "qwen-ready" {
+        if ["review-result", "qwen-ready", "qwen-turbo-ready"].contains(value) {
             let photo = try Data(contentsOf: resources.appending(path: "pear-1.jpg"))
             let bitmap = try XCTUnwrap(NSBitmapImageRep(data: photo))
             let png = try XCTUnwrap(bitmap.representation(using: .png, properties: [:]))

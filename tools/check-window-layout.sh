@@ -12,8 +12,8 @@ cp "$products/ResutStudioMockCLI" "$profile/mock-engine/resut"
 ln "$profile/mock-engine/resut" "$profile/mock-engine/resutd"
 : > "$profile/mock-engine/mlx.metallib"
 : > "$profile/data/running"
-echo qwen-ready > "$profile/data/scenario"
-export RESUT_STUDIO_REVIEW_PROFILE="$profile" RESUT_STUDIO_REVIEW_SCENE=qwen-ready
+echo qwen-turbo-ready > "$profile/data/scenario"
+export RESUT_STUDIO_REVIEW_PROFILE="$profile" RESUT_STUDIO_REVIEW_SCENE=qwen-turbo-ready
 export HF_HUB_CACHE="$profile/hub"
 xcrun swiftc -j 6 -swift-version 6 -parse-as-library -D DEBUG -module-cache-path build/layout-cache \
   -F "$products" -framework ResutStudioCore -Xlinker -rpath -Xlinker "$products" "$@" \

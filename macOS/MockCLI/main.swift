@@ -22,9 +22,30 @@ private struct MockCLI {
     private let fluxRevision = "3b767ff9b5261d71645e2ec49d87d298d955238d"
     private let qwen = "Qwen/Qwen-Image-2.1"
     private let qwenRevision = "d26bb61231c349cf6b7896fa83353113880e1ba3"
+    private let turbo = "Qwen/Qwen-Image-2.1-Turbo"
+    private let turboRevision = "fc13ba1986fcb905854dc8de2f52eee395f49b5b"
     private var qwenScene: Bool { scenario.hasPrefix("qwen-") || scenario.hasPrefix("models-qwen") }
-    private var qwenLicense: String {
-        "Qwen Research License Agreement (Hangzhou Tongyi Laboratory Technology Co., Ltd.). Research and evaluation use only. https://huggingface.co/\(qwen)/blob/\(qwenRevision)/LICENSE"
+    private var pins: [(String, String)] {
+        var models = [(klein, kleinRevision), (zImage, zRevision), (flux, fluxRevision)]
+        if scenario.contains("qwen-turbo") { models.append((turbo, turboRevision)) }
+        if qwenScene { models.append((qwen, qwenRevision)) }
+        return models
+    }
+
+    private func qwenLicense(_ model: String, _ revision: String) -> String {
+        "Qwen Research License Agreement (Hangzhou Tongyi Laboratory Technology Co., Ltd.). Research and evaluation use only. https://huggingface.co/\(model)/blob/\(revision)/LICENSE"
+    }
+
+    private func isQwen(_ model: String) -> Bool { model == qwen || model == turbo }
+
+    private func skipSnapshot(_ model: String) -> Bool {
+        switch model {
+        case turbo:
+            ["qwen-turbo-base-only", "qwen-turbo-neither", "models-qwen-turbo-missing", "models-qwen-turbo-link"].contains(scenario)
+        case qwen:
+            ["qwen-turbo-only", "qwen-turbo-neither", "models-qwen-missing", "models-qwen-incomplete", "models-qwen-link"].contains(scenario)
+        default: false
+        }
     }
     private var catalogScene: Bool {
         qwenScene || scenario.hasPrefix("flux3-") || scenario.hasPrefix("models") || scenario == "disappearing"
@@ -36,7 +57,7 @@ private struct MockCLI {
         self.root = root
         scenario = try String(contentsOf: root.appending(path: "scenario"), encoding: .utf8)
             .trimmingCharacters(in: .whitespacesAndNewlines)
-        png = (["review-result", "flux3-result", "qwen-ready"].contains(scenario) ? try? Data(contentsOf: root.appending(path: "review.png")) : nil)
+        png = (["review-result", "flux3-result", "qwen-ready", "qwen-turbo-ready"].contains(scenario) ? try? Data(contentsOf: root.appending(path: "review.png")) : nil)
             ?? Data(base64Encoded: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGPwmG4PAAJJAR+AOmYmAAAAAElFTkSuQmCC")!
     }
 
@@ -140,14 +161,16 @@ private struct MockCLI {
             try modelResult(reply(kind: "model", values: ["model": row, "manifest": NSNull()]), events: events)
             return 0
         }
-        if arguments[2].contains(flux) || (qwenScene && arguments[2].contains(qwen)) {
+        let source = arguments[2]
+        if let (name, revision) = pins.first(where: { name, revision in
+            [name, "https://huggingface.co/\(name)", "https://huggingface.co/\(name)/tree/\(revision)"].contains(source)
+        }), name == flux || isQwen(name) {
             guard arguments[1] == "download", arguments.contains("--plan") else { return try failure("unsupported_capability") }
             var plan = try fixture("model-download-plan", "resume-with-same-volume-clone")
-            let isQwen = arguments[2].contains(qwen)
-            plan["model"] = isQwen ? qwen : flux
-            plan["revision"] = isQwen ? qwenRevision : fluxRevision
-            plan["license"] = isQwen ? qwenLicense : "FLUX Kommunity License v1.0 and component terms"
-            plan["supported"] = try isQwen ? cached(qwen, qwenRevision) : cached(flux, fluxRevision)
+            plan["model"] = name
+            plan["revision"] = revision
+            plan["license"] = isQwen(name) ? qwenLicense(name, revision) : "FLUX Kommunity License v1.0 and component terms"
+            plan["supported"] = try cached(name, revision)
             plan["precisions"] = ["bf16"]
             for key in ["transfer_bytes", "staged_bytes", "conversion_bytes_needed"] { plan[key] = 0 }
             try modelResult(plan, events: events)
@@ -274,8 +297,6 @@ private struct MockCLI {
     }
 
     private func inventory() throws -> [Object] {
-        var pins = [(klein, kleinRevision), (zImage, zRevision), (flux, fluxRevision)]
-        if qwenScene { pins.append((qwen, qwenRevision)) }
         if !exists("seeded") {
             if ["models-incomplete", "models-repair-plan", "models-conflict"].contains(scenario) {
                 let snapshot = try asset(klein, kleinRevision).deletingLastPathComponent().deletingLastPathComponent()
@@ -285,8 +306,8 @@ private struct MockCLI {
             }
             if qwenScene {
                 for (name, revision) in pins {
-                    if name == qwen && ["models-qwen-missing", "models-qwen-incomplete", "models-qwen-link"].contains(scenario) {
-                        if scenario == "models-qwen-incomplete" {
+                    if skipSnapshot(name) {
+                        if name == qwen, scenario == "models-qwen-incomplete" {
                             let snapshot = try asset(qwen, revision).deletingLastPathComponent().deletingLastPathComponent()
                             try files.createDirectory(at: snapshot, withIntermediateDirectories: true)
                             try Data().write(to: snapshot.appending(path: "config.json"))
@@ -387,10 +408,7 @@ private struct MockCLI {
         var failure = try fixture("structured-error", label)
         if let resource { failure["context"] = ["resource": resource] }
         if label == "unsupported-download-source" {
-            failure["context"] = ["field": "/source", "supported_models": [
-                ["model": klein, "revision": kleinRevision],
-                ["model": zImage, "revision": zRevision], ["model": flux, "revision": fluxRevision]
-            ]]
+            failure["context"] = ["field": "/source", "supported_models": pins.map { ["model": $0.0, "revision": $0.1] }]
         }
         if events {
             try emit(["event_revision": 1, "event": ["type": "result", "result": ["status": "failed", "error": failure]]])
@@ -447,10 +465,11 @@ private struct MockCLI {
         var row: Object = ["model": name, "revision": revision, "state": modelState,
                            "store_bytes": versions.reduce(0) { $0 + ($1["store_bytes"] as? Int ?? 0) },
                            "referenced": false, "installed_precisions": versions, "original_bytes": 0, "partial_bytes": partial]
-        if name == qwen { row["license"] = qwenLicense }
+        if isQwen(name) { row["license"] = qwenLicense(name, revision) }
         if scenario.hasPrefix("models-info") || qwenScene, shared {
             // Logical snapshot bytes from E5. The isolated mock files stay tiny.
-            let sizes = [klein: 15_980_131_745, zImage: 32_848_305_533, flux: 20_321_000_992, qwen: 33_131_616_761]
+            let sizes = [klein: 15_980_131_745, zImage: 32_848_305_533, flux: 20_321_000_992,
+                         qwen: 33_131_616_761, turbo: 32_451_624_677]
             row["cache_bytes"] = sizes[name]
         } else if !scenario.hasPrefix("models-legacy") {
             row["cache_bytes"] = shared ? 32 : 0
@@ -512,9 +531,10 @@ private struct MockCLI {
               model["revision"] as? String == request["revision"] as? String,
               request["task"] as? String == "text_to_image", request["request_revision"] as? Int == 1,
               request["output_directory"] == nil else { return try failure("unsupported_capability") }
-        let isQwen = request["model"] as? String == qwen
-        if isQwen {
-            guard parameters["guidance"] == nil, parameters["steps"] == nil || parameters["steps"] as? Int == 40,
+        let name = try require(request["model"] as? String)
+        let qwenModel = isQwen(name)
+        if qwenModel {
+            guard parameters["guidance"] == nil, parameters["steps"] == nil || parameters["steps"] as? Int == defaultSteps(for: name),
                   parameters["precision"] as? String == "bf16" else { return try failure("unsupported_capability") }
             for axis in ["width", "height"] {
                 guard let side = request[axis] as? Int, (256...2560).contains(side), side.isMultiple(of: 32) else {
@@ -573,7 +593,6 @@ private struct MockCLI {
                            sequence: sequence, elapsedSteps: completed))
             sequence += 1
         }
-        let name = try require(request["model"] as? String)
         let loaded = try? String(contentsOf: state("loaded-model"), encoding: .utf8)
         if loaded != name {
             if loaded != nil { try progress("model_unload") }
@@ -609,9 +628,9 @@ private struct MockCLI {
             } else if step < total {
                 switch scenario {
                 // Show the first estimate immediately, then keep the slow job cancellable.
-                case "qwen-slow" where step < 2: break
-                case "qwen-slow", "flux3-slow":
-                    for _ in 0..<(isQwen ? 300 : 85) {
+                case "qwen-slow" where step < 2, "qwen-turbo-slow" where step < 2: break
+                case "qwen-slow", "qwen-turbo-slow", "flux3-slow":
+                    for _ in 0..<(qwenModel ? 300 : 85) {
                         if exists("cancelled") { break }
                         usleep(100_000)
                     }
@@ -633,6 +652,7 @@ private struct MockCLI {
     private func defaultSteps(for model: String) -> Int {
         switch model {
         case qwen: 40
+        case turbo: 8
         case flux: 16
         case zImage: 9
         default: 4
@@ -769,8 +789,10 @@ private struct MockCLI {
                 model["installed_precisions"] = versions
                 model["profiles"] = Array(Set(versions.compactMap { $0["profile"] as? String })).sorted()
                 model["precision"] = versions.compactMap { $0["precision"] as? String }
-                if row["model"] as? String == qwen {
-                    model["steps"] = ["min": 40, "max": 40]
+                if let name = row["model"] as? String, isQwen(name) {
+                    let steps = defaultSteps(for: name)
+                    model["steps"] = ["min": steps, "max": steps]
+                    model["guidance"] = nil
                     model["max_prompt_tokens"] = 8_205
                     model["schedulers"] = ["qwen_image_euler"]
                     for axis in ["width", "height"] {
@@ -822,7 +844,7 @@ private struct MockCLI {
                 effective[key] = request[key]
             }
             let name = try require(request["model"] as? String)
-            if name == qwen { effective["scheduler"] = "qwen_image_euler" }
+            if isQwen(name) { effective["scheduler"] = "qwen_image_euler" }
             effective["steps"] = parameters["steps"] ?? defaultSteps(for: name)
             effective["guidance"] = parameters["guidance"] ?? 0
             effective["precision"] = [["component": "transformer", "weights": parameters["precision"] ?? "bf16",
@@ -855,7 +877,7 @@ private struct MockCLI {
 
     private func event(_ payload: Object, sequence: Int, elapsedSteps: Int = 0) -> Object {
         // Only completed drawing steps advance the simulated slow clock.
-        let elapsed = qwenScene ? elapsedSteps * 30_000 : 0
+        let elapsed = qwenScene ? elapsedSteps * (scenario.hasPrefix("qwen-turbo-") ? 4_000 : 30_000) : 0
         return ["event_revision": 1, "job_id": job, "sequence": sequence,
                 "timestamp_unix_ms": 1_760_000_000_000 + elapsed + sequence, "event": payload]
     }

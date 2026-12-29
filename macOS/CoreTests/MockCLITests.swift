@@ -153,6 +153,110 @@ final class MockCLITests: XCTestCase {
         }
     }
 
+    func testQwenReadinessDependsOnAdvertisedPinsAndInstalledSnapshots() async throws {
+        let turbo = CatalogModel.qwenTurbo
+        let base = CatalogModel.qwen
+        let cases: [(String, [String], [String])] = [
+            ("qwen-turbo-ready", [turbo, base], [turbo, base]),
+            ("qwen-turbo-only", [turbo, base], [turbo]),
+            ("qwen-turbo-base-only", [turbo, base], [base]),
+            ("qwen-turbo-neither", [turbo, base], []),
+            ("qwen-ready", [base], [base])
+        ]
+        for (scene, listed, ready) in cases {
+            let harness = try Harness(scene)
+            defer { harness.remove() }
+            let stopped = try await harness.client.models().map(ModelCapability.whileStopped)
+            let live = try await harness.client.prepareGeneration(GenerationLaunch())
+            XCTAssertEqual(live.engine.engineVersion, "0.4.0", scene)
+            for models in [stopped, live.models] {
+                let qwen = models.filter(\.isQwen)
+                XCTAssertEqual(qwen.map(\.model), listed, scene)
+                XCTAssertEqual(qwen.filter(\.canGenerate).map(\.model), ready, scene)
+                XCTAssertEqual(ModelSelection(previousID: nil, models: models).id, models.first { !$0.isQwen }?.id)
+                for model in qwen where model.canGenerate {
+                    XCTAssertEqual(ModelSelection(previousID: model.id, models: models).id, model.id)
+                }
+            }
+        }
+    }
+
+    func testTurboPlanAndLookupUseTheAdvertisedPin() async throws {
+        let harness = try Harness("models-qwen-turbo-missing")
+        defer { harness.remove() }
+        let rows = try await harness.client.models()
+        let expected = [CatalogModel.qwenTurbo, CatalogModel.qwen]
+        XCTAssertEqual(CatalogModel.qwenTurboFirst(rows, by: \.model).prefix(2).map(\.model), expected)
+        let turbo = try XCTUnwrap(rows.first { $0.catalog.information == .qwenTurbo })
+        XCTAssertEqual(turbo.availability, .missing)
+        let plan = try await harness.client.modelDownloadPlan(source: try XCTUnwrap(turbo.catalog.modelPage).absoluteString)
+        XCTAssertEqual(plan.catalog, turbo.catalog)
+        XCTAssertTrue(plan.localOnly)
+        XCTAssertFalse(plan.supported)
+        XCTAssertEqual(plan.license, turbo.license)
+        XCTAssertEqual(plan.catalog.localDownloadCommand,
+            "hf download Qwen/Qwen-Image-2.1-Turbo --revision fc13ba1986fcb905854dc8de2f52eee395f49b5b --exclude 'assets/*'")
+        do {
+            _ = try await harness.client.modelDownloadPlan(source: "example/unsupported")
+            XCTFail("Expected an unsupported model")
+        } catch EngineFailure.command(let failure) {
+            let advertised = try XCTUnwrap(failure.context.supportedModels)
+            XCTAssertEqual(advertised.filter(\.isQwenRepository).map(\.model), expected)
+        }
+    }
+
+    func testTurboGridStepsEstimateAndBaseHistoryRecall() async throws {
+        let harness = try Harness("qwen-turbo-ready")
+        defer { harness.remove() }
+        let client = harness.client
+        let stopped = try await client.models().map(ModelCapability.whileStopped)
+        let live = try await client.prepareGeneration(GenerationLaunch())
+        let base = try XCTUnwrap(live.models.first { $0.model == CatalogModel.qwen })
+        let baseRequest = try GenerationRequest(model: base, prompt: "A still life", width: 1280, height: 736,
+                                                seed: "000000000000002a", steps: 40)
+        let saved = try JSONEncoder().encode(PromptHistoryEntry(request: baseRequest, lockSeed: true))
+        let entry = try JSONDecoder().decode(PromptHistoryEntry.self, from: saved)
+        for (models, isLive) in [(stopped, false), (live.models, true)] {
+            let turbo = try XCTUnwrap(models.first { $0.model == CatalogModel.qwenTurbo })
+            XCTAssertEqual(turbo.fixedSteps, 8)
+            XCTAssertNil(turbo.guidance)
+            XCTAssertEqual(turbo.inventoryRow.cacheBytes, 32_451_624_677)
+            XCTAssertEqual(turbo.maxPromptTokens, 8_205)
+            XCTAssertEqual(turbo.maxImageArea, 4_194_304)
+            XCTAssertEqual([turbo.width.min, turbo.width.max, turbo.width.multipleOf], [256, 2560, 32])
+            XCTAssertEqual([turbo.height.min, turbo.height.max, turbo.height.multipleOf], [256, 2560, 32])
+            var previous = ModelSettings()
+            (previous.width, previous.height) = ("1280", "720")
+            let prefs = Preferences(defaults: MemoryDefaults())
+            let corrected = prefs.selection(for: turbo, live: isLive, from: previous)
+            XCTAssertEqual(corrected.notice, "Adjusted 1280 × 720 to 1280 × 736 for Qwen-Image-2.1 Turbo.")
+            XCTAssertEqual(corrected.settings.steps, "8")
+            let restored = try XCTUnwrap(entry.restoredSettings(in: models, live: isLive))
+            XCTAssertEqual(restored.model.id, base.id)
+            XCTAssertEqual(restored.settings.steps, "40")
+            XCTAssertNil(entry.restoredSettings(in: [turbo], live: isLive))
+        }
+        let turbo = try XCTUnwrap(live.models.first { $0.model == CatalogModel.qwenTurbo })
+        XCTAssertThrowsError(try GenerationRequest(model: turbo, prompt: entry.prompt, width: 1280, height: 736,
+                                                   seed: entry.seed, steps: 40))
+        let request = try GenerationRequest(model: turbo, prompt: entry.prompt, width: 1280, height: 736, seed: entry.seed)
+        XCTAssertEqual(request.parameters.steps, 8)
+        XCTAssertNil(request.parameters.guidance)
+        let recorder = EventRecorder()
+        let result = try await client.generate(request) { await recorder.record($0) }
+        XCTAssertEqual(result.outcome.effectiveSettings?.steps, 8)
+        XCTAssertEqual(result.outcome.effectiveSettings?.model, CatalogModel.qwenTurbo)
+        XCTAssertEqual(result.outcome.effectiveSettings?.scheduler, "qwen_image_euler")
+        let events = await recorder.events
+        XCTAssertEqual(events.compactMap { $0.event.drawingSteps?.completed }, Array(0...8))
+        var estimate = StepEstimate()
+        for event in events {
+            estimate.update(event)
+            if event.event.drawingSteps?.completed == 2 { XCTAssertEqual(estimate.label, "Under a minute left") }
+            if event.event.drawingSteps == nil { XCTAssertNil(estimate.label) }
+        }
+    }
+
     func testQwenStoppedAndLiveGridsSwitchingAndSavedRecipes() async throws {
         let harness = try Harness("qwen-ready")
         defer { harness.remove() }

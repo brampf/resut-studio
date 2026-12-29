@@ -76,7 +76,7 @@ struct StudioInspector: View {
             LabeledContent("Seed", value: settings.seed)
             LabeledContent("Profile", value: settings.profile)
             LabeledContent("Steps", value: settings.steps.formatted())
-            if settings.model != CatalogModel.qwen {
+            if !CatalogModel.isQwenRepository(settings.model) {
                 LabeledContent("Guidance", value: settings.guidance.formatted())
             }
             LabeledContent("Scheduler", value: settings.scheduler)

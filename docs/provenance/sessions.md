@@ -448,3 +448,25 @@ ff78a129a73905fcdea3cdbb5ff1d76ed58841dff2a9f058402dc2fafd420f4f  version JSON
   scenario for stopped and running inventory and private removal.
 - No new Engine implementation or third-party source, research corpus or
   research handoff. No exposure reported.
+
+## 2026-12-29 · S17 Qwen-Image-2.1 Turbo
+
+- Role IMPLEMENTATION, branch `m/S17-qwen-turbo` from `5f5f49a`. Used
+  the owner’s approval and supplied handoff, Studio’s requirements,
+  decision records, source and tests, and the public Engine inputs below.
+- T1 names reviewed Engine candidate `0d7154a`. P7 names loader
+  candidate `8a22322`. Compared all 21 public revision-1 schemas with
+  Studio’s retained copies. All 44 digests in
+  [SOURCE.md](../../tests/fixtures/engine/v1/SOURCE.md) matched.
+- Used isolated mock data for tests and layout checks. No Engine
+  executable, Engine implementation, third-party target source or
+  research corpus was accessed. No exposure reported.
+
+Public Engine input SHA-256 values:
+
+```text
+0b5473ae082e45dc5d14a7502640bb20cf442882df329f1adff9c62088f8404d  README.md
+e2ac3623f39a29df52c96f9725ad7bb293fe451a196b32625e2882fa51a1e17e  schemas/README.md
+ba53e08d227936f624dd71a0f220ce67578f6e183c5f786ee0396669d41350e1  docs/validation/T1-qwen-turbo.md
+d9d815792ae673d75bfc5d97ea9d2017ea2420f2c64a93fc4a001bae933e3f83  docs/validation/P7-repeat-jobs.md
+```

@@ -24,14 +24,14 @@ struct PromptBar: View {
                             if studio.canCreate { Task { await studio.generate() } }
                         }
                     }
-                if let model = studio.selectedModel, model.isQwen {
+                if let model = studio.selectedModel, let info = model.catalog.information, info.isQwen {
                     HStack(spacing: 5) {
-                        Text(ModelInformation.qwen.imageUse).fontWeight(.medium)
-                        Link("Read terms", destination: ModelInformation.qwen.licenseURL)
-                            .accessibilityLabel("Read the Qwen Research License Agreement")
+                        Text(info.imageUse).fontWeight(.medium)
+                        Link("Read terms", destination: info.licenseURL)
+                            .accessibilityLabel(info.licenseTitle)
                     }
                     .font(.callout)
-                    .help(model.license ?? ModelInformation.qwen.licenseTitle)
+                    .help(model.license ?? info.licenseTitle)
                 } else if let notice = studio.selectedModel?.license {
                     Text(notice).font(.caption)
                 }
@@ -409,7 +409,7 @@ struct ModelChoices: View {
     let studio: StudioModel
 
     var body: some View {
-        ForEach(studio.availableModels.filter(\.canGenerate)) { model in
+        ForEach(CatalogModel.qwenTurboFirst(studio.availableModels.filter(\.canGenerate), by: \.model)) { model in
             Toggle(model.name, isOn: Binding(
                 get: { model.id == studio.selectedModel?.id },
                 set: { selected in
@@ -417,6 +417,7 @@ struct ModelChoices: View {
                 }
             ))
             .help(model.highlights)
+            .accessibilityHint(model.highlights)
         }
     }
 }

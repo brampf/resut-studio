@@ -152,9 +152,10 @@ public struct ModelCapability: Codable, Identifiable, Sendable {
 
     public var id: String { "\(model)@\(revision)" }
     public var name: String { CatalogModel.displayName(of: model) }
-    public var highlights: String { CatalogModel(model: model, revision: revision).highlights }
+    public var catalog: CatalogModel { CatalogModel(model: model, revision: revision) }
+    public var highlights: String { catalog.highlights }
     public var fixedSteps: Int? { steps.flatMap { $0.min == $0.max ? $0.min : nil } }
-    public var isQwen: Bool { CatalogModel(model: model, revision: revision).information == .qwen }
+    public var isQwen: Bool { catalog.information?.isQwen == true }
 
     public var promptHint: String? {
         guard model.lowercased() == CatalogModel.flux3 else { return nil }
@@ -163,13 +164,15 @@ public struct ModelCapability: Codable, Identifiable, Sendable {
 
     public static func whileStopped(_ model: StoreModel) -> Self {
         let rows = model.installedPrecisions ?? []
-        // Only this exact pin has a known 32-pixel grid before discovery.
-        let qwen = model.catalog.information == .qwen
+        // Only the validated Qwen pins have a known 32-pixel grid before discovery.
+        let steps = model.catalog.information?.qwenSteps
+        let qwen = steps != nil
         let dimension = Dimension(min: 256, max: qwen ? 2560 : 1024, multipleOf: qwen ? 32 : 16)
         return Self(model: model.model, revision: model.revision, state: model.state, license: model.license, tasks: ["text_to_image"],
                     profiles: rows.map(\.profile), precision: rows.map(\.precision), schedulers: [], optimizations: [],
                     width: dimension, height: dimension, maxImageArea: qwen ? 4_194_304 : nil,
-                    maxPromptTokens: qwen ? 8_205 : nil, steps: qwen ? Steps(min: 40, max: 40) : nil, guidance: nil,
+                    maxPromptTokens: qwen ? ModelInformation.qwenRenderedTokenLimit : nil,
+                    steps: steps.map { Steps(min: $0, max: $0) }, guidance: nil,
                     admissibleMaxSquare: nil, storeBytes: model.storeBytes, cacheBytes: model.cacheBytes,
                     originalBytes: model.originalBytes, partialBytes: model.partialBytes, installedPrecisions: rows)
     }

@@ -8,6 +8,8 @@ frame=${3:-default}
 case "$scene" in
   models-qwen|models-qwen-stopped|models-qwen-missing|models-qwen-incomplete|models-qwen-link|\
   qwen-size|qwen-invalid|qwen-options|qwen-picker|qwen-slow|\
+  models-qwen-turbo|models-qwen-turbo-stopped|models-qwen-turbo-missing|models-qwen-turbo-link|\
+  qwen-turbo-size|qwen-turbo-invalid|qwen-turbo-options|qwen-turbo-picker|qwen-turbo-slow|qwen-turbo-result|qwen-history|\
   models-info|models-info-stopped|models-info-small|models-info-menu|\
   models-cache|models-missing|models-terms|models-link|models-incomplete|models-conflict|\
   models-repair-plan|models-unreadable|models-checking|models-verifying|\
@@ -32,6 +34,7 @@ cp "$profile/mock-engine/resut" "$profile/mock-engine/resutd"
 : > "$profile/mock-engine/mlx.metallib"
 case "$scene" in
   full-model-picker|history-reduced) printf '%s\n' models-mixed > "$profile/data/scenario" ;;
+  qwen-history) printf '%s\n' qwen-turbo-ready > "$profile/data/scenario" ;;
   *) printf '%s\n' "$scene" > "$profile/data/scenario" ;;
 esac
 if [ "$scene" = history-reduced ]; then
@@ -52,8 +55,26 @@ if [ "$scene" = history-reduced ]; then
 }
 JSON
 fi
+if [ "$scene" = qwen-history ]; then
+  cat > "$profile/prompt-history.json" <<'JSON'
+{
+  "revision": 2,
+  "entries": [{
+    "id": "21A81325-2A13-41D6-B994-182713676B70",
+    "prompt": "A red fox sitting in fresh snow at sunrise, soft light",
+    "modelID": "Qwen/Qwen-Image-2.1@d26bb61231c349cf6b7896fa83353113880e1ba3",
+    "width": 1280,
+    "height": 736,
+    "steps": 40,
+    "seed": "000000000000002a",
+    "lockSeed": true,
+    "precision": "bf16"
+  }]
+}
+JSON
+fi
 case "$scene" in
-  models-qwen|models-info|models-info-small|models-info-menu) : > "$profile/data/running" ;;
+  models-qwen|models-qwen-turbo|models-info|models-info-small|models-info-menu) : > "$profile/data/running" ;;
 esac
 if [ "$scene" = models-resume ]; then : > "$profile/store/partial"; fi
 export RESUT_STUDIO_REVIEW_PROFILE="$profile" RESUT_STUDIO_REVIEW_SCENE="$scene"

@@ -33,6 +33,7 @@ public struct CatalogModel: Codable, Identifiable, Equatable, Sendable {
         switch repository.lowercased() {
         case "black-forest-labs/flux.2-klein-4b": "FLUX.2 klein"
         case flux3: "FLUX 3 Image Klein"
+        case qwenTurbo.lowercased(): "Qwen-Image-2.1 Turbo"
         case qwen.lowercased(): "Qwen-Image-2.1"
         case "tongyi-mai/z-image-turbo": "Z-Image Turbo"
         default: repository
@@ -41,8 +42,25 @@ public struct CatalogModel: Codable, Identifiable, Equatable, Sendable {
 
     public static let flux3 = "black-forest-labs/flux-3-image-klein"
     public static let qwen = "Qwen/Qwen-Image-2.1"
-    public var requiresLocalSnapshot: Bool { isFlux3 || model.caseInsensitiveCompare(Self.qwen) == .orderedSame }
+    public static let qwenTurbo = "Qwen/Qwen-Image-2.1-Turbo"
+    public var requiresLocalSnapshot: Bool { isFlux3 || isQwenRepository }
     public var isFlux3: Bool { model.lowercased() == Self.flux3 }
+    public var isQwenRepository: Bool { Self.isQwenRepository(model) }
+
+    public static func isQwenRepository(_ repository: String) -> Bool {
+        repository.caseInsensitiveCompare(qwen) == .orderedSame ||
+            repository.caseInsensitiveCompare(qwenTurbo) == .orderedSame
+    }
+
+    /// Honor the recommendation without changing the order of other Engine rows.
+    public static func qwenTurboFirst<Row>(_ rows: [Row], by model: KeyPath<Row, String>) -> [Row] {
+        guard let base = rows.firstIndex(where: { $0[keyPath: model] == qwen }),
+              let turbo = rows.firstIndex(where: { $0[keyPath: model] == qwenTurbo }),
+              base < turbo else { return rows }
+        var ordered = rows
+        ordered.swapAt(base, turbo)
+        return ordered
+    }
 
     public var information: ModelInformation? { ModelInformation(rawValue: id) }
 
@@ -52,9 +70,9 @@ public struct CatalogModel: Codable, Identifiable, Equatable, Sendable {
 
     public func promptLimit(reportedTokens: Int?, locale: Locale = .autoupdatingCurrent) -> String? {
         let format = IntegerFormatStyle<Int>.number.locale(locale)
-        if information == .qwen {
+        if information?.isQwen == true {
             // The Engine advertises the complete rendering, including 14 system tokens.
-            let retained = max(0, (reportedTokens ?? 8_205) - 14)
+            let retained = max(0, (reportedTokens ?? ModelInformation.qwenRenderedTokenLimit) - 14)
             return "\(retained.formatted(format)) tokens"
         }
         if let tokens = reportedTokens ?? (information == .flux3 ? 8_192 : nil) {
@@ -73,8 +91,9 @@ public struct CatalogModel: Codable, Identifiable, Equatable, Sendable {
     }
 
     public var localDownloadCommand: String? {
-        guard information == .qwen else { return flux3DownloadCommand }
-        return "hf download \(Self.qwen) --revision \(revision)"
+        guard let information, information.isQwen else { return flux3DownloadCommand }
+        let exclude = information == .qwenTurbo ? " --exclude 'assets/*'" : ""
+        return "hf download \(model) --revision \(revision)\(exclude)"
     }
 
     // Full snapshots from Engine E5 and the pinned Qwen inspection.
@@ -84,28 +103,43 @@ public struct CatalogModel: Codable, Identifiable, Equatable, Sendable {
         case .klein: 15_980_131_745
         case .zImage: 32_848_305_533
         case .qwen: 33_131_616_761
+        case .qwenTurbo: 32_451_624_677
         default: nil
         }
     }
 }
 
-/// Observations and terms apply to these exact releases. See S14 and S15 validation
+/// Observations and terms apply to these exact releases. See S14, S15 and S17
 /// for the matched sizes, timing boundaries and publisher records.
 public enum ModelInformation: String, Sendable {
     case klein = "black-forest-labs/FLUX.2-klein-4B@e7b7dc27f91deacad38e78976d1f2b499d76a294"
     case zImage = "Tongyi-MAI/Z-Image-Turbo@f332072aa78be7aecdf3ee76d5c247082da564a6"
     case flux3 = "black-forest-labs/flux-3-image-klein@3b767ff9b5261d71645e2ec49d87d298d955238d"
     case qwen = "Qwen/Qwen-Image-2.1@d26bb61231c349cf6b7896fa83353113880e1ba3"
+    case qwenTurbo = "Qwen/Qwen-Image-2.1-Turbo@fc13ba1986fcb905854dc8de2f52eee395f49b5b"
+
+    public var isQwen: Bool { qwenSteps != nil }
+    public var qwenSteps: Int? {
+        switch self {
+        case .qwenTurbo: 8
+        case .qwen: 40
+        default: nil
+        }
+    }
+
+    static let qwenRenderedTokenLimit = 8_205
 
     public struct Timing: Hashable, Sendable {
         let width: Int
         let height: Int
         let seconds: Int
+        var earlierLoader = false
 
         public var size: String { "\(width) × \(height)" }
 
         public func time(locale: Locale = .autoupdatingCurrent) -> String {
-            studioDuration(.seconds(seconds), locale: locale)
+            let duration = studioDuration(.seconds(seconds), locale: locale)
+            return earlierLoader ? "up to \(duration)" : duration
         }
 
         fileprivate func measurement(locale: Locale) -> String {
@@ -125,20 +159,33 @@ public enum ModelInformation: String, Sendable {
         Timing(width: 2048, height: 2048, seconds: 853)
     ]
 
+    static let qwenTurboTimings: [Timing] = [
+        Timing(width: 640, height: 640, seconds: 14),
+        Timing(width: 1280, height: 736, seconds: 37, earlierLoader: true),
+        Timing(width: 1024, height: 1024, seconds: 37),
+        Timing(width: 1536, height: 1024, seconds: 61, earlierLoader: true),
+        Timing(width: 1920, height: 1088, seconds: 80, earlierLoader: true),
+        Timing(width: 2560, height: 1440, seconds: 154, earlierLoader: true),
+        Timing(width: 2048, height: 2048, seconds: 174)
+    ]
+
+    private var qwenMeasurements: [Timing] {
+        switch self {
+        case .qwen: Self.qwenTimings
+        case .qwenTurbo: Self.qwenTurboTimings
+        default: []
+        }
+    }
+
     public var representativeTimings: [Timing] {
-        guard self == .qwen else { return [] }
-        // Prefer landscape when both orientations have the same area.
-        let largest = Self.qwenTimings.max {
-            ($0.width * $0.height, $0.width) < ($1.width * $1.height, $1.width)
-        }
-        return Self.qwenTimings.filter {
-            ($0.width == $0.height && [256, 1024].contains($0.width)) || $0 == largest
-        }
+        // The small, medium and largest measured squares.
+        qwenMeasurements.filter { $0.width == $0.height }
     }
 
     public var highlights: String {
         switch self {
-        case .qwen: "Try detailed scene descriptions. Uses \(40.formatted()) fixed steps."
+        case .qwen: "Slow (\(40.formatted()) steps). Choose Turbo for everyday use."
+        case .qwenTurbo: "Recommended Qwen model (\(8.formatted()) steps). Good at lettering, portraits and hands."
         case .klein: "Scenes held together across the frame at QHD in our tests."
         case .zImage: "Fine detail can break down near the edges at QHD."
         case .flux3: "Try it for lettering and detailed scenes. Describe the whole scene."
@@ -157,8 +204,8 @@ public enum ModelInformation: String, Sendable {
 
     private func speed(locale: Locale, excluding shown: [Timing]) -> String {
         switch self {
-        case .qwen:
-            let times = Self.qwenTimings.filter { !shown.contains($0) }.map { $0.measurement(locale: locale) }
+        case .qwen, .qwenTurbo:
+            let times = qwenMeasurements.filter { !shown.contains($0) }.map { $0.measurement(locale: locale) }
             return (["Measured on a reference Mac. Times vary by Mac and prompt."] + times).joined(separator: "\n")
         case .klein:
             return "Faster than Z-Image Turbo and FLUX 3"
@@ -170,7 +217,7 @@ public enum ModelInformation: String, Sendable {
 
     public var imageUse: String {
         switch self {
-        case .qwen: "Research and evaluation use only."
+        case .qwen, .qwenTurbo: "Research and evaluation use only."
         case .klein, .zImage: "Commercial use allowed."
         case .flux3: "Mostly non-commercial. Commercial images require annual revenue under US$\(5.formatted()) million."
         }
@@ -178,7 +225,7 @@ public enum ModelInformation: String, Sendable {
 
     public var licenseTitle: String {
         switch self {
-        case .qwen: "Read the Qwen Research License Agreement"
+        case .qwen, .qwenTurbo: "Read the Qwen Research License Agreement"
         case .flux3: "Read the FLUX Kommunity License"
         case .klein, .zImage: "Apache 2.0"
         }
@@ -189,7 +236,7 @@ public enum ModelInformation: String, Sendable {
         case .zImage:
             // The pinned card declares Apache 2.0 but contains no separate license file.
             URL(string: "https://www.apache.org/licenses/LICENSE-2.0")!
-        case .qwen:
+        case .qwen, .qwenTurbo:
             URL(string: "https://huggingface.co/" + rawValue.replacingOccurrences(of: "@", with: "/blob/") + "/LICENSE")!
         case .klein, .flux3:
             URL(string: "https://huggingface.co/" + rawValue.replacingOccurrences(of: "@", with: "/blob/") + "/LICENSE.md")!

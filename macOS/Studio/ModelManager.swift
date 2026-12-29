@@ -143,7 +143,7 @@ final class ModelManager {
     }
 
     func receive(_ rows: [StoreModel]) {
-        inventory = rows
+        inventory = CatalogModel.qwenTurboFirst(rows, by: \.model)
         let errors = Set(rows.filter { $0.availability == .incomplete }.map(\.id))
         diagnostics = diagnostics.filter { errors.contains($0.key) }
     }
@@ -261,7 +261,7 @@ final class ModelManager {
             if cancellation.isRequested {
                 message = "Link check cancelled."
             } else if let failure = Self.structured(error), failure.code == .unsupportedCapability {
-                unsupported = failure.context.supportedModels ?? catalog
+                unsupported = CatalogModel.qwenTurboFirst(failure.context.supportedModels ?? catalog, by: \.model)
                 self.error = "Check the model and revision. Choose a supported model below."
             } else {
                 self.error = Self.description(error)

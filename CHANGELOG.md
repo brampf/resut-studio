@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Qwen-Image-2.1 Turbo is the recommended Qwen model when the Engine lists
+  it. Models shows its pinned download command, license and timings.
+  Turbo uses 8 steps. The 40-step model stays available for selection and
+  history recall.
 - Studio uses full models from the shared cache or the private Resut
   store. The picker lists model names, and size advice uses the memory
   needed by the full model.
