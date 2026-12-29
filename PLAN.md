@@ -58,7 +58,7 @@ build the app with Xcode. There is no app download, updater or signing key.
 | S14 | Model information | S13 | `done` (2026-12-20) |
 | S15 | Qwen-Image-2.1 and Engine 0.4 compatibility | S14, Engine revision 1 | `done` (2026-12-29) |
 | S16 | Full models only | S15 | `done` (2026-12-29) |
-| S17 | Qwen-Image-2.1 Turbo | S16, Engine T1 and P7 | `review` |
+| S17 | Qwen-Image-2.1 Turbo | S16, Engine T1 and P7 | `done` (2026-12-29) |
 
 Each milestone is implemented by a Codex **implementation** session on its own branch
 and closed by a Claude review before merge (AGENTS.md). The implementer makes the
@@ -866,7 +866,7 @@ an older history entry with the recall notice and Details.
 
 ## S17 — Qwen-Image-2.1 Turbo
 
-- **Status** `review` · **Implementer** Codex · **Reviewer** Claude
+- **Status** `done` (2026-12-29) · **Implementer** Codex · **Reviewer** Claude
   · **Branch** `m/S17-qwen-turbo` · **Candidate** `2ac4fb0`.
 - **Decision** The owner approved Turbo as the recommended Qwen model on
   2026-12-29. The base model keeps its 40 steps and revision-specific
@@ -894,9 +894,14 @@ an older history entry with the recall notice and Details.
   size correction, drawing estimates and exact base history recall.
 - **Layout tier** The mock-only `tools/check-window-layout.sh` probe
   passed 11 states at both window sizes with the S4 compiler flags.
-- **Review limits** UI automation, interactive light and dark inspection,
-  VoiceOver listening and real Engine, cache and GPU runs remain
-  unverified in this session. Claude reviews the candidate before merge.
+- **Review** Claude accepted `2ac4fb0` with no blocking findings. The
+  ordinary Xcode test action passed 99 tests with both real-Engine
+  opt-ins skipped, and the UI scheme built for testing. With a release
+  Engine at `8a22322`, `tools/check-cached-models.sh` then created a
+  256 × 256 image with each of the five models. Seven review scenes were
+  inspected as screenshots, six light and one dark.
+- **Not run** UI automation, VoiceOver listening and the store-based
+  `testRealEngineJourney`.
 
 ### S17 DEBUG review scenes
 
@@ -941,8 +946,7 @@ decided above.
 
 ## Next action
 
-Claude reviews S17 candidate `2ac4fb0` using the checks and review scenes
-above. Publication remains a separate decision.
+No milestone is open. Publication remains a separate decision.
 
 On 2026-12-29 the owner authorized the `v0.3.0` and `v0.4.0` tags. They
 precede publication because hosted checks run only while the repository
