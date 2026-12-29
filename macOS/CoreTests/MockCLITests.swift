@@ -156,19 +156,19 @@ final class MockCLITests: XCTestCase {
     func testQwenReadinessDependsOnAdvertisedPinsAndInstalledSnapshots() async throws {
         let turbo = CatalogModel.qwenTurbo
         let base = CatalogModel.qwen
-        let cases: [(String, [String], [String])] = [
-            ("qwen-turbo-ready", [turbo, base], [turbo, base]),
-            ("qwen-turbo-only", [turbo, base], [turbo]),
-            ("qwen-turbo-base-only", [turbo, base], [base]),
-            ("qwen-turbo-neither", [turbo, base], []),
-            ("qwen-ready", [base], [base])
+        let cases: [(scene: String, version: String, listed: [String], ready: [String])] = [
+            ("qwen-turbo-ready", "0.5.0", [turbo, base], [turbo, base]),
+            ("qwen-turbo-only", "0.5.0", [turbo, base], [turbo]),
+            ("qwen-turbo-base-only", "0.5.0", [turbo, base], [base]),
+            ("qwen-turbo-neither", "0.5.0", [turbo, base], []),
+            ("qwen-ready", "0.4.0", [base], [base])
         ]
-        for (scene, listed, ready) in cases {
+        for (scene, version, listed, ready) in cases {
             let harness = try Harness(scene)
             defer { harness.remove() }
             let stopped = try await harness.client.models().map(ModelCapability.whileStopped)
             let live = try await harness.client.prepareGeneration(GenerationLaunch())
-            XCTAssertEqual(live.engine.engineVersion, "0.4.0", scene)
+            XCTAssertEqual(live.engine.engineVersion, version, scene)
             for models in [stopped, live.models] {
                 let qwen = models.filter(\.isQwen)
                 XCTAssertEqual(qwen.map(\.model), listed, scene)
@@ -1180,7 +1180,7 @@ final class MockCLITests: XCTestCase {
         for (scenario, reason) in [("invalid-version", "invalid version information"),
                                    ("large-version", "invalid version information"),
                                    ("hang-version", "didn’t respond"),
-                                   ("version", "Found Engine 0.2.0. Studio works with Engine 0.3.x")] {
+                                   ("version", "Found Engine 0.2.0. Studio works with Engine 0.3.x, 0.4.x, or 0.5.x")] {
             try harness.scenario(scenario)
             try await assertSelectionProblem(harness.configuration, session: session, contains: reason)
         }
@@ -1220,7 +1220,7 @@ final class MockCLITests: XCTestCase {
         let preview = try await harness.client.exportPNG(result)
         let bytes = try preview.verifiedBytes()
         let initialIdentity = try await harness.client.version()
-        XCTAssertEqual(initialIdentity.displayName, "0.4.0+mock.1 · Standard · aaaaaaaa")
+        XCTAssertEqual(initialIdentity.displayName, "0.5.0+mock.1 · Standard · aaaaaaaa")
         XCTAssertFalse(harness.client.buildChanged)
 
         let next = harness.root.appending(path: "next build")
@@ -1242,7 +1242,7 @@ final class MockCLITests: XCTestCase {
         guard case .selected(let rebuilt, let identity) = inspected else {
             return XCTFail("Expected to reconnect after rebuilding at the same path.")
         }
-        XCTAssertEqual(identity.displayName, "0.4.0+mock.1 · Standard · cccccccc · Dirty build")
+        XCTAssertEqual(identity.displayName, "0.5.0+mock.1 · Standard · cccccccc · Dirty build")
         let refreshed = try await rebuilt.discover()
         XCTAssertEqual(refreshed.engine.gitCommit, identity.gitCommit)
 
@@ -1279,7 +1279,7 @@ final class MockCLITests: XCTestCase {
         let other = try await client.status()
         XCTAssertTrue(other.hasWork)
         let differing = selection.presentation(daemon: other)
-        XCTAssertEqual(differing.status, "Running build · Ready · 0.4.0+mock.1 · Standard · eeeeeeee")
+        XCTAssertEqual(differing.status, "Running build · Ready · 0.5.0+mock.1 · Standard · eeeeeeee")
         XCTAssertEqual(differing.selectedBuild, identity.displayName)
         XCTAssertTrue(differing.hint?.contains("stop the Engine, then start it again") == true)
         let capabilities = try await client.discover()
@@ -1330,7 +1330,7 @@ final class MockCLITests: XCTestCase {
         XCTAssertTrue(checked.shouldRecheck(isBusy: false))
         let rejected = try await EngineSelection.inspect(harness.configuration, session: session)
         XCTAssertNil(rejected.client)
-        XCTAssertTrue(rejected.failure?.localizedDescription.contains("Engine 0.3.x") == true)
+        XCTAssertTrue(rejected.failure?.localizedDescription.contains("Engine 0.3.x, 0.4.x, or 0.5.x") == true)
         XCTAssertFalse(FileManager.default.fileExists(atPath: harness.data.appending(path: "running").path))
         let commands = try String(contentsOf: harness.data.appending(path: "commands"), encoding: .utf8)
         XCTAssertEqual(commands, "--version --json\n")
@@ -1371,7 +1371,7 @@ final class MockCLITests: XCTestCase {
         defer { harness.remove() }
         let client = harness.client
         let version = try await client.version()
-        XCTAssertEqual(version.engineVersion, "0.4.0+mock.1")
+        XCTAssertEqual(version.engineVersion, "0.5.0+mock.1")
         XCTAssertTrue(version.dirty)
         let idle = try await client.status()
         XCTAssertEqual(idle.state, .stopped)

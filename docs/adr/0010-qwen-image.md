@@ -5,12 +5,13 @@ S15 extends [ADR 0009](0009-cached-models.md) for the revision-1
 
 ## Discovery
 
-The five response changes are optional. Accept the tested 0.3.x and
-0.4.x lines, retaining the existing prerelease check for each minor
-and requiring CLI and discovery revision 1. Discover models from the
-Engine. The selected CLI version alone cannot identify the catalog.
-Engine 0.4.0 adds Qwen to the three models available in 0.3.x.
-Earlier development captures retain their original version fields.
+Engine 0.4.0 added optional model license fields to five responses. Engine
+0.5.0 keeps the same revision-1 schemas. Studio 0.5.0 accepts Engine
+`>=0.3.0, <0.6.0` with CLI and discovery revision 1. The existing prerelease
+rule requires a final release for the first patch of each minor line.
+Discover models from Engine inventory. Engine 0.4.0 adds base Qwen to the
+three models available in 0.3.x. Earlier captures retain their original
+version fields.
 
 ## Dimensions
 
@@ -48,8 +49,8 @@ authoritative.
 ## Turbo
 
 The owner approved Turbo as the recommended Qwen model on 2026-12-29.
-List it ahead of base when the Engine advertises both. Engine 0.4.0
-can advertise either catalog. Each revision has its own settings,
+List it ahead of base when the Engine advertises both. Turbo requires
+Engine 0.5.0. Each revision has its own settings,
 history identity, license link and fixed step count. The Turbo command
 uses the publisher's documented `assets/*` exclusion for preview
 images. The base command requests the full snapshot.

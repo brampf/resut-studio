@@ -1,22 +1,20 @@
 # Changelog
 
-## Unreleased
+## 0.5.0 (2026-12-29)
 
-- Studio remembers the exact model revision chosen in the picker or through history recall.
-- Image details hide “Memory while loading” when the measured load-phase allocation is zero.
-- Qwen-Image-2.1 Turbo is the recommended Qwen model when the Engine lists
-  it. Models shows its pinned download command, license and timings.
-  Turbo uses 8 steps. The 40-step model stays available for selection and
-  history recall.
-- Studio uses full models from the shared cache or the private Resut
-  store. The picker lists model names, and size advice uses the memory
-  needed by the full model.
-- Models lists existing private 8-bit and 4-bit files with their sizes and
-  removal actions. If only those files are present, Models offers the
-  standard download or publisher setup.
-- History keeps the precision recorded for each image. Recalling an 8-bit
-  or 4-bit entry restores its settings for the full model and warns that
-  the image can differ.
+[Release notes](docs/validation/0.5.0-release-notes.md) · Source only.
+
+- Supports Engine 0.5.0 and adds Qwen-Image-2.1 Turbo, the recommended
+  Qwen model. Turbo uses eight fixed steps. Both Qwen models are for
+  research and evaluation only.
+- Studio remembers the exact model revision chosen in the picker or
+  recalled from history.
+- Studio generates with full models (BF16). Models lists older private
+  8-bit and 4-bit files for removal. History retains their recorded
+  precision and warns that recalling their settings in BF16 can give
+  a different image.
+- Image details hide the load-phase memory row when its measured value
+  is zero. Technical Details retains the measurement.
 
 ## 0.4.0 (2026-12-29)
 

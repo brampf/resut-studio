@@ -497,3 +497,36 @@ d9d815792ae673d75bfc5d97ea9d2017ea2420f2c64a93fc4a001bae933e3f83  docs/validatio
   zero failures. Both schemes passed build-for-testing with `-jobs 5`.
   Verification used in-memory preferences and synthetic fixtures. UI tests
   were built only.
+
+## 2026-12-29 · Studio 0.5.0 release candidate
+
+- Role IMPLEMENTATION, branch `release/0.5.0` from `3fa6bee`. Used the
+  owner’s Engine 0.5.0 handoff and release authorization, Studio’s history
+  since `v0.4.0`, project instructions, README, changelog, plan, design,
+  requirements, ADRs, notices, provenance, source, tests and the S4, S6
+  and S15 validation records.
+- Read only the Engine’s public README CLI material and public schemas
+  from the release checkout. All 21 revision-1 schemas matched Studio’s
+  retained copies. All 44 digests in
+  [SOURCE.md](../../tests/fixtures/engine/v1/SOURCE.md) matched.
+- No Engine executable, Engine implementation, third-party target source
+  or research corpus was accessed. No exposure reported.
+- Used isolated mock data for tests and the adapted layout probe. See the
+  [release checks](../../PLAN.md#studio-050-release).
+
+Public Engine input SHA-256 values:
+
+```text
+0b5473ae082e45dc5d14a7502640bb20cf442882df329f1adff9c62088f8404d  README.md
+e2ac3623f39a29df52c96f9725ad7bb293fe451a196b32625e2882fa51a1e17e  schemas/README.md
+```
+
+## 2026-12-29 · Studio 0.5.0 release review follow-up
+
+- Role IMPLEMENTATION, branch `release/0.5.0` from `4ffb337`. Used Claude’s
+  two review findings, the repository instructions,
+  README, PLAN, release notes, Studio model selection code, the mock CLI,
+  the two affected tests and the S4, S6 and S15 verification procedures.
+- No new Engine inputs or research handoff. No Engine executable, Engine
+  implementation, third-party target source or research corpus accessed.
+  No exposure reported.

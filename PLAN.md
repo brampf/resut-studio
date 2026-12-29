@@ -2,8 +2,9 @@
 
 Requirements: [docs/requirements/Resut_Studio_Requirements.md](docs/requirements/Resut_Studio_Requirements.md).
 Roles and review flow: [AGENTS.md](AGENTS.md). Engine interface baseline:
-`brampf/resut-engine` 0.4.0 candidate at `6d1c2ea`, identified by the
-[public contract hashes](tests/fixtures/engine/v1/SOURCE.md).
+`brampf/resut-engine` 0.5.0, with CLI, IPC and discovery
+revision 1 and unchanged [public contract hashes](tests/fixtures/engine/v1/SOURCE.md)
+from the 0.4.0 baseline at `6d1c2ea`.
 S11 used P4 at `bf39ec3` with its public `schemas/v1` and
 fixtures. S9 used the release’s public model management CLI at `5915b77`.
 Earlier milestones used the G10 part A baseline `af6d603`.
@@ -27,7 +28,8 @@ The user decisions at the end only block the milestones named there.
 - E4 allowed a store to hold multiple precisions in Engine 0.3 and 0.4: BF16
   (`reference`/`bf16`), 8-bit (`optimized`/`u8`) and 4-bit (`optimized`/`u4`).
   S16 uses the profile and limits supplied for BF16 and lists private files
-  for removal. Choosing a store stays the advanced environment setting.
+  for removal. Engine 0.5.0 retires reduced-precision creation and generation.
+  Choosing a store stays the advanced environment setting.
 - Optional build variants (Minimal, Standard, Observable, Research) and the read-only
   `resut-mcp` exist. Studio needs neither; essential job events exist in every build.
 
@@ -80,7 +82,7 @@ reads the Engine's private store.
    a trust problem.
 2. **Check.** Before submitting any work, Studio runs `resut --version --json` (build
    identity) and `resut capabilities --json`, and checks them against its declared range.
-   The supported Engine lines are 0.3.x and 0.4.x, CLI revision 1 and discovery revision 1
+   Studio supports Engine `>=0.3.0, <0.6.0`, CLI revision 1 and discovery revision 1
    (ADR 0001). If either is out of range, Studio reports the Engine as incompatible and
    names both versions (UI-002). Builds with `dirty: true` are accepted for development
    but marked as such.
@@ -779,8 +781,7 @@ does not depend on Engine internals for any of them.
 
 - **Status** `done`, merged on 2026-12-29 through `release/0.4.0`
   (`4f3c04f`) into `main` and tagged `v0.4.0`. Candidate `ecb3d70`.
-  Claude coordinates, commits and reviews the source-only Studio 0.4.0
-  candidate. See the [release notes](docs/validation/S15-release-notes.md).
+  See the [0.4.0 release notes](docs/validation/S15-release-notes.md).
 - **Compatibility** Qwen requires Engine 0.4.0. Engine 0.3.x remains
   supported with its three models. CLI and discovery stay at revision 1.
 - **Scope** Studio 0.4.0 includes
@@ -807,7 +808,6 @@ does not depend on Engine internals for any of them.
 - **Merge check** The merged tree equals the reviewed branch. All 93
   offline tests, the Release and UI test builds and the window layout
   check passed on it.
-- **Open** The owner’s publication decision.
 
 ## S16 — Full models only
 
@@ -817,7 +817,8 @@ does not depend on Engine internals for any of them.
   2026-12-29 (“Ja, entfernen”). [ADR 0011](docs/adr/0011-full-models-only.md)
   records BF16-only generation, the memory tradeoff and the owner’s
   follow-up decision for the Engine (E7) and Benchmark. Engine 0.3 and
-  0.4 can still create smaller versions. Later Engines only list and remove them.
+  0.4 can still create smaller versions through the CLI. Engine 0.5.0
+  retains inventory and removal.
 - **Acceptance** Mixed and reduced-only mock inventory, explicit BF16
   requests with its memory limits, targeted private removal, history
   recall and legacy saved choices. Later Engine error-state leftovers keep
@@ -871,7 +872,8 @@ an older history entry with the recall notice and Details.
 - **Decision** The owner approved Turbo as the recommended Qwen model on
   2026-12-29. The base model keeps its 40 steps and revision-specific
   settings and history. Studio uses the reported catalog, including on
-  Engine 0.4.0 builds that offer only base. See [ADR 0010](docs/adr/0010-qwen-image.md#turbo).
+  Engine 0.4.0 with base Qwen. Turbo requires Engine 0.5.0. See
+  [ADR 0010](docs/adr/0010-qwen-image.md#turbo).
 - **Evidence** Turbo took 14 s at 640 × 640, 36–37 s at 1024 × 1024 and
   about 174 s at 2048 × 2048 on the reference M5 Pro with 64 GB. The four
   earlier-loader sizes are shown as upper estimates, rounded upward to
@@ -928,6 +930,41 @@ done
   Turbo result’s Technical Details. The history scene selects the base
   revision. Open **More Options** to see its 40 fixed steps.
 
+## Studio 0.5.0 release
+
+- **Status** `done`, merged on 2026-12-29 through `release/0.5.0` into
+  `main` and tagged `v0.5.0`. **Code candidate** `478a3da`. The branch also includes the release documentation and the
+  test-only review follow-up.
+- **Authorization** On 2026-12-29 the owner authorized the source-only
+  Studio 0.5.0 release with Engine 0.5.0, merge to `main` and tag `v0.5.0`.
+  Claude reviewed the changes since `v0.4.0` and owns the final checks,
+  merge and tag. See [release notes](docs/validation/0.5.0-release-notes.md).
+- **Contract tier** All 21 public revision-1 schemas match the Engine
+  0.5.0 candidate byte for byte. All 44 recorded schema and fixture
+  hashes passed.
+- **Review follow-up** The cached-model check requires base Qwen on
+  Engine 0.4.x and 0.5.x, and Qwen Turbo on 0.5.x. The tracked window
+  layout probe selects models through `chooseModel`.
+- **CPU tier** On the test-only follow-up, direct XCTest reported 108 tests.
+  All 37 core and 69 mock tests passed. Both real-Engine opt-ins skipped,
+  with zero failures.
+  The original candidate’s ordinary `xcodebuild test` hit the macro loader
+  failure. After the [in-process build](docs/validation/S4-source-engine.md#commands),
+  `test-without-building` was denied access to `com.apple.testmanagerd.control`.
+  See the [direct XCTest route](docs/validation/S6-qualification.md#checks-run).
+- **Build tier** Both schemes passed `build-for-testing` again on the
+  test-only follow-up with Xcode 27.3 (27C47), arm64, `-jobs 5` and the
+  in-process flags. Products are under `build/DerivedData`.
+- **Layout tier** The repaired `tools/check-window-layout.sh` probe passed
+  all 11 mock states at both window sizes (1180 × 760 and 780 × 560).
+- **Documentation checks** All repository-local links and anchors in the
+  changed Markdown resolved. Public dependency and publisher links
+  returned HTTP 200. Private Engine links returned HTTP 404 without
+  credentials. The 0.5.0 README anchors exist in the Engine checkout.
+- **Release checks** Claude’s [final checks](docs/validation/0.5.0-release-notes.md#release-verification)
+  passed on `843dcc5`, including all five models with Engine 0.5.0.
+  UI automation and VoiceOver listening did not run for this version.
+
 ## Decisions for the user
 
 Only product and identity choices. Each has a recommendation. Everything technical is
@@ -939,16 +976,11 @@ decided above.
 | U1 | Signing intent: Apple Developer ID or unsigned (OD-13) | **Closed 2026-12-18:** source only, no Developer ID. | None |
 | U2 | Authorize generating signing keys | **Closed 2026-12-18:** no keys; nothing is signed or updated in the app. | None |
 | U3 | Final icon and legal name review (OD-01) | **Decided 2026-12-18:** keep the name Resut after a web, app store and TMview search, without formal trademark clearance. The icon is the papercut eyelid in `tools/app-icon.swift`. | Publication |
-| U4 | When to make repositories public and publish v0.4.0 | Keep private until the user approves publication. | Publication |
+| U4 | When to make repositories public and publish the source releases | Keep private until the user approves publication. | Publication |
 | U5 | Model setup inside Studio (import/convert UI), or CLI only | **Closed 2026-12-19:** S9 model setup in Studio approved before first public release. | None |
 | U6 | Approve the proposed Engine follow-ups and their order | E3 approved and done 2026-12-14. E2 approved and planned 2026-12-14 (plain Ed25519, fixture-only test keys; production key at G10); retired 2026-12-18. E1 remains deferred. | S2 preflight, S3 |
 | U7 | Release Studio as source only, like the Engine, or as an app download | **Decided 2026-12-18: source only.** | None |
 
 ## Next action
 
-No milestone is open. Publication remains a separate decision.
-
-On 2026-12-29 the owner authorized the `v0.3.0` and `v0.4.0` tags. They
-precede publication because hosted checks run only while the repository
-is public. The tags rest on local checks. Publication remains with the
-owner (U4).
+No milestone is open. Publication remains with the owner (U4).

@@ -2,8 +2,10 @@
 
 The 21 schemas match Resut Engine’s public `schemas/v1` at
 [`6d1c2ea`](https://github.com/brampf/resut-engine/tree/6d1c2ea8d74cafda234cc6dbddec386e1e0f8a00/schemas/v1),
-verified on 2026-12-29. Engine 0.4.0 adds an optional model license to
-five response schemas.
+the schema baseline for Engine 0.4.0. That release added an optional model
+license to five response schemas. The 21 public revision-1 schemas were
+compared byte for byte with the Engine 0.5.0 release candidate on
+2026-12-29. All matched. CLI, IPC and discovery remain at revision 1.
 
 The 21 labelled fixture files retain the examples from the earlier
 [`bb9fe9f` pin](https://github.com/brampf/resut-engine/tree/bb9fe9fb4c619c94a1dcae49567a079cc765fba7/schemas/fixtures).

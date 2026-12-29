@@ -44,7 +44,12 @@ caption about detail towards the right or bottom edge.
 The model menu lists ready models by name. Size, steps, guidance
 and seed options belong to the selected model revision. A fixed step count
 is a value in More Options. Guidance appears only when supported. Switching
-models retains the typed prompt. Unavailable history models restore the
+models retains the typed prompt. The picker and deliberate history recall
+save the exact model revision. Automatically reloading a history image
+preserves the active and saved models. On launch, restore the saved revision
+when the first ready models arrive if it is ready and prompt editing has yet
+to begin. Otherwise keep a ready fallback selected and retain the saved
+revision for the next launch. Unavailable history models restore the
 prompt without applying their controls to another model.
 
 The model picker’s help repeats the observation at the top of each model’s entry.
@@ -56,7 +61,7 @@ FLUX 3 adds a short caption below the prompt. Its help uses the live token
 limit when supplied. Errors above the prompt retain the Engine’s counts
 and size details. The canvas keeps the stage, progress and elapsed clock
 during long jobs. Cancel stays in the prompt bar. Viewing history during
-a run keeps the stage and clock there too. No finish time is predicted.
+a run keeps the stage and clock there too. S15 adds a drawing-only estimate.
 
 ## S13 cached models
 
@@ -138,7 +143,7 @@ the S12 defaults for switching between grids and the progress display.
   Qwen is selected, including selection from history. This is information,
   with no acceptance action or stored consent. A missing snapshot and
   **Add from Link** ask the user to read the terms first, then offer a
-  selectable command for the entire revision and **Copy Command**.
+  selectable command for the pinned files and **Copy Command**.
   Keep the full inspection diagnostic available without repeating the
   instructions on the face of the card.
 - Use the selected grid for each axis. The 16:9 family includes 1280 × 736
@@ -221,6 +226,7 @@ above the prompt that using the full model can give a different image.
 ## S17 Qwen-Image-2.1 Turbo
 
 The owner approved Turbo as the recommended Qwen model on 2026-12-29.
+Turbo requires Engine 0.5.0. Engine 0.4.x offers base Qwen.
 List it ahead of base within the Engine catalog in Models, the picker
 and Add from Link. The Turbo card gives a short recommendation and the
 base card explains its slower 40-step run. Use the same S15 layout, terms
@@ -233,4 +239,6 @@ More Options shows **8 (fixed)** for Turbo. The prompt bar names the
 selected model in size adjustments. The drawing estimate uses the
 reported step total, and Technical Details shows the recorded model
 and steps. Recalling a base history entry requires the base revision.
+Hide **Memory while loading** in Details when the measured value is zero.
+Keep the exact measurement in Technical Details.
 [S17 DEBUG review scenes](PLAN.md#s17-debug-review-scenes)
