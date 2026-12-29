@@ -180,11 +180,16 @@ disappears. Saved history remains available.
 
 ## Generate an image
 
-1. Enter a prompt, select a model and a ready version in **Model**,
+1. Enter a prompt, select a ready model in **Model**,
    and click **Create** or press Return or Command-Return. Option-Return adds a
    line. Create starts a stopped Engine and checks its available models
    before submitting. You can write a prompt while Studio verifies the models
    for the first time. **Settings → Engine** also offers Start and Stop.
+   Studio remembers the exact model revision you choose or recall from history.
+   When the first ready models appear after launch, Studio restores that choice
+   if it is ready and you have yet to start a prompt. Otherwise, Studio selects
+   the first ready model and keeps your saved choice for the next launch. The
+   fallback stays selected while it remains ready.
 2. Open **Aspect ratio and size** for presets, custom pixels or the swap
    control. Compatible Engine builds offer **QHD** at 2560 × 1440 and
    1440 × 2560. Studio blocks sizes above the model’s advertised pixel

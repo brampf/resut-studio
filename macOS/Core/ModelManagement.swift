@@ -373,6 +373,28 @@ public struct ModelSelection: Equatable, Sendable {
             notice = nil
         }
     }
+
+    public struct Startup {
+        private var rememberedID: String?
+
+        public init(rememberedID: String?) {
+            self.rememberedID = rememberedID
+        }
+
+        public mutating func cancel() {
+            rememberedID = nil
+        }
+
+        public mutating func resolve(previousID: String?, models: [ModelCapability]) -> ModelSelection {
+            let readyRememberedID = rememberedID.flatMap { id in
+                models.first { $0.id == id && $0.canGenerate }?.id
+            }
+            let selection = ModelSelection(previousID: previousID ?? readyRememberedID, models: models)
+            // An empty or entirely unready inventory leaves startup restoration pending.
+            if selection.id != nil { cancel() }
+            return selection
+        }
+    }
 }
 
 public enum ModelRemoval: Sendable {

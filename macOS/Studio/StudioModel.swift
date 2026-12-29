@@ -210,7 +210,8 @@ final class StudioModel {
     var confirmStop = false
     var confirmClearHistory = false
 
-    var modelID: String? {
+    private var startupModelSelection: ModelSelection.Startup
+    private(set) var modelID: String? {
         didSet {
             guard oldValue != modelID, let model = selectedModel, model.id == modelID else { return }
             modelNotice = nil
@@ -225,7 +226,18 @@ final class StudioModel {
         }
     }
 
-    var prompt = ""
+    func chooseModel(_ id: String) {
+        guard availableModels.contains(where: { $0.id == id && $0.canGenerate }) else { return }
+        startupModelSelection.cancel()
+        modelID = id
+        preferences.saveModelChoice(id)
+    }
+
+    var prompt = "" {
+        didSet {
+            if !prompt.isEmpty { startupModelSelection.cancel() }
+        }
+    }
     var settings = ModelSettings() {
         didSet {
             if settings.width != oldValue.width || settings.height != oldValue.height { sizeNotice = nil }
@@ -290,6 +302,7 @@ final class StudioModel {
         let reviewProfile: String? = nil
         preferences = Preferences()
         #endif
+        startupModelSelection = ModelSelection.Startup(rememberedID: preferences.lastChosenModelID)
         do {
             let root: URL
             if let reviewProfile {
@@ -725,16 +738,24 @@ final class StudioModel {
         imagePrecision = nil
     }
 
-    func selectHistory(_ id: UUID?, reopen: Bool = false) async {
+    enum HistoryAction { case select, openFullImage, reloadImage }
+
+    func selectHistory(_ id: UUID?, action: HistoryAction = .select) async {
         guard let id else { if selectedHistory != nil { newImage() }; return }
         guard let entry = history.first(where: { $0.id == id }),
-              reopen || entry.id != imageSelection.historyID else { return }
+              action != .select || entry.id != imageSelection.historyID,
+              action != .reloadImage || (entry.id == imageSelection.historyID && !openingHistory) else { return }
         let previous = output
+        let previousNotice = historyRestoreNotice
         imageSelection.select(id)
         let revision = imageSelection.revision
         clearOutput()
         clearError()
-        restore(entry)
+        if action == .reloadImage {
+            historyRestoreNotice = previousNotice
+        } else {
+            restore(entry)
+        }
         guard entry.jobID != nil else { return }
         guard let client, daemon?.state == .ready else {
             historyImageState = .engineStopped
@@ -781,7 +802,7 @@ final class StudioModel {
             openingHistory = false
         }
         guard daemon?.state == .ready else { return }
-        await selectHistory(id, reopen: true)
+        await selectHistory(id, action: .openFullImage)
     }
 
     func useDisplayedSettings() {
@@ -796,7 +817,7 @@ final class StudioModel {
             historyRestoreNotice = "This model is unavailable. Only the prompt was restored."
             return
         }
-        modelID = id
+        chooseModel(id)
         var values = settings
         values.width = String(effective.width)
         values.height = String(effective.height)
@@ -908,7 +929,7 @@ final class StudioModel {
             historyRestoreNotice = "This model is unavailable. Only the prompt was restored."
             return
         }
-        modelID = restored.model.id
+        chooseModel(restored.model.id)
         settings = restored.settings
         showRestorationChanges(restored.skipped, model: restored.model, notice: restored.notice)
     }
@@ -952,7 +973,7 @@ final class StudioModel {
         let wasStopped = capabilities == nil
         capabilities = live
         models.receive(rows)
-        let selection = ModelSelection(previousID: modelID, models: availableModels)
+        let selection = startupModelSelection.resolve(previousID: modelID, models: availableModels)
         if let model = selectedModel, wasStopped, live != nil {
             var values = settings
             let changed = values.reconcile(with: model, live: true)

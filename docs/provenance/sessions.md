@@ -483,3 +483,17 @@ d9d815792ae673d75bfc5d97ea9d2017ea2420f2c64a93fc4a001bae933e3f83  docs/validatio
   The in-process test build passed with `-jobs 5`. Direct XCTest reproduced
   the regression before the fix, then passed 37 core and 63 mock tests with
   two real-Engine opt-ins skipped and zero failures.
+
+## 2026-12-29 · Remember model selection
+
+- Role IMPLEMENTATION, branch `fix/remember-model`. Used the owner's approval,
+  repository instructions, README, PLAN, DESIGN, UI-015, Studio and Core source
+  and tests, and the S4 and S6 test procedures.
+- No research handoff or new Engine inputs. No Engine implementation,
+  third-party target source or research corpus read. No exposure reported.
+- The normal Xcode test action hit the Swift macro loader and then the test
+  service sandbox restriction with the documented in-process flags. Direct
+  XCTest reported 108 tests, 106 passed, two real-Engine opt-ins skipped and
+  zero failures. Both schemes passed build-for-testing with `-jobs 5`.
+  Verification used in-memory preferences and synthetic fixtures. UI tests
+  were built only.

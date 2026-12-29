@@ -33,7 +33,7 @@ struct StudioWindow: View {
         .onChange(of: studio.daemon?.state) { _, state in
             if state == .ready, studio.historyImageState == .engineStopped, !studio.openingHistory,
                let id = studio.imageSelection.historyID {
-                Task { await studio.selectHistory(id, reopen: true) }
+                Task { await studio.selectHistory(id, action: .reloadImage) }
             }
         }
         .focusedSceneValue(\.studioDetails, $details)

@@ -1808,6 +1808,104 @@ final class MockCLITests: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: cli), originalCLI)
     }
 
+    func testStartupRestoresExactSavedModelAfterEmptyInventory() {
+        let defaults = MemoryDefaults()
+        let first = selectionModel(revision: "first")
+        let chosen = selectionModel(revision: "chosen")
+        Preferences(defaults: defaults).saveModelChoice(chosen.id)
+        let reopened = Preferences(defaults: defaults)
+        var startup = ModelSelection.Startup(rememberedID: reopened.lastChosenModelID)
+
+        XCTAssertEqual(reopened.lastChosenModelID, "example/model@chosen")
+        XCTAssertNil(startup.resolve(previousID: nil, models: []).id)
+        XCTAssertEqual(reopened.lastChosenModelID, chosen.id)
+        XCTAssertEqual(startup.resolve(previousID: nil, models: [first, chosen]).id, chosen.id)
+    }
+
+    func testUnavailableSavedModelFallsBackAndStaysSavedForNextLaunch() {
+        let preferences = Preferences(defaults: MemoryDefaults())
+        let first = selectionModel(revision: "first")
+        let chosen = selectionModel(revision: "chosen")
+        let incomplete = selectionModel(revision: "chosen", state: "error")
+        preferences.saveModelChoice(chosen.id)
+
+        for inventory in [[first], [incomplete, first]] {
+            var startup = ModelSelection.Startup(rememberedID: preferences.lastChosenModelID)
+            let fallback = startup.resolve(previousID: nil, models: inventory)
+            XCTAssertEqual(fallback.id, first.id)
+            XCTAssertEqual(startup.resolve(previousID: fallback.id, models: [chosen, first]).id, first.id)
+            // Even another empty inventory does not reopen startup restoration.
+            XCTAssertNil(startup.resolve(previousID: fallback.id, models: []).id)
+            XCTAssertEqual(startup.resolve(previousID: nil, models: [first, chosen]).id, first.id)
+            XCTAssertEqual(preferences.lastChosenModelID, chosen.id)
+        }
+
+        var nextLaunch = ModelSelection.Startup(rememberedID: preferences.lastChosenModelID)
+        XCTAssertEqual(nextLaunch.resolve(previousID: nil, models: [first, chosen]).id, chosen.id)
+    }
+
+    func testExplicitChoiceReplacesSavedModelEvenWhenItIsAlreadyTheFallback() {
+        let defaults = MemoryDefaults()
+        let preferences = Preferences(defaults: defaults)
+        let first = selectionModel(revision: "first")
+        let chosen = selectionModel(revision: "chosen")
+        preferences.saveModelChoice(chosen.id)
+        var startup = ModelSelection.Startup(rememberedID: preferences.lastChosenModelID)
+        XCTAssertEqual(startup.resolve(previousID: nil, models: [first]).id, first.id)
+
+        preferences.saveModelChoice(first.id)
+        let reopened = Preferences(defaults: defaults)
+        XCTAssertEqual(reopened.lastChosenModelID, first.id)
+        var nextLaunch = ModelSelection.Startup(rememberedID: reopened.lastChosenModelID)
+        XCTAssertEqual(nextLaunch.resolve(previousID: nil, models: [chosen, first]).id, first.id)
+    }
+
+    func testUnknownSavedModelUsesTheFirstReadyModelWithoutANotice() {
+        let preferences = Preferences(defaults: MemoryDefaults())
+        let first = selectionModel(revision: "first")
+        let unknown = "example/model@unknown"
+        preferences.saveModelChoice(unknown)
+        var startup = ModelSelection.Startup(rememberedID: preferences.lastChosenModelID)
+
+        let selection = startup.resolve(previousID: nil, models: [first])
+        XCTAssertEqual(selection.id, first.id)
+        XCTAssertNil(selection.notice)
+        XCTAssertEqual(preferences.lastChosenModelID, unknown)
+    }
+
+    func testFirstLaunchUsesTheFirstReadyModelWithoutSavingIt() {
+        let preferences = Preferences(defaults: MemoryDefaults())
+        let incomplete = selectionModel(revision: "incomplete", state: "error")
+        let first = selectionModel(revision: "first")
+        var startup = ModelSelection.Startup(rememberedID: preferences.lastChosenModelID)
+
+        XCTAssertNil(startup.resolve(previousID: nil, models: [incomplete]).id)
+        XCTAssertEqual(startup.resolve(previousID: nil, models: [incomplete, first]).id, first.id)
+        XCTAssertNil(preferences.lastChosenModelID)
+    }
+
+    func testDraftingBeforeInventoryEndsStartupRestorationWithoutForgettingChoice() {
+        let preferences = Preferences(defaults: MemoryDefaults())
+        let first = selectionModel(revision: "first")
+        let chosen = selectionModel(revision: "chosen")
+        preferences.saveModelChoice(chosen.id)
+        var startup = ModelSelection.Startup(rememberedID: preferences.lastChosenModelID)
+        XCTAssertNil(startup.resolve(previousID: nil, models: []).id)
+
+        startup.cancel()
+        XCTAssertEqual(startup.resolve(previousID: nil, models: [first, chosen]).id, first.id)
+        XCTAssertEqual(preferences.lastChosenModelID, chosen.id)
+    }
+
+    private func selectionModel(revision: String, state: String = "available") -> ModelCapability {
+        let version = InstalledPrecision(source: .cache, precision: "bf16", profile: "reference",
+                                         state: state, storeBytes: 0, admissibleMaxSquare: nil)
+        let row = StoreModel(model: "example/model", revision: revision, state: state, storeBytes: 0,
+                             cacheBytes: 32, installedPrecisions: [version], originalBytes: nil, partialBytes: nil,
+                             license: nil)
+        return ModelCapability.whileStopped(row)
+    }
+
     func testExportUsesPhysicalPathWithSymlinkedSessionParent() async throws {
         let harness = try Harness()
         defer { harness.remove() }
