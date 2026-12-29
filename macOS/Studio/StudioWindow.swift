@@ -16,12 +16,7 @@ struct StudioWindow: View {
             HistorySidebar(studio: studio)
                 .navigationSplitViewColumnWidth(min: 200, ideal: 248, max: 300)
         } detail: {
-            StudioCanvas(studio: studio, compact: compact)
-                .safeAreaBar(edge: .bottom, spacing: 0) {
-                    if !studio.needsEngine && (!studio.needsModel || studio.generating || studio.selectedHistory != nil || studio.image != nil) {
-                        PromptBar(studio: studio)
-                    }
-                }
+            StudioDetail(studio: studio, compact: compact)
                 .navigationTitle(title)
                 .navigationSubtitle(subtitle)
                 .toolbar { toolbar }
@@ -86,6 +81,7 @@ struct StudioWindow: View {
         case .failed: return "Model check needed"
         case .idle: break
         }
+        if studio.cancelling { return "Cancelling…" }
         if studio.generating, studio.imageSelection.historyID == nil { return "Creating image" }
         if studio.generating { return "Creating another image" }
         if studio.openingHistory { return "Opening image…" }
@@ -122,6 +118,40 @@ struct StudioWindow: View {
             Button("Details", systemImage: "info.circle") { details.toggle() }
                 .help(details ? "Hide Details" : "Show Details")
                 .accessibilityValue(details ? "Shown" : "Hidden")
+        }
+    }
+}
+
+/// The split view probes the detail at zero width. Only the allocated viewport
+/// should determine how tall the canvas and its wrapping prompt bar can be.
+struct StudioDetail: View {
+    let studio: StudioModel
+    let compact: Bool
+
+    var body: some View {
+        GeometryReader { viewport in
+            StudioCanvas(studio: studio, compact: compact)
+                .safeAreaBar(edge: .bottom, spacing: 0) {
+                    if !studio.needsEngine && (!studio.needsModel || studio.generating || studio.selectedHistory != nil || studio.image != nil) {
+                        // Use the bar's natural height at the actual width. Reserve room
+                        // for the canvas even if a diagnostic spans many lines.
+                        ScrollView { PromptBar(studio: studio) }
+                            .scrollBounceBehavior(.basedOnSize)
+                            .frame(maxHeight: viewport.size.height * 0.6)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+        }
+    }
+}
+
+extension Image {
+    /// AppKit can use a menu button's native image description as its AX label.
+    init(menuSymbol symbol: String, title: String) {
+        if let image = NSImage(systemSymbolName: symbol, accessibilityDescription: title) {
+            self.init(nsImage: image)
+        } else {
+            self.init(systemName: symbol)
         }
     }
 }

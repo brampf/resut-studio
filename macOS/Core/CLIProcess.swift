@@ -115,12 +115,15 @@ extension StructuredError {
         if context.supportedModels != nil {
             return "The model source is outside the Engine’s catalog. Select a supported repository and revision in Models."
         }
+        if code == .integrityFailed, let file = context.field {
+            return "The Engine couldn’t verify \(file). Check the Engine’s diagnostics."
+        }
         return switch code {
         case .invalidInput: "The Engine rejected the request. Check the generation settings or the file destination."
         case .unsafePath: "The Engine rejected a file path. Choose a directory you own and use its physical path."
         case .unsupportedField: "The Engine doesn’t support a request field. Refresh Engine capabilities and review the generation settings."
         case .unsupportedCapability: "The Engine doesn’t support this model or mode. Refresh capabilities and select an available model."
-        case .incompatibleVersion: "This Engine interface is incompatible. Choose an Engine 0.3.x CLI with revision 1 in Settings."
+        case .incompatibleVersion: "This Engine interface is incompatible. Choose an Engine 0.3.x or 0.4.x CLI with revision 1 in Settings."
         case .unavailable: "The Engine is unavailable. Check its status and wait for any active work to finish."
         case .notFound: "The Engine couldn’t find the requested image or model. Check its status."
         case .permissionDenied: "The Engine denied access. Check ownership and write access for the configured paths or export destination."

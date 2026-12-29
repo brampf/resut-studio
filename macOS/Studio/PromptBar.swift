@@ -24,6 +24,17 @@ struct PromptBar: View {
                             if studio.canCreate { Task { await studio.generate() } }
                         }
                     }
+                if let model = studio.selectedModel, model.isQwen {
+                    HStack(spacing: 5) {
+                        Text(ModelInformation.qwen.imageUse).fontWeight(.medium)
+                        Link("Read terms", destination: ModelInformation.qwen.licenseURL)
+                            .accessibilityLabel("Read the Qwen Research License Agreement")
+                    }
+                    .font(.callout)
+                    .help(model.license ?? ModelInformation.qwen.licenseTitle)
+                } else if let notice = studio.selectedModel?.license {
+                    Text(notice).font(.caption)
+                }
                 if let hint = studio.selectedModel?.promptHint, !studio.generating {
                     Text(hint).font(.caption).foregroundStyle(.secondary)
                         .help(studio.selectedModel?.maxPromptTokens.map {
@@ -36,7 +47,7 @@ struct PromptBar: View {
                     optionsButton
                     Spacer(minLength: 0)
                     if studio.generating {
-                        Button("Cancel") { Task { await studio.cancel() } }
+                        Button(studio.cancelling ? "Cancelling…" : "Cancel") { Task { await studio.cancel() } }
                             .disabled(!studio.canCancel)
                     } else {
                         Button("Create") { Task { await studio.generate() } }
@@ -49,9 +60,15 @@ struct PromptBar: View {
                 .controlSize(.small)
                 if studio.generating, !studio.showingCreation, let start = studio.startedAt {
                     TimelineView(.periodic(from: .now, by: 1)) { _ in
-                        Text("\(studio.message ?? "Creating image…") · Elapsed \(studioDuration(start.duration(to: .now)))")
+                        Text([studio.stageLabel, studio.stepLabel, "Elapsed \(studioDuration(start.duration(to: .now)))", studio.remainingTime]
+                            .compactMap { $0 }.joined(separator: " · "))
                             .font(.caption).monospacedDigit().foregroundStyle(.secondary)
+                            .help(studio.remainingTime == nil ? "" : StepEstimate.hint)
+                            .accessibilityHint(studio.remainingTime == nil ? "" : StepEstimate.hint)
                     }
+                }
+                if let notice = studio.sizeNotice {
+                    Text(notice).font(.callout)
                 }
                 if let notice = studio.modelNotice {
                     Text(notice).font(.callout.weight(.medium))
@@ -153,7 +170,9 @@ struct PromptBar: View {
         Menu { modelItems } label: {
             Label {
                 Text(modelLabel).lineLimit(1).truncationMode(.tail)
-            } icon: { Image(systemName: "cube") }
+            } icon: {
+                Image(menuSymbol: "cube", title: "Model").accessibilityHidden(true)
+            }
             .foregroundStyle(promptControlColor)
         }
         .menuStyle(.borderlessButton)
@@ -221,7 +240,16 @@ struct PromptBar: View {
         })
     }
 
+    private var sizeCorrection: (width: Int, height: Int)? {
+        guard let model = studio.selectedModel, studio.capabilities != nil || model.isQwen,
+              let width = Int(studio.settings.width), let height = Int(studio.settings.height),
+              !model.allowsSize(width: width, height: height) else { return nil }
+        return model.fittedSize(width: width, height: height)
+    }
+
     private var sizePanel: some View {
+        let correction = sizeCorrection
+        let suggested = presets.first { $0.width == correction?.width && $0.height == correction?.height }
         let ratios = ["1:1", "4:3", "3:4", "3:2", "2:3", "16:9", "9:16"].filter { ratio in
             presets.contains { $0.ratio == ratio }
         }
@@ -247,7 +275,7 @@ struct PromptBar: View {
             }
             Text("Size").font(.headline)
             HStack(spacing: 5) {
-                ForEach(presets.filter { $0.ratio == (preset?.ratio ?? "1:1") }) { choice in
+                ForEach(presets.filter { $0.ratio == (preset?.ratio ?? suggested?.ratio ?? "1:1") }) { choice in
                     Button(["Small": "S", "Medium": "M", "Large": "L", "Extra large": "XL"][choice.name] ?? choice.name) {
                         apply(choice)
                     }
@@ -268,10 +296,17 @@ struct PromptBar: View {
                 }
                 .labelStyle(.iconOnly)
                 .accessibilityLabel("Swap width and height")
+                .disabled(!canSwap)
             }
             if let model = studio.selectedModel, preset == nil {
-                Text(verbatim: "Width \(model.width.min)–\(model.width.max), height \(model.height.min)–\(model.height.max). Use increments of \(model.width.multipleOf) × \(model.height.multipleOf).")
-                    .font(.caption).foregroundStyle(.secondary)
+                Text(model.dimensionHint).font(.caption).foregroundStyle(.secondary)
+                if let size = correction {
+                    Button("Use \(String(size.width)) × \(String(size.height))") {
+                        endEditing()
+                        studio.settings.width = String(size.width)
+                        studio.settings.height = String(size.height)
+                    }
+                }
             }
             if let message = studio.imageAreaValidationMessage {
                 Label(message, systemImage: "exclamationmark.triangle")
@@ -288,6 +323,12 @@ struct PromptBar: View {
         .textFieldStyle(.roundedBorder)
         .padding(14)
         .frame(width: 335)
+    }
+
+    private var canSwap: Bool {
+        guard let model = studio.selectedModel, let width = Int(studio.settings.width), let height = Int(studio.settings.height) else { return false }
+        if studio.capabilities == nil && !model.isQwen { return studio.validationMessage == nil }
+        return model.allowsSize(width: height, height: width)
     }
 
     private func ratioShape(_ ratio: String) -> some View {
@@ -313,6 +354,7 @@ struct PromptBar: View {
                     .accessibilityLabel("Guidance")
             }
             Toggle("Keep the same seed", isOn: $studio.settings.lockSeed)
+                .accessibilityLabel("Keep the same seed")
             if studio.settings.lockSeed {
                 TextField("Seed", text: $studio.settings.seed).accessibilityLabel("Seed")
                 if studio.selectedModel?.model.lowercased() == CatalogModel.flux3 {

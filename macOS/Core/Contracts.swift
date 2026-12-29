@@ -69,8 +69,8 @@ public struct BuildIdentity: Codable, Sendable {
         let base = engineVersion.split(separator: "+", maxSplits: 1)[0].split(separator: "-", maxSplits: 1)
         let version = base[0].split(separator: ".")
         guard Wire.matches(engineVersion, Self.semver), version.count == 3,
-              version[0] == "0", version[1] == "3", version[2] != "0" || base.count == 1 else {
-            throw EngineFailure.incompatible("Found Engine \(engineVersion). Studio works with Engine 0.3.x. Choose a supported resut build.")
+              version[0] == "0", ["3", "4"].contains(version[1]), version[2] != "0" || base.count == 1 else {
+            throw EngineFailure.incompatible("Found Engine \(engineVersion). Studio works with Engine 0.3.x or 0.4.x. Choose a supported resut build.")
         }
     }
 }
@@ -131,6 +131,7 @@ public struct ModelCapability: Codable, Identifiable, Sendable {
     public let model: String
     public let revision: String
     public let state: String
+    public let license: String?
     public let tasks: [String]
     public let profiles: [String]
     public let precision: [String]
@@ -153,6 +154,8 @@ public struct ModelCapability: Codable, Identifiable, Sendable {
     public var name: String { CatalogModel.displayName(of: model) }
     public var highlights: String { CatalogModel(model: model, revision: revision).highlights }
     public var fixedSteps: Int? { steps.flatMap { $0.min == $0.max ? $0.min : nil } }
+    public var isQwen: Bool { CatalogModel(model: model, revision: revision).information == .qwen }
+
     public var promptHint: String? {
         guard model.lowercased() == CatalogModel.flux3 else { return nil }
         return "Describe the full scene, including where things are, the lighting and any text in quotes."
@@ -160,10 +163,13 @@ public struct ModelCapability: Codable, Identifiable, Sendable {
 
     public static func whileStopped(_ model: StoreModel) -> Self {
         let rows = model.installedPrecisions ?? []
-        let dimension = Dimension(min: 256, max: 1024, multipleOf: 16)
-        return Self(model: model.model, revision: model.revision, state: model.state, tasks: ["text_to_image"],
+        // Only this exact pin has a known 32-pixel grid before discovery.
+        let qwen = model.catalog.information == .qwen
+        let dimension = Dimension(min: 256, max: qwen ? 2560 : 1024, multipleOf: qwen ? 32 : 16)
+        return Self(model: model.model, revision: model.revision, state: model.state, license: model.license, tasks: ["text_to_image"],
                     profiles: rows.map(\.profile), precision: rows.map(\.precision), schedulers: [], optimizations: [],
-                    width: dimension, height: dimension, maxImageArea: nil, maxPromptTokens: nil, steps: nil, guidance: nil,
+                    width: dimension, height: dimension, maxImageArea: qwen ? 4_194_304 : nil,
+                    maxPromptTokens: qwen ? 8_205 : nil, steps: qwen ? Steps(min: 40, max: 40) : nil, guidance: nil,
                     admissibleMaxSquare: nil, storeBytes: model.storeBytes, cacheBytes: model.cacheBytes,
                     originalBytes: model.originalBytes, partialBytes: model.partialBytes, installedPrecisions: rows)
     }
@@ -171,7 +177,7 @@ public struct ModelCapability: Codable, Identifiable, Sendable {
     public var inventoryRow: StoreModel {
         StoreModel(model: model, revision: revision, state: state, storeBytes: storeBytes ?? 0,
                    cacheBytes: cacheBytes, installedPrecisions: installedPrecisions,
-                   originalBytes: originalBytes, partialBytes: partialBytes)
+                   originalBytes: originalBytes, partialBytes: partialBytes, license: license)
     }
 
     public var canGenerate: Bool {
@@ -192,8 +198,24 @@ public struct ModelCapability: Codable, Identifiable, Sendable {
         return choices.first { $0.precision == precision.first } ?? choices.first
     }
 
+    public var dimensionHint: String {
+        if width.min == height.min, width.max == height.max, width.multipleOf == height.multipleOf {
+            return "Use multiples of \(width.multipleOf) from \(width.min) to \(width.max) pixels on each side."
+        }
+        return "Width \(width.min)–\(width.max) in multiples of \(width.multipleOf), height \(height.min)–\(height.max) in multiples of \(height.multipleOf)."
+    }
+
     public func allowsSize(width: Int, height: Int) -> Bool {
         self.width.contains(width) && self.height.contains(height) && !exceedsImageArea(width: width, height: height)
+    }
+
+    func validateSize(width: Int, height: Int) throws {
+        if exceedsImageArea(width: width, height: height), let message = imageAreaLimitMessage {
+            throw EngineFailure.input(message)
+        }
+        guard self.width.contains(width), self.height.contains(height) else {
+            throw EngineFailure.input(dimensionHint)
+        }
     }
 
     public func exceedsImageArea(width: Int, height: Int) -> Bool {
@@ -218,6 +240,7 @@ extension ModelCapability {
         model = try fields.decode(String.self, forKey: .model)
         revision = try fields.decode(String.self, forKey: .revision)
         state = try fields.decode(String.self, forKey: .state)
+        license = try fields.decodeIfPresent(String.self, forKey: .license)
         tasks = try fields.decode([String].self, forKey: .tasks)
         profiles = try fields.decode([String].self, forKey: .profiles)
         precision = try fields.decode([String].self, forKey: .precision)
@@ -312,12 +335,7 @@ public struct GenerationRequest: Codable, Sendable {
               prompt.unicodeScalars.count <= 65_536, !prompt.utf8.contains(0) else {
             throw EngineFailure.input("Enter a prompt of up to 65,536 characters without null characters.")
         }
-        guard model.allowsSize(width: width, height: height) else {
-            if model.exceedsImageArea(width: width, height: height), let message = model.imageAreaLimitMessage {
-                throw EngineFailure.input(message)
-            }
-            throw EngineFailure.input("Choose dimensions within the selected model’s advertised limits.")
-        }
+        try model.validateSize(width: width, height: height)
         guard Self.isValidSeed(seed) else {
             throw EngineFailure.input("Enter a seed with 16 hexadecimal digits.")
         }

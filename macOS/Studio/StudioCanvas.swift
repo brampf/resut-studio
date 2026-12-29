@@ -9,9 +9,7 @@ struct StudioCanvas: View {
 
     var body: some View {
         Group {
-            if studio.showingCreation {
-                working
-            } else if let image = studio.image, let output = studio.output {
+            if !studio.showingCreation, let image = studio.image, let output = studio.output {
                 Image(nsImage: image)
                     .resizable().scaledToFit()
                     .clipShape(.rect(cornerRadius: 12))
@@ -28,6 +26,24 @@ struct StudioCanvas: View {
                         Button("Save PNG…") { Task { await studio.save() } }
                         StudioShareLink(studio: studio)
                     }
+            } else {
+                ViewThatFits(in: .vertical) {
+                    status
+                    ScrollView { status.frame(maxWidth: .infinity) }
+                }
+            }
+        }
+        .multilineTextAlignment(.center)
+        .padding(.horizontal, 22)
+        .padding(.vertical, 12)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(.background)
+    }
+
+    private var status: some View {
+        Group {
+            if studio.showingCreation {
+                working
             } else if let selected = studio.selectedHistory {
                 VStack(spacing: 10) {
                     if let data = selected.preview, let image = NSImage(data: data) {
@@ -93,11 +109,6 @@ struct StudioCanvas: View {
                 }
             }
         }
-        .multilineTextAlignment(.center)
-        .padding(.horizontal, 22)
-        .padding(.vertical, 12)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(.background)
     }
 
     private var modelCheck: some View {
@@ -122,7 +133,7 @@ struct StudioCanvas: View {
     }
 
     private var fraction: Double? {
-        guard let progress = studio.progress, let count = progress.completed,
+        guard !studio.cancelling, let progress = studio.progress, let count = progress.completed,
               let total = progress.total, total > 0 else { return nil }
         return Double(count) / Double(total)
     }
@@ -130,8 +141,10 @@ struct StudioCanvas: View {
     private var working: some View {
         VStack(spacing: 8) {
             StudioEye(progress: fraction ?? 0, compact: compact)
-            Text(studio.message ?? "Creating image…").font(.title2.weight(.semibold))
-            if studio.jobState == .queued, let status = studio.daemon, studio.jobID != status.activeJob, status.waitingJobs > 0 {
+            Text(studio.stageLabel).font(.title2.weight(.semibold))
+            if studio.cancelling, studio.jobState?.isTerminal != true {
+                Text("Waiting for the Engine to stop the job.").foregroundStyle(.secondary)
+            } else if studio.jobState == .queued, let status = studio.daemon, studio.jobID != status.activeJob, status.waitingJobs > 0 {
                 Text("In line · \(status.waitingJobs) waiting").foregroundStyle(.secondary)
             }
             if let start = studio.startedAt {
@@ -140,11 +153,14 @@ struct StudioCanvas: View {
                         .monospacedDigit().foregroundStyle(.secondary)
                 }
             }
-            if let fraction, let finished = studio.progress?.completed, let total = studio.progress?.total {
-                ProgressView(value: fraction) {
-                    Text("Step \(min(finished + 1, total)) of \(total)").font(.caption)
+            if let fraction, let label = studio.stepLabel {
+                ProgressView(value: fraction) { Text(label).font(.caption).monospacedDigit() }
+                    .frame(width: 210)
+                if let remaining = studio.remainingTime {
+                    Text(remaining).font(.callout).foregroundStyle(.secondary)
+                        .help(StepEstimate.hint)
+                        .accessibilityHint(StepEstimate.hint)
                 }
-                .frame(width: 210)
             } else {
                 ProgressView().controlSize(.small).accessibilityLabel("Image progress")
             }

@@ -4,10 +4,10 @@ import XCTest
 @testable import ResutStudioCore
 
 final class RealEngineTests: XCTestCase {
-    func testAllThreeFromSharedCache() async throws {
+    func testAllSupportedModelsFromSharedCache() async throws {
         let environment = ProcessInfo.processInfo.environment
         guard environment["RESUT_STUDIO_REAL_ENGINE"] == "1", environment["RESUT_STUDIO_CACHE_CHECK"] == "1" else {
-            throw XCTSkip("Requires three authorized cached snapshots, separate approval and the shared GPU lock.")
+            throw XCTSkip("Requires authorized cached snapshots, separate approval and the shared GPU lock.")
         }
         let root = URL(fileURLWithPath: try XCTUnwrap(environment["RESUT_STUDIO_TEST_ROOT"]))
             .resolvingSymlinksInPath().appending(path: "cache-check")
@@ -22,27 +22,23 @@ final class RealEngineTests: XCTestCase {
         let client = try EngineClient(configuration: configuration, session: Session(directory: root.appending(path: "session")))
         let initial = try await client.status()
         guard initial.state == .stopped else { return XCTFail("Expected a fresh private Engine.") }
+        let version = try await client.version()
+        var required: Set<ModelInformation> = [.klein, .zImage, .flux3]
+        if version.engineVersion.hasPrefix("0.4.") { required.insert(.qwen) }
         let rows = try await client.models()
-        let supported = Set(["black-forest-labs/FLUX.2-klein-4B", "Tongyi-MAI/Z-Image-Turbo", CatalogModel.flux3])
-        let shared = rows.filter { supported.contains($0.model) && $0.fullQuality?.source == .cache &&
-            $0.totalBytes == 0 && ($0.cacheBytes ?? 0) > 0 }
-        guard Set(shared.map(\.model)) == supported else { return XCTFail("Supply all three complete pinned snapshots.") }
+        let missing = required.subtracting(rows.compactMap(\.catalog.information))
+        guard missing.isEmpty else { return XCTFail("Missing required Engine models: \(missing)") }
+        for row in rows {
+            guard row.fullQuality?.source == .cache, row.totalBytes == 0, (row.cacheBytes ?? 0) > 0 else {
+                return XCTFail("Expected a complete shared snapshot and no private model bytes for \(row.id).")
+            }
+        }
         _ = try await client.start()
         do {
             let models = try await client.discover().models
-            for row in shared {
-                let model = try XCTUnwrap(models.first { $0.id == row.id && $0.canGenerate })
-                XCTAssertEqual(model.conversion(precision: "bf16")?.source, .cache)
-                XCTAssertEqual(model.storeBytes, 0)
-                let request = try GenerationRequest(model: model, prompt: "A green pear on an oak table.",
-                    width: 256, height: 256, seed: "000000000000002a", precision: "bf16")
-                let result = try await client.generate(request) { _ in }
-                XCTAssertEqual(result.outcome.effectiveSettings?.model, model.model)
-                XCTAssertEqual(result.outcome.effectiveSettings?.profile, "reference")
-                let image = try await client.exportPNG(result)
-                XCTAssertEqual(image.artifact.image?.width, 256)
-                XCTAssertEqual(image.artifact.image?.height, 256)
-                XCTAssertFalse(try image.verifiedBytes().isEmpty)
+            XCTAssertEqual(Set(models.map(\.id)), Set(rows.map(\.id)))
+            for model in models {
+                try await checkCachedImage(model, client: client)
             }
         } catch {
             _ = try await client.stop()
@@ -51,7 +47,50 @@ final class RealEngineTests: XCTestCase {
         let stopped = try await client.stop()
         XCTAssertEqual(stopped.state, .stopped)
         let final = try await client.models()
+        XCTAssertEqual(Set(final.map(\.id)), Set(rows.map(\.id)))
         XCTAssertTrue(final.allSatisfy { $0.totalBytes == 0 })
+    }
+
+    private func checkCachedImage(_ model: ModelCapability, client: EngineClient) async throws {
+        XCTAssertEqual(model.conversion(precision: "bf16")?.source, .cache, model.id)
+        XCTAssertEqual(model.storeBytes, 0, model.id)
+        let request = try GenerationRequest(model: model, prompt: "A green pear on an oak table.",
+            width: 256, height: 256, seed: "000000000000002a", precision: "bf16")
+        if model.isQwen {
+            XCTAssertTrue(try XCTUnwrap(model.license).contains("Research and evaluation use only."))
+            XCTAssertNil(model.guidance)
+            XCTAssertNil(request.parameters.guidance)
+            let fitted = try XCTUnwrap(model.fittedSize(width: 1280, height: 720))
+            XCTAssertEqual(fitted.width, 1280)
+            XCTAssertEqual(fitted.height, 736)
+        }
+
+        let recorder = EventRecorder()
+        let result = try await client.generate(request) { await recorder.record($0) }
+        let events = await recorder.events
+        XCTAssertTrue(events.contains { $0.event.type == .progress }, model.id)
+        XCTAssertEqual(events.last?.event.type, .result, model.id)
+        var estimate = StepEstimate()
+        var sawEstimate = false
+        for event in events {
+            if event.event.type == .progress {
+                XCTAssertNotEqual(event.event.generationStage, .other, "\(model.id): \(event.event.stage ?? "missing stage")")
+            }
+            estimate.update(event)
+            if estimate.label != nil { sawEstimate = true }
+        }
+        let settings = try XCTUnwrap(result.outcome.effectiveSettings, model.id)
+        XCTAssertEqual(settings.model, model.model)
+        XCTAssertEqual(settings.profile, "reference")
+        if model.isQwen {
+            XCTAssertTrue(sawEstimate, "Expected a remaining-time estimate during Qwen drawing steps.")
+            XCTAssertEqual(settings.steps, 40)
+            XCTAssertEqual(settings.guidance, 0) // The result schema requires a number even without guidance.
+        }
+        let image = try await client.exportPNG(result)
+        XCTAssertEqual(image.artifact.image?.width, 256)
+        XCTAssertEqual(image.artifact.image?.height, 256)
+        XCTAssertFalse(try image.verifiedBytes().isEmpty)
     }
 
     func testRealEngineJourney() async throws {
@@ -147,9 +186,8 @@ final class RealEngineTests: XCTestCase {
         if let (model, width, height) = areaProbe {
             let probe = try request(model, side: 256).withWireSize(width: width, height: height)
             do {
-                _ = try await client.generate(probe) { _ in
-                    XCTFail("A pixel-cap refusal should occur before queueing.")
-                }
+                // Send the deliberate out-of-range probe outside Studio's submission guard.
+                _ = try await runCopiedInvocation(client.reproduction(of: probe).invocation, temporaryDirectory: root)
                 XCTFail("Expected a pixel-cap refusal")
             } catch EngineFailure.command(let error) {
                 XCTAssertEqual(error.code, .invalidInput)
@@ -275,6 +313,8 @@ func runCopiedInvocation(_ invocation: String, temporaryDirectory: URL) async th
         case .exit(let code): exit = code
         }
     }
+    if let failure = try? Wire.decode(StructuredError.self, from: bytes) { throw EngineFailure(engine: failure) }
+    if let failure = try? Wire.decode(IPCResponse.self, from: bytes).reply.error { throw EngineFailure(engine: failure) }
     guard exit == 0 else { throw EngineFailure.exitStatus(exit ?? -1, submissionUnconfirmed: false) }
     let result = try Wire.decode(GenerationResult.self, from: bytes)
     try result.outcome.validate()

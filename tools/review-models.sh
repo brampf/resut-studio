@@ -6,6 +6,8 @@ scene=${1:?Supply a Models scene from docs/validation/S14-model-info.md or S13-c
 appearance=${2:-light}
 frame=${3:-default}
 case "$scene" in
+  models-qwen|models-qwen-stopped|models-qwen-missing|models-qwen-incomplete|models-qwen-link|\
+  qwen-size|qwen-invalid|qwen-options|qwen-picker|qwen-slow|\
   models-info|models-info-stopped|models-info-small|models-info-menu|\
   models-cache|models-missing|models-terms|models-link|models-incomplete|models-conflict|\
   models-repair-plan|models-unreadable|models-checking|models-verifying|\
@@ -29,7 +31,7 @@ cp "$profile/mock-engine/resut" "$profile/mock-engine/resutd"
 : > "$profile/mock-engine/mlx.metallib"
 printf '%s\n' "$scene" > "$profile/data/scenario"
 case "$scene" in
-  models-info|models-info-small|models-info-menu) : > "$profile/data/running" ;;
+  models-qwen|models-info|models-info-small|models-info-menu) : > "$profile/data/running" ;;
 esac
 if [ "$scene" = models-resume ]; then : > "$profile/store/partial"; fi
 export RESUT_STUDIO_REVIEW_PROFILE="$profile" RESUT_STUDIO_REVIEW_SCENE="$scene"

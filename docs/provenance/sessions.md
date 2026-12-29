@@ -326,3 +326,103 @@ c86edfdcc3b5b0d24dfffec331ead0c3f7f598299bf18052587d9731f0858c2d  docs/specs/flu
 - Checks used isolated mock data and native builds. No GPU, live Engine,
   personal cache or preferences, running Studio app or UI automation was
   accessed. The working tree awaits owner and independent review.
+
+## 2026-12-28 · S15 Qwen-Image-2.1
+
+- Role IMPLEMENTATION. Studio base `4d9c321`. Inputs included the owner’s
+  S15 request and four reference times, AGENTS, PLAN, DESIGN, README,
+  changelog, notices, requirement and ADR excerpts, S13 and S14 records,
+  S4 and S6 verification guidance, session records, the offline design
+  index, Studio, Core, mock CLI, native tests, build configuration,
+  existing Studio fixtures and review tools.
+- Engine inputs restricted to the public surface at
+  `b25f8f7c5ecd881268fe17a08f637b71d510e60f`. Read the public schemas,
+  README and schema guide excerpts, 0.4.0 draft release notes and CLI
+  outputs from version, stopped inventory, inspection and offline plans.
+  [Contract inventory](../../tests/fixtures/engine/v1/SOURCE.md) records
+  all schema and fixture hashes. Additional SHA-256 values follow.
+
+```text
+b7efb35ee25290b433eec16b403b4bbc78ee18838dd8655946b300f8ef703104  README.md
+5e8cee8e29e7535e60d76e6da28de608098310ad1b4316576745849b4ef47033  schemas/README.md
+c6bee61d6b4d86491bb2178292851f4d45af84867c5924083d0f6f38824a57e0  docs/validation/0.4.0-release-notes.md
+ed3c5cb783afe825c3a78e0069474a99e7ed0ab57c343028ce998d42f023656a  resut (reported binary digest)
+51e636024c9649910ac4b2b7a6922e3ec1b6b90326a023d59cb68f79478e1198  stopped model list JSONL
+66aa9565b03286c3312a4d534fecb4cc67ba75d3d3d8f5a4f43d7c0988c366fa  incomplete snapshot inspection JSON
+```
+
+- Claude supplied a public CLI event stream for a 1024 × 1024 Qwen job
+  cancelled after one step at `b25f8f7` (original SHA-256
+  `3943b8bb3d9bb7a87294da2e5a65b3e4c771b191e48df52c74e3ad05ca44d48c`).
+  Only the [sanitized replay](../../tests/fixtures/engine/v1/fixtures/qwen-cancel.jsonl)
+  enters the fixture inventory. Rechecked the public schemas and guides
+  at that pin against the replay and Studio mock output.
+- Follow-up inputs from Claude included the CLI 2.8.0 dry-run finding,
+  the pending plain download command, card and progress feedback and
+  the 1920 × 1088 observation (359 s). The inspection hash above covers
+  the original capture. The fixture inventory records the amended mock
+  diagnostic pending a fresh capture at the next Engine pin.
+- No research handoff, research corpus, third-party target source or
+  Engine implementation source was used. No exposure reported. See
+  [S15 validation](../validation/S15-qwen-image.md) for the mock and
+  isolated checks, remaining limits and review scenes.
+
+## 2026-12-29 · S15 successful generation streams
+
+- Role IMPLEMENTATION, continuing on Studio `1fe6bd8`. Claude supplied
+  two Qwen timings (1440 × 2560 at 721 s and 2560 × 1440 at 723 s) and
+  four successful public CLI streams at Engine `b25f8f7`. Compared them
+  with Studio’s fixtures, mock, stage handling and tests. The original
+  streams remain untracked. SHA-256 values for the supplied streams follow.
+
+```text
+343ea2dc00c2829c9d8c5f42b2ca39703569a0562c8019bd802aac109db26764  FLUX.2 klein
+2d94ab8cbda49869750cd33eb6444b8709d37a7a15290a309e995b685574975f  Z-Image Turbo
+5ceccc14deb7a73fe2ba93315a6ba78c50dfc44cf153e2391c8e48a51fb51045  FLUX 3 Image Klein
+568b4881824d05de825c1ecaca65ff2bea32a3cd3841c01cb6bc6308a2cc59bb  Qwen-Image-2.1
+```
+
+- The [fixture inventory](../../tests/fixtures/engine/v1/SOURCE.md) records
+  the sanitized Z-Image replay and substitutions. No research corpus,
+  third-party target source or Engine implementation was used.
+
+## 2026-12-29 · Studio 0.4.0 candidate
+
+- Role IMPLEMENTATION, continuing from `d001f31`. Claude supplied the
+  2048 × 2048 observation (853 s), the prompt comparison and the release
+  assignment. Rechecked Studio’s S15 records, current build settings,
+  model UI, tests, notices and release documentation.
+- Engine inputs at `6d1c2ea8d74cafda234cc6dbddec386e1e0f8a00` were the
+  public schemas and guides, candidate notes and public CLI output. The
+  previously built CLI still reported the earlier preview. Used the
+  published Standard build procedure with a separate target and Metal
+  output, then verified the candidate identity. The [fixture inventory](../../tests/fixtures/engine/v1/SOURCE.md)
+  records the schemas, two recaptured responses and earlier replays.
+  SHA-256 values for the public inputs and captures follow.
+
+```text
+0b09567edc4db63e4d112d2b47a3fae828307ff9467a59d221429c97bc29a424  README.md
+5e8cee8e29e7535e60d76e6da28de608098310ad1b4316576745849b4ef47033  schemas/README.md
+21e61922828c9e13d594bb0eca245e8a083470771f8d91615d4efb123d9aa4f9  docs/validation/0.4.0-release-notes.md
+0ae2880bd03bf97c1f022059d4c52142360d6f971acec33e568b8edcff96746f  resut (reported binary digest)
+ff78a129a73905fcdea3cdbb5ff1d76ed58841dff2a9f058402dc2fafd420f4f  version JSON
+51e636024c9649910ac4b2b7a6922e3ec1b6b90326a023d59cb68f79478e1198  stopped model list JSONL
+90108a04a9839df0c0871ebf8edbe6949563d9a8c0f21de2feff106d4850c7ee  missing snapshot inspection JSON
+5d30f9b787ab0c4e4b3c30aea632201a3aecff63b035ce8976b7e4b6ed705546  incomplete snapshot inspection JSON
+9a3191e5dccb31d9e3db75b9c18e8f09ecf81f44b92d62482f021f663cfbb8af  missing snapshot plan JSON
+753b809308c651a8e19b2b7620e82e2eb537938a5683463d7484f5020c6d3b5a  incomplete snapshot plan JSONL
+5e6cc5a7c09b006986e2bf989f8d01c5a540c1ef76f2c87394a238f3e5c2e833  incomplete model list JSONL
+```
+
+- No Engine implementation source, third-party target source or research
+  corpus was inspected. No exposure reported.
+
+## 2026-12-29 · S15 shared-cache follow-up
+
+- Role IMPLEMENTATION, continuing from `952e8b0`. Used Claude’s test
+  request, Studio’s cache runner, Core and tests, S13 and S15 records,
+  retained diagnostics and the four public success streams recorded
+  above. No new Engine inputs or research handoff. No exposure reported.
+- Built for testing, ran the offline suite and replayed the recorded
+  progress events. The [live command](../validation/S15-qwen-image.md#opt-in-shared-cache-check)
+  remains for the reviewer. No daemon or GPU run.

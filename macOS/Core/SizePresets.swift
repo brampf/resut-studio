@@ -77,6 +77,28 @@ public struct SizePreset: Identifiable {
     }
 }
 
+extension ModelCapability {
+    /// Round each axis independently, preserving orientation near the area cap.
+    /// A valid original always survives unchanged.
+    public func fittedSize(width x: Int, height y: Int) -> (width: Int, height: Int)? {
+        guard x > 0, y > 0, let w = width.nearest(to: x), let h = height.nearest(to: y) else { return nil }
+        if allowsSize(width: w, height: h) { return (w, h) }
+        guard let cap = maxImageArea else { return nil }
+        // A tie rounded up on the new grid may just cross the pixel cap.
+        // Keep one axis when a single grid step suffices.
+        let candidates = [(w - width.multipleOf, h), (w, h - height.multipleOf)]
+        if let pair = candidates.filter({ allowsSize(width: $0.0, height: $0.1) }).min(by: {
+            abs(Double($0.0) - Double(x)) + abs(Double($0.1) - Double(y)) <
+            abs(Double($1.0) - Double(x)) + abs(Double($1.1) - Double(y))
+        }) { return pair }
+        let scale = (Double(cap) / Double(w) / Double(h)).squareRoot()
+        let scaledWidth = Int(Double(w) * scale) / width.multipleOf * width.multipleOf
+        let scaledHeight = Int(Double(h) * scale) / height.multipleOf * height.multipleOf
+        guard allowsSize(width: scaledWidth, height: scaledHeight) else { return nil }
+        return (scaledWidth, scaledHeight)
+    }
+}
+
 extension ModelCapability.Dimension {
     fileprivate func roundedPreset(_ value: Int) -> Int? {
         guard value >= min, value <= max, multipleOf > 0 else { return nil }

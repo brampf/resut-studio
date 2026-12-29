@@ -5,6 +5,7 @@ struct ModelsView: View {
     @Bindable var studio: StudioModel
     @State private var planSheet: PlanSheet?
     @State private var removal: Removal?
+    @State private var expandedDiagnostics: [StoreModel.ID: Bool] = [:]
     #if DEBUG
     @State private var presentedReview = false
     #endif
@@ -128,7 +129,7 @@ struct ModelsView: View {
             switch studio.reviewScene {
             case "models-smaller": showPlan(.smaller(row), model: row.catalog, precision: "u8")
             case "models-plan", "models-repair-plan": showPlan(.download(row.catalog), model: row.catalog)
-            case "models-link":
+            case "models-link", "models-qwen-link":
                 manager.choose(nil)
                 manager.source = "https://huggingface.co/\(row.model)"
                 planSheet = .link
@@ -197,7 +198,7 @@ struct ModelsView: View {
                         modelMenu(row, cached: cached)
                     }
                 }
-                modelInformation(model)
+                modelInformation(row)
                 if !manager.legacyEngine { storage(row) }
             }
             .fixedSize(horizontal: false, vertical: true)
@@ -210,7 +211,20 @@ struct ModelsView: View {
             } else if !manager.legacyEngine && (manager.inventoryCheck == .idle || (manager.inventoryCheck == .pending && row.ready)) {
                 if row.availability == .incomplete {
                     if let diagnostic = manager.diagnostics[row.id] {
-                        Text(diagnostic.message).textSelection(.enabled).font(.callout)
+                        if model.information == .qwen, diagnostic.repair == .downloadMissing {
+                            // Inspection includes the full license and command already shown in this row.
+                            let expanded = Binding(
+                                get: { expandedDiagnostics[row.id] ?? false },
+                                set: { expandedDiagnostics[row.id] = $0 }
+                            )
+                            DisclosureRow(isExpanded: expanded, label: Text("Missing files in the shared cache"))
+                            if expanded.wrappedValue {
+                                Text(diagnostic.message).textSelection(.enabled).font(.callout)
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
+                        } else {
+                            Text(diagnostic.message).textSelection(.enabled).font(.callout)
+                        }
                         switch diagnostic.repair {
                         case .refresh:
                             refreshButton(model)
@@ -224,14 +238,14 @@ struct ModelsView: View {
                                 refreshButton(model)
                             }
                         case .downloadMissing:
-                            if model.isFlux3 { publisherInstructions(model) }
+                            if model.requiresLocalSnapshot { publisherInstructions(model) }
                             else { downloadRow(row) }
                         }
                     } else if !manager.refreshing {
                         refreshButton(model)
                     }
                 } else if row.fullQuality == nil && row.availability != .unknown {
-                    if model.isFlux3 { publisherInstructions(model) }
+                    if model.requiresLocalSnapshot { publisherInstructions(model) }
                     else { downloadRow(row) }
                 }
                 ForEach(versions) { version in
@@ -248,14 +262,45 @@ struct ModelsView: View {
         }
     }
 
-    private func modelInformation(_ model: CatalogModel) -> some View {
+    private func modelInformation(_ row: StoreModel) -> some View {
+        let model = row.catalog
         let live = studio.daemon?.state == .ready ? studio.capabilities?.models.first { $0.id == model.id } : nil
         let info = model.information
         return VStack(alignment: .leading, spacing: 5) {
-            Text(model.highlights).fixedSize(horizontal: false, vertical: true)
+            let summary = Text(model.highlights).fixedSize(horizontal: false, vertical: true)
+            if info == .qwen {
+                let hint = "If Qwen gets a direction or pose wrong, try a different seed."
+                summary.help(hint).accessibilityLabel("\(model.highlights) \(hint)")
+            } else {
+                summary
+            }
             Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 3) {
                 if let info {
-                    fact("Speed in tests", info.speed)
+                    let samples = info.representativeTimings
+                    if samples.isEmpty {
+                        fact("Speed in tests", info.speed())
+                    } else {
+                        GridRow(alignment: .firstTextBaseline) {
+                            Text("Speed in tests").foregroundStyle(.secondary)
+                                .accessibilityHidden(true)
+                            Grid(alignment: .trailing, horizontalSpacing: 16, verticalSpacing: 2) {
+                                ForEach(samples, id: \.self) { sample in
+                                    GridRow {
+                                        Text(sample.size)
+                                        Text(sample.time())
+                                    }
+                                }
+                            }
+                            .monospacedDigit()
+                            .fixedSize()
+                            // GridRow modifiers apply to both cells. Give the grid one
+                            // text representation, including the measurements off screen.
+                            .accessibilityRepresentation {
+                                Text(verbatim: info.speedAccessibilityText())
+                            }
+                        }
+                        .help(info.speed())
+                    }
                 }
                 if let live, let version = studio.preferredVersion(for: live),
                    let preset = SizePreset.largestFitting(live, precision: version.precision) {
@@ -264,7 +309,9 @@ struct ModelsView: View {
                         .help("Estimated from the running Engine’s memory budget. The Engine checks each request.")
                 }
                 if let limit = model.promptLimit(reportedTokens: live?.maxPromptTokens) {
-                    let hint = live?.maxPromptTokens == nil && (info == .klein || info == .zImage)
+                    let hint = info == .qwen
+                        ? "Counts retained tokens, including turn delimiters. The Engine adds \(14.formatted()) system tokens and refuses longer prompts."
+                        : live?.maxPromptTokens == nil && (info == .klein || info == .zImage)
                         ? "Some characters count more than once. The Engine counts Unicode scalars."
                         : "The token limit includes prompt formatting."
                     fact("Prompt limit", limit)
@@ -274,8 +321,11 @@ struct ModelsView: View {
                 if let info {
                     GridRow(alignment: .top) {
                         Text("Image use").foregroundStyle(.secondary)
-                        imageUse(info, name: model.name)
+                        imageUse(info, name: model.name, notice: row.license)
                     }
+                }
+                if let notice = row.license, info != .qwen {
+                    fact("Model terms", notice)
                 }
             }
             .font(.callout)
@@ -283,11 +333,13 @@ struct ModelsView: View {
     }
 
     @ViewBuilder
-    private func imageUse(_ info: ModelInformation, name: String) -> some View {
+    private func imageUse(_ info: ModelInformation, name: String, notice: String? = nil) -> some View {
         let link = Link(info.licenseTitle, destination: info.licenseURL)
             .accessibilityLabel("\(name) license, \(info.licenseTitle)")
-        if info == .flux3 {
-            let hint = "Count gross annualized revenue, including affiliates. Read the license for all conditions."
+        if info == .flux3 || info == .qwen {
+            let hint = info == .qwen
+                ? notice ?? "Review the agreement before using this model."
+                : "Count gross annualized revenue, including affiliates. Read the license for all conditions."
             let summary = Text(info.imageUse).help(hint).accessibilityHint(hint)
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: 5) {
@@ -372,19 +424,29 @@ struct ModelsView: View {
 
     private func publisherInstructions(_ model: CatalogModel) -> some View {
         VStack(alignment: .leading, spacing: 5) {
-            if let page = model.modelPage {
-                Link("1. Accept the terms on the Hugging Face model page.", destination: page)
-            }
-            HStack {
-                Text("2. Run the Hugging Face command in Terminal to download the files.")
-                if let command = model.flux3DownloadCommand {
+            if model.information == .qwen, let bytes = model.snapshotBytes {
+                Text("If the terms allow your use, run this command in Terminal with the Hugging Face CLI. The required files total \(ModelStorageText.bytes(bytes)).")
+                if let command = model.localDownloadCommand {
+                    Text(command).font(.caption.monospaced()).textSelection(.enabled)
                     Button("Copy Command") { studio.copy(command) }
-                        .help(command)
-                        .accessibilityHint("Copies the FLUX 3 download command for Terminal.")
+                        .accessibilityHint("Copies the Qwen-Image-2.1 download command for Terminal.")
                 }
+            } else if model.isFlux3, let page = model.modelPage {
+                Link("1. Accept the terms on the Hugging Face model page.", destination: page)
+                HStack {
+                    Text("2. Run the Hugging Face command in Terminal to download the files.")
+                    if let command = model.localDownloadCommand {
+                        Button("Copy Command") { studio.copy(command) }
+                            .help(command)
+                            .accessibilityHint("Copies the FLUX 3 download command for Terminal.")
+                    }
+                }
+            } else {
+                Text("Supply the authorized snapshot for this revision in the shared Hugging Face cache.")
             }
             Text("Resut finds the model automatically.").foregroundStyle(.secondary)
         }
+        .fixedSize(horizontal: false, vertical: true)
     }
 
     private func confirmRemoval(_ row: StoreModel, _ version: InstalledPrecision) {
@@ -397,7 +459,10 @@ struct ModelsView: View {
         return Menu {
             modelActions(row, cached: cached)
         } label: {
-            Label(title, systemImage: "ellipsis.circle").labelStyle(.iconOnly)
+            Label { Text(title) } icon: {
+                Image(menuSymbol: "ellipsis.circle", title: title).accessibilityHidden(true)
+            }
+            .labelStyle(.iconOnly)
         }
         .menuStyle(.borderlessButton)
         .fixedSize()
@@ -497,8 +562,13 @@ struct ModelsView: View {
                 } else if plan.alreadyReady(in: manager.inventory ?? []) {
                     Text("\(plan.catalog.name) is ready.")
                 } else if plan.localOnly {
-                    if plan.catalog.isFlux3 { publisherInstructions(plan.catalog) }
-                    else { Text("This Engine can’t download the requested model.") }
+                    if plan.catalog.requiresLocalSnapshot {
+                        if plan.catalog.information == .qwen {
+                            Text(plan.catalog.name).font(.headline)
+                            imageUse(.qwen, name: plan.catalog.name)
+                        }
+                        publisherInstructions(plan.catalog)
+                    } else { Text("This Engine can’t download the requested model.") }
                 } else {
                     planSummary(plan, showModel: item.isLink)
                 }

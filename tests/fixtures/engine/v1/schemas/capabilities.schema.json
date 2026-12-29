@@ -304,6 +304,16 @@
             "$ref": "#/$defs/InstalledPrecision"
           }
         },
+        "license": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Message"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "max_image_area": {
           "anyOf": [
             {

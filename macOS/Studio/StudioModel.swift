@@ -18,6 +18,7 @@ final class StudioModel {
     private(set) var history: [PromptHistoryEntry] = []
     private(set) var historyError: String?
     private(set) var modelNotice: String?
+    private(set) var sizeNotice: String?
     private(set) var historyRestoreNotice: String?
     private(set) var imageSelection = ImageSelection()
     private(set) var openingHistory = false
@@ -108,7 +109,7 @@ final class StudioModel {
             "size-memory": ("2016", "2016")
         ]
         guard let scene = reviewScene, !needsEngine,
-              sizeScenes[scene] != nil || scene.hasPrefix("flux3-") || ["result", "generating", "error", "models-downloading"].contains(scene) else { return }
+              sizeScenes[scene] != nil || scene.hasPrefix("qwen-") || scene.hasPrefix("flux3-") || ["result", "generating", "error", "models-downloading"].contains(scene) else { return }
         let deadline = ContinuousClock.now.advanced(by: .seconds(5))
         while client == nil || connecting {
             guard !Task.isCancelled, ContinuousClock.now < deadline else { return }
@@ -126,6 +127,17 @@ final class StudioModel {
         await models.waitForInventory()
         guard selectedModel != nil else { return }
         prompt = "A red fox sitting in fresh snow at sunrise, soft light"
+        if scene.hasPrefix("qwen-") {
+            guard let qwen = availableModels.first(where: { $0.isQwen && $0.canGenerate }) else { return }
+            (settings.width, settings.height) = ("1280", "720")
+            modelID = qwen.id
+            if scene == "qwen-size" { promptControls = .size }
+            if scene == "qwen-invalid" { settings.height = "720"; promptControls = .size }
+            if scene == "qwen-options" { promptControls = .options }
+            if scene == "qwen-picker" { reviewModelPicker = true }
+            if scene == "qwen-slow" { await generate() }
+            return
+        }
         if scene.hasPrefix("flux3-") {
             guard let flux = availableModels.first(where: { $0.model == CatalogModel.flux3 && $0.canGenerate }) else { return }
             modelID = flux.id
@@ -165,6 +177,16 @@ final class StudioModel {
     private(set) var message: String?
     private(set) var error: String?
     private(set) var progress: JobEvent.Progress?
+    private var stepEstimate = StepEstimate()
+    var remainingTime: String? { cancelling || progress == nil ? nil : stepEstimate.label }
+    var stepLabel: String? {
+        guard !cancelling, let count = progress?.completed, let total = progress?.total else { return nil }
+        return "\(count) of \(total) steps complete"
+    }
+    var stageLabel: String {
+        if cancelling && jobState?.isTerminal != true { return "Cancelling…" }
+        return message ?? "Creating image…"
+    }
     private(set) var jobState: JobState?
     private(set) var startedAt: ContinuousClock.Instant?
     private(set) var measurements: [JobMeasurement]?
@@ -182,7 +204,13 @@ final class StudioModel {
         didSet {
             guard oldValue != modelID, let model = selectedModel, model.id == modelID else { return }
             modelNotice = nil
-            settings = preferences.settings(for: model, live: capabilities != nil)
+            let previous = availableModels.first { $0.id == oldValue }
+            let crossesGrid = previous.map {
+                $0.width.multipleOf != model.width.multipleOf || $0.height.multipleOf != model.height.multipleOf
+            } ?? false
+            let choice = preferences.selection(for: model, live: capabilities != nil, from: crossesGrid ? settings : nil)
+            settings = choice.settings
+            sizeNotice = choice.notice
             historyRestoreNotice = nil
         }
     }
@@ -190,6 +218,7 @@ final class StudioModel {
     var prompt = ""
     var settings = ModelSettings() {
         didSet {
+            if settings.width != oldValue.width || settings.height != oldValue.height { sizeNotice = nil }
             if let modelID { preferences.saveSettings(settings, for: modelID) }
         }
     }
@@ -520,8 +549,10 @@ final class StudioModel {
             return "Enter a positive width and height."
         }
         if let imageAreaValidationMessage { return imageAreaValidationMessage }
-        if capabilities != nil, !model.allowsSize(width: width, height: height) {
-            return "Choose a size within the limits shown in Image Size."
+        if capabilities != nil || model.isQwen {
+            if !model.allowsSize(width: width, height: height) { return model.dimensionHint }
+        } else if !width.isMultiple(of: model.width.multipleOf) || !height.isMultiple(of: model.height.multipleOf) {
+            return "Use multiples of \(model.width.multipleOf) pixels on each side."
         }
         if let range = model.steps, !settings.steps.isEmpty, Int(settings.steps).map({ $0 >= range.min && $0 <= range.max }) != true {
             return "Enter between \(range.min) and \(range.max) steps."
@@ -550,6 +581,7 @@ final class StudioModel {
         let precision = selectedPrecision
         let launch = GenerationLaunch()
         modelNotice = nil
+        sizeNotice = nil
         generationLaunch = launch
         cancelOnAcknowledgement = false
         inventoryUpdates.beginGeneration()
@@ -561,6 +593,7 @@ final class StudioModel {
         creationCancelled = false
         historyRestoreNotice = nil
         clearError()
+        stepEstimate = StepEstimate()
         startedAt = .now
         queuedAtMilliseconds = nil
         reportedDuration = nil
@@ -635,6 +668,7 @@ final class StudioModel {
     }
 
     private func reconnecting() {
+        stepEstimate = StepEstimate()
         message = "Reconnecting…"
         progress = nil
     }
@@ -777,7 +811,7 @@ final class StudioModel {
         values.lockSeed = true
         let skipped = values.reconcile(with: model, live: capabilities != nil)
         settings = values
-        if !skipped.isEmpty { historyRestoreNotice = "Could not restore: \(skipped.joined(separator: ", "))." }
+        showRestorationChanges(skipped, model: model)
     }
 
     func copyImage() async {
@@ -840,7 +874,7 @@ final class StudioModel {
     func cancel() async {
         guard canCancel else { return }
         cancelling = true
-        message = "Cancelling…"
+        stepEstimate = StepEstimate()
         if generationLaunch?.cancelBeforeSubmission() == true { return }
         if let jobID { await cancelJob(jobID) }
         else { cancelOnAcknowledgement = true }
@@ -882,7 +916,13 @@ final class StudioModel {
         modelID = restored.model.id
         if let precision = restored.precision { selectedPrecision = precision }
         settings = restored.settings
-        historyRestoreNotice = restored.skipped.isEmpty ? nil : "Could not restore: \(restored.skipped.joined(separator: ", "))."
+        showRestorationChanges(restored.skipped, model: restored.model)
+    }
+
+    private func showRestorationChanges(_ changed: [String], model: ModelCapability) {
+        sizeNotice = changed.contains("size") ? "Adjusted the size to \(settings.width) × \(settings.height) for \(model.name)." : nil
+        let skipped = changed.filter { $0 != "size" }
+        historyRestoreNotice = skipped.isEmpty ? nil : "Could not restore: \(skipped.joined(separator: ", "))."
     }
 
     func deleteHistoryEntry(_ id: PromptHistoryEntry.ID) {
@@ -923,7 +963,7 @@ final class StudioModel {
             var values = settings
             let changed = values.reconcile(with: model, live: true)
             settings = values
-            if !changed.isEmpty { historyRestoreNotice = "Updated for this model: \(changed.joined(separator: ", "))." }
+            if !changed.isEmpty { showRestorationChanges(changed, model: model) }
         }
         modelID = selection.id
         if selection.id == previousID, let precision = selection.precision, precision != selectedPrecision {
@@ -934,6 +974,7 @@ final class StudioModel {
 
     private func receive(_ event: JobEvent) async {
         jobID = event.jobId
+        if !cancelling { stepEstimate.update(event) }
         switch event.event.type {
         case .queued:
             queuedAtMilliseconds = event.timestampUnixMs
@@ -944,20 +985,12 @@ final class StudioModel {
             } else if !cancelling { message = "Waiting in line…" }
         case .transition:
             jobState = event.event.transition?.to
+            if jobState == .cancelling { cancelling = true }
             if !cancelling { message = jobState == .running ? "Creating image…" : message }
             progress = nil
         case .progress:
-            if !cancelling {
-                message = switch event.event.stage {
-                case "model_load", "load": "Loading model…"
-                case "text_encode", "text_encoding": "Reading prompt…"
-                case "denoise", "denoising": "Creating image…"
-                case "decode", "vae_decode": "Finishing image…"
-                case let stage?: stage.replacingOccurrences(of: "_", with: " ").capitalized
-                case nil: "Creating image…"
-                }
-            }
-            progress = event.event.progress
+            if !cancelling { message = event.event.generationStage.rawValue }
+            progress = cancelling ? nil : event.event.drawingSteps
         case .result:
             if let queuedAtMilliseconds, event.timestampUnixMs > queuedAtMilliseconds {
                 reportedDuration = .milliseconds(Int64(clamping: event.timestampUnixMs - queuedAtMilliseconds))
