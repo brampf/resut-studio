@@ -196,7 +196,11 @@ The follow-up to `952e8b0` built for testing and passed all 93 offline
 tests. Both live tests skipped. In a separate offline replay of the four
 successful public streams above, Studio mapped all 88 progress events to
 specific labels. Qwen produced 35 remaining-time estimates. The extended
-live check has **not been run** as part of this follow-up.
+live check was not run in that session.
+
+Claude ran it on 2026-12-29 with Studio `2c9a898` and the clean Engine
+0.4.0 release build from `62eb088`. **It passed** in 77 seconds for all
+four models, without a skip.
 
 With GPU approval, use a fresh shell in the Studio root and a short
 checkout path for the daemon socket. Set `RESUT_GPU_LOCK` to the existing

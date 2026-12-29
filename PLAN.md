@@ -774,7 +774,7 @@ does not depend on Engine internals for any of them.
 
 ## S15 — Qwen-Image-2.1
 
-- **Status** `in-progress` on `m/s15-qwen-image` after `d001f31`.
+- **Status** `in-progress` on `m/s15-qwen-image`.
   Claude coordinates, commits and reviews the source-only Studio 0.4.0
   candidate. See the [release notes](docs/validation/S15-release-notes.md).
 - **Compatibility** Qwen requires Engine 0.4.0. Engine 0.3.x remains
@@ -795,9 +795,10 @@ does not depend on Engine internals for any of them.
   The 0.4.0 CLI supplied the final inspection diagnostic and inventory.
   Models includes all eight reference sizes and a seed tip for direction
   or pose errors.
-- **Open** Candidate commit and review, native window and accessibility
-  checks, live generation in Studio and the owner’s publication decision.
-  No UI automation, real daemon, GPU or model download in this session.
+- **Live check** The four-model shared-cache test passed on `2c9a898`
+  against the Engine 0.4.0 build from `62eb088`.
+- **Open** Screenshots, one UI and accessibility pass in the running app,
+  and the owner’s publication decision.
 
 ## Decisions for the user
 
