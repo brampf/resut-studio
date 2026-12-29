@@ -6,7 +6,7 @@ final class ContractTests: XCTestCase {
     func testStudioMarketingVersion() throws {
         let products = Bundle(for: ContractTests.self).bundleURL.deletingLastPathComponent()
         let studio = try XCTUnwrap(Bundle(url: products.appending(path: "Resut Studio.app")))
-        XCTAssertEqual(studio.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String, "0.4.0")
+        XCTAssertEqual(studio.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String, "0.5.0")
     }
 
     func testElapsedTimeAcrossMinutesAndHours() {
@@ -287,7 +287,8 @@ final class ContractTests: XCTestCase {
         let cases = ["0.1.0": false, "0.2.99": false, "0.3.0-rc.1": false,
                      "0.3.0": true, "0.3.0+local": true, "0.3.7-alpha.1": true, "0.3.99": true,
                      "0.4.0-rc.1": false, "0.4.0": true, "0.4.8+local": true,
-                     "0.5.0-rc.1": false, "0.5.0": false, "1.0.0": false]
+                     "0.5.0-rc.1": false, "0.5.0": true, "0.5.1-rc.1": true, "0.5.9+local": true,
+                     "0.6.0-rc.1": false, "0.6.0": false, "1.0.0": false]
         for (version, supported) in cases {
             let data = Data(String(decoding: bytes, as: UTF8.self)
                 .replacingOccurrences(of: identity.engineVersion, with: version).utf8)

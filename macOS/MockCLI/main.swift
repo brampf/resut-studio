@@ -725,9 +725,11 @@ private struct MockCLI {
         case "version": "0.2.0"
         // Preserve the reported identity of the two historical CLI captures.
         case "qwen-cancel-replay", "models-switch-replay": "0.3.0"
+        case "models-leftovers": "0.5.0"
+        case _ where scenario.contains("qwen-turbo"): "0.5.0"
         case _ where qwenScene: "0.4.0"
         case _ where catalogScene: "0.3.0+mock.1"
-        default: "0.4.0+mock.1"
+        default: "0.5.0+mock.1"
         }
         identity["dirty"] = ["dirty", "rebuilt"].contains(scenario)
         if scenario == "rebuilt" { identity["git_commit"] = String(repeating: "c", count: 40) }
