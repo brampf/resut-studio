@@ -58,6 +58,7 @@ build the app with Xcode. There is no app download, updater or signing key.
 | S14 | Model information | S13 | `done` (2026-12-20) |
 | S15 | Qwen-Image-2.1 and Engine 0.4 compatibility | S14, Engine revision 1 | `done` (2026-12-29) |
 | S16 | Full models only | S15 | `done` (2026-12-29) |
+| S17 | Qwen-Image-2.1 Turbo | S16, Engine T1 and P7 | `review` |
 
 Each milestone is implemented by a Codex **implementation** session on its own branch
 and closed by a Claude review before merge (AGENTS.md). The implementer makes the
@@ -863,6 +864,65 @@ later Engine leftovers with and without a ready full model, all three
 private versions, the live size estimate, the targeted removal alert and
 an older history entry with the recall notice and Details.
 
+## S17 — Qwen-Image-2.1 Turbo
+
+- **Status** `review` · **Implementer** Codex · **Reviewer** Claude
+  · **Branch** `m/S17-qwen-turbo` · **Candidate** `2ac4fb0`.
+- **Decision** The owner approved Turbo as the recommended Qwen model on
+  2026-12-29. The base model keeps its 40 steps and revision-specific
+  settings and history. Studio uses the reported catalog, including on
+  Engine 0.4.0 builds that offer only base. See [ADR 0010](docs/adr/0010-qwen-image.md#turbo).
+- **Evidence** Turbo took 14 s at 640 × 640, 36–37 s at 1024 × 1024 and
+  about 174 s at 2048 × 2048 on the reference M5 Pro with 64 GB. The four
+  earlier-loader sizes are shown as upper estimates, rounded upward to
+  whole seconds. In the strict 20-image prompt comparison, Claude scored
+  Turbo 9, base 9 and FLUX 3 13. The model card summarizes observed strengths.
+  [Engine T1 review](https://github.com/brampf/resut-engine/blob/0d7154a/docs/validation/T1-qwen-turbo.md)
+  · [Engine P7 review](https://github.com/brampf/resut-engine/blob/8a22322/docs/validation/P7-repeat-jobs.md)
+- **Contract tier** All 21 Studio schemas matched Engine revision 1 byte
+  for byte. All 44 retained fixture and schema digests passed.
+- **Build tier** Both schemes passed `build-for-testing` with Xcode 27.3
+  (27C47), arm64, `-jobs 6` and the [S4 in-process flags](docs/validation/S4-source-engine.md#commands).
+  The UI scheme compiled 19 journeys, including Turbo setup and lookup
+  and the extended Qwen creation, recall and cancellation journey.
+- **CPU tier** The ordinary Xcode test action hit the sandboxed macro
+  loader. After the in-process build, `test-without-building` was denied
+  access to `com.apple.testmanagerd.control`. The [direct XCTest route](docs/validation/S6-qualification.md#checks-run)
+  passed 36 contract and 63 mock tests, skipped both real-Engine opt-ins
+  and reported zero failures. Coverage includes each installation
+  combination, older Engine discovery, per-pin steps and commands,
+  size correction, drawing estimates and exact base history recall.
+- **Layout tier** The mock-only `tools/check-window-layout.sh` probe
+  passed 11 states at both window sizes with the S4 compiler flags.
+- **Review limits** UI automation, interactive light and dark inspection,
+  VoiceOver listening and real Engine, cache and GPU runs remain
+  unverified in this session. Claude reviews the candidate before merge.
+
+### S17 DEBUG review scenes
+
+Build the **Resut Studio UI Tests** scheme for testing in
+`build/DerivedData`. Run from the repository root and quit each isolated
+review copy before starting the next. The loop opens every scene in both
+appearances. Remove `small` for the default window size.
+
+```sh
+for appearance in light dark; do
+  for scene in models-qwen-turbo models-qwen-turbo-stopped models-qwen-turbo-missing \
+      models-qwen-turbo-link qwen-turbo-picker qwen-turbo-size qwen-turbo-invalid \
+      qwen-turbo-options qwen-turbo-slow qwen-turbo-result qwen-history; do
+    sh tools/review-models.sh "$scene" "$appearance" small
+  done
+done
+```
+
+- In Models, compare the two cards, inspect the timing help, and check the
+  license and command in the missing and link scenes. In the link scene,
+  click **Check Link**. Use `models-qwen` to see the older catalog.
+- In the prompt scenes, check ordering, terms, 1280 × 736 adjustment and
+  typed correction, 8 fixed steps, cancellation after two steps, and the
+  Turbo result’s Technical Details. The history scene selects the base
+  revision. Open **More Options** to see its 40 fixed steps.
+
 ## Decisions for the user
 
 Only product and identity choices. Each has a recommendation. Everything technical is
@@ -880,6 +940,9 @@ decided above.
 | U7 | Release Studio as source only, like the Engine, or as an app download | **Decided 2026-12-18: source only.** | None |
 
 ## Next action
+
+Claude reviews S17 candidate `2ac4fb0` using the checks and review scenes
+above. Publication remains a separate decision.
 
 On 2026-12-29 the owner authorized the `v0.3.0` and `v0.4.0` tags. They
 precede publication because hosted checks run only while the repository
