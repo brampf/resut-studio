@@ -9,7 +9,8 @@ The five response changes are optional. Accept the tested 0.3.x and
 0.4.x lines, retaining the existing prerelease check for each minor
 and requiring CLI and discovery revision 1. Discover models from the
 Engine. The selected CLI version alone cannot identify the catalog.
-The preview itself reports 0.3.0.
+Engine 0.4.0 adds Qwen to the three models available in 0.3.x.
+Earlier development captures retain their original version fields.
 
 ## Dimensions
 
@@ -31,7 +32,7 @@ reproducible request. Typed corrections require a user action.
 
 The repository identity rules out managed acquisition, even if a plan
 claims support. Only the exact validated pin gets a command and license
-link. Use the plain pinned download supplied in review. File filters
+link. Use the full pinned download documented by Engine 0.4.0. File filters
 can omit required metadata even when the weights download successfully.
 Studio never executes text from a diagnostic. Keep the Engine’s full
 notice available and show the restriction before creation without

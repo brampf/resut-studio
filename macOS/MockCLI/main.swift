@@ -695,9 +695,14 @@ private struct MockCLI {
 
     private func identity() throws -> Object {
         var identity = try fixture("build-identity", "version-with-build-metadata")
-        identity["engine_version"] = scenario == "version" ? "0.2.0" : "0.3.0+mock.1"
-        if qwenScene && scenario != "qwen-preview" { identity["engine_version"] = "0.4.0" }
-        if ["qwen-cancel-replay", "models-switch-replay"].contains(scenario) { identity["engine_version"] = "0.3.0" }
+        identity["engine_version"] = switch scenario {
+        case "version": "0.2.0"
+        // Preserve the reported identity of the two historical CLI captures.
+        case "qwen-cancel-replay", "models-switch-replay": "0.3.0"
+        case _ where qwenScene: "0.4.0"
+        case _ where catalogScene: "0.3.0+mock.1"
+        default: "0.4.0+mock.1"
+        }
         identity["dirty"] = ["dirty", "rebuilt"].contains(scenario)
         if scenario == "rebuilt" { identity["git_commit"] = String(repeating: "c", count: 40) }
         identity["variant"] = scenario == "minimal" ? "minimal" : "standard"

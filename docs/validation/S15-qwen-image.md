@@ -1,13 +1,14 @@
 # S15 · Qwen-Image-2.1
 
 Implementation checks on 2026-12-28 and 2026-12-29 on
-`m/s15-qwen-image`, including the follow-up to `1fe6bd8`.
-Claude owns the candidate commit and independent review. The app still reports 0.3.0.
+`m/s15-qwen-image`, including the Studio 0.4.0 candidate changes after
+`d001f31`. Claude owns the candidate commit and independent review.
+See the [source release notes](S15-release-notes.md).
 
 ## Reference times
 
 The owner supplied the first four reference Mac observations for the
-validated Qwen revision. Claude supplied three more during review.
+validated Qwen revision. Claude supplied four more during review.
 The UI makes no assumptions about cold or warm starts, repetition or
 other Macs.
 
@@ -20,51 +21,64 @@ other Macs.
 | 1920 × 1088 | 359 | 5 min 59 s |
 | 1440 × 2560 | 721 | 12 min 1 s |
 | 2560 × 1440 | 723 | 12 min 3 s |
+| 2048 × 2048 | 853 | 14 min 13 s |
 
-The card shows 256 × 256, 1024 × 1024 and the largest measured area.
-Landscape wins the tie between the two largest sizes. The tooltip and
-VoiceOver value include all seven measurements.
+The card shows 256 × 256, 1024 × 1024 and 2048 × 2048, the largest
+measured area. The tooltip and VoiceOver value include all eight times.
 
 Add further measured sizes to `ModelInformation.qwenTimings` in
 [ModelManagement.swift](../../macOS/Core/ModelManagement.swift). Studio
-makes no comparison against FLUX.2 for Qwen. The suggestion to try long
-scene descriptions reflects the documented prompt capacity. No judgment
-of image fidelity or lettering quality was made here.
+makes no comparison against FLUX.2 for Qwen.
+
+Claude reported that a 409-token description was followed almost
+completely. A 4,167-token version with mostly repetitive detail lost
+one requested object. The card suggests detailed descriptions without
+recommending length. The summary tooltip and accessibility hint suggest
+another seed for direction or pose mistakes. The Engine notes describe
+seed-dependent examples. These observations establish no failure rate.
 
 ## Contract and offline CLI
 
-The [Engine release draft](https://github.com/brampf/resut-engine/blob/b25f8f7/docs/validation/0.4.0-release-notes.md),
-[model guide](https://github.com/brampf/resut-engine/blob/b25f8f7/README.md#qwen-image-21-development-preview)
-and [schema guide](https://github.com/brampf/resut-engine/blob/b25f8f7/schemas/README.md#model-readiness-and-ownership)
+The [Engine candidate notes](https://github.com/brampf/resut-engine/blob/6d1c2ea/docs/validation/0.4.0-release-notes.md),
+[model guide](https://github.com/brampf/resut-engine/blob/6d1c2ea/README.md#qwen-image-21)
+and [schema guide](https://github.com/brampf/resut-engine/blob/6d1c2ea/schemas/README.md#model-readiness-and-ownership)
 identify the pin, terms, setup and reported limits. The tested CLI was
-a clean Standard release at `b25f8f7` reporting 0.3.0. The optional
+a clean Standard release build at `6d1c2ea` reporting 0.4.0. The optional
 license is present on Qwen even when its files are missing.
 
 - Compared all 21 schema files with the permitted Git blobs at that
-  commit. Five differed from the old pin. All 44 [inventory digests](../../tests/fixtures/engine/v1/SOURCE.md)
-  matched. Two of the 111 labelled cases come from the public CLI.
-  The inspection fixture includes the review correction below. Two
-  separate JSONL replays cover cancellation and a successful switch.
+  commit. All matched the preview. All 44 [inventory digests](../../tests/fixtures/engine/v1/SOURCE.md)
+  passed. Recaptured two of the 111 labelled cases with the 0.4.0 CLI.
+  The inventory was unchanged. The inspection message now distinguishes
+  the required files from the extra QR image. Two historical JSONL
+  replays cover cancellation and a successful switch.
   The earlier conformance examples were retained from Studio. No new
   Engine fixture directory was inspected.
+- Built the Standard CLI offline with Cargo 1.99.1 and the published
+  native environment. Set `CARGO_TARGET_DIR` and `MLX_RS_METAL_PATH`
+  to separate directories under ignored Studio build output. The system
+  launcher could not locate the installed Metal compiler. A build-local
+  launcher selected that compiler and a writable module cache. Used
+  `cargo build --offline --locked --release --jobs 6 --target-dir "$CARGO_TARGET_DIR" --target aarch64-apple-darwin -p resut --bins`.
 - Used private, empty data, runtime, store and Hub cache roots under
-  ignored build output. The first attempt with precreated non-private
-  store directories returned `unsafe_path`. Fresh private roots worked.
-  With the daemon stopped, checked the following public commands.
+  ignored build output. With the daemon stopped, checked the following
+  public commands.
 
 ```sh
 pin=d26bb61231c349cf6b7896fa83353113880e1ba3
 "$cli" --version --json
 "$cli" model list --events jsonl
 "$cli" model download Qwen/Qwen-Image-2.1 --precision bf16 --plan --json
-# In another isolated cache, create only the empty pinned directory.
+"$cli" model inspect Qwen/Qwen-Image-2.1 --revision "$pin" --json
+# Add only the empty pinned directory to the isolated cache.
 mkdir -p "$HF_HUB_CACHE/models--Qwen--Qwen-Image-2.1/snapshots/$pin"
 "$cli" model list --events jsonl
 "$cli" model inspect Qwen/Qwen-Image-2.1 --revision "$pin" --json
 "$cli" model download Qwen/Qwen-Image-2.1 --precision bf16 --plan --events jsonl
 ```
 
-All four models were absent in the first inventory. The empty snapshot
+The first inventory listed all four models as absent. Qwen inspection
+also returned `absent` with its license. The empty snapshot
 produced `error` and inspection returned `integrity_failed` on
 `.gitattributes` with exit 5. Both plans had `supported: false` and zero
 transfer bytes. The full diagnostic is available under **Missing files
@@ -72,15 +86,14 @@ in the shared cache**. No Engine download command ran without `--plan`.
 
 Claude reported that a Hugging Face CLI 2.8.0 dry run of the preview’s
 filtered command selected only 26 of 27 files, omitting `.gitattributes`.
-Studio and the mock inspection fixture now use the pending Engine text.
+Studio and the recaptured diagnostic use the same command for the
+full revision, including the extra `assets/qr.png` ignored by the Engine.
 
 ```sh
 hf download Qwen/Qwen-Image-2.1 --revision d26bb61231c349cf6b7896fa83353113880e1ba3
 ```
 
-Only the command line in the captured message changed. Recapture it
-and verify the contract when the final Engine pin arrives. The mock
-test compares the entire line with Copy Command and checks that
+The mock test compares the entire line with Copy Command and checks that
 `--revision` is the only option. Studio does not run the Hugging Face
 command or accept the [publisher’s agreement](https://huggingface.co/Qwen/Qwen-Image-2.1/blob/d26bb61231c349cf6b7896fa83353113880e1ba3/LICENSE).
 
@@ -162,7 +175,7 @@ studio_build -scheme 'Resut Studio' -configuration Release build
 studio_build -scheme 'Resut Studio UI Tests' build-for-testing
 ```
 
-- Core passed 34 contract and 58 mock tests. Two opt-in live tests skipped,
+- Core passed 35 contract and 58 mock tests. Two opt-in live tests skipped,
   zero failures. Covered license presence, omission, null and wrong types,
   all five schemas, 0.3 and 0.4 discovery, local-only plans and commands,
   per-axis geometry, cap, presets, switching, saved settings, history,
@@ -175,7 +188,7 @@ studio_build -scheme 'Resut Studio UI Tests' build-for-testing
   a deliberately invalid request through the copied CLI invocation.
 - Debug build-for-testing, arm64 Release build and the UI scheme’s
   build-for-testing passed. The UI target compiled 15 existing journeys.
-  Debug, Release and UI Testing bundles all report 0.3.0.
+  Debug, Release and UI Testing bundles all report 0.4.0.
 
 ## Offscreen checks
 
@@ -184,7 +197,9 @@ controller and in-memory rendering, in light and dark. No Studio window
 was opened. Tested 540 and 660 points of content width inside the small
 620 × 470 and default 740 × 690 Models layouts. The review run produced
 62 renders including all four ready cards and the four indeterminate
-stages of the Z-Image replay in both appearances. At the narrower width Qwen
+stages of the Z-Image replay in both appearances. Repeated the Models
+checks after refreshing the diagnostic and required-file size wording.
+At the narrower width Qwen
 needed about 180 points when ready, 249 when missing and 278 when
 incomplete, before outer form insets. The 510-point link sheet needed
 341 points of height. The three timing rows stayed aligned. The ready
@@ -224,9 +239,9 @@ sh tools/review-models.sh qwen-options light small
 sh tools/review-models.sh qwen-slow dark small
 ```
 
-1. Models scenes put Qwen first. Check the terms, all seven times on
-   hover and with VoiceOver, the live size estimate and its absence
-   when stopped. Missing and incomplete show **Copy Command**. Expand
+1. Models scenes put Qwen first. Check the terms, the seed tip on the
+   summary, all eight times on hover and with VoiceOver, and the live
+   size estimate and its absence when stopped. Missing and incomplete show **Copy Command**. Expand
    the diagnostic. In **Add from Link**, click **Check Link**.
    There should be no managed Qwen download or smaller version.
 2. Check the four-model menu, prompt restriction and terms link. In Size
@@ -236,5 +251,5 @@ sh tools/review-models.sh qwen-slow dark small
    time and cancel with Command-period. Verify history and reuse of
    effective settings with a successful mock image in the size scene.
 
-The 2048 × 2048 time and live generation, switching and cancellation in
-Studio remain for separately coordinated checks. See [ADR 0010](../adr/0010-qwen-image.md).
+Live generation, switching and cancellation in Studio remain for
+separately coordinated checks. See [ADR 0010](../adr/0010-qwen-image.md).

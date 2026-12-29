@@ -121,7 +121,8 @@ public enum ModelInformation: String, Sendable {
         Timing(width: 1536, height: 1024, seconds: 262),
         Timing(width: 1920, height: 1088, seconds: 359),
         Timing(width: 1440, height: 2560, seconds: 721),
-        Timing(width: 2560, height: 1440, seconds: 723)
+        Timing(width: 2560, height: 1440, seconds: 723),
+        Timing(width: 2048, height: 2048, seconds: 853)
     ]
 
     public var representativeTimings: [Timing] {
@@ -137,7 +138,7 @@ public enum ModelInformation: String, Sendable {
 
     public var highlights: String {
         switch self {
-        case .qwen: "Try long, detailed prompts. Full quality only, with \(40.formatted()) fixed steps."
+        case .qwen: "Try detailed scene descriptions. Full quality only, with \(40.formatted()) fixed steps."
         case .klein: "Scenes held together across the frame at QHD in our tests."
         case .zImage: "Fine detail can break down near the edges at QHD."
         case .flux3: "Try it for lettering and detailed scenes. Describe the whole scene."

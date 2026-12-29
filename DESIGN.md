@@ -130,7 +130,10 @@ See [S14 evidence and scenes](docs/validation/S14-model-info.md).
 The S15 request extends S14 to a fourth catalog entry. It also updates
 the S12 defaults for switching between grids and the progress display.
 
-- Keep the S14 card. Under **Speed in tests**, align dimensions and times
+- Keep the S14 card. Suggest detailed scenes without recommending prompt
+  length. On the Qwen summary, explain in help and the VoiceOver hint that
+  a different seed may help with direction or pose errors.
+- Under **Speed in tests**, align dimensions and times
   for 256 × 256, 1024 × 1024 and the largest measured area. Prefer
   landscape when both orientations tie for largest area. Include all
   measurements and their context in the tooltip and VoiceOver value.

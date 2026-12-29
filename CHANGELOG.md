@@ -1,18 +1,22 @@
 # Changelog
 
-## 0.4.0 (unreleased)
+## 0.4.0 (unreleased candidate)
 
-- Studio accepts Engine 0.3.x and 0.4.x with CLI and discovery revision 1.
-  The Engine catalog determines whether Qwen-Image-2.1 appears.
+[Release notes](docs/validation/S15-release-notes.md) · Source only.
+Build Studio and the Engine separately.
+
+- Qwen-Image-2.1 requires Engine 0.4.0. Studio still works with the
+  three models in Engine 0.3.x. CLI and discovery stay at revision 1.
 - Qwen is for research and evaluation only. The prompt bar and Models
-  link to its terms. Models shows three reference times, with the full
-  list available on hover and in VoiceOver. Copy Command gives you the
-  Hugging Face command for the complete pinned revision.
+  link to its terms. Models shows three reference times. Hover over the
+  timings or use VoiceOver for all eight measurements. Copy Command
+  gives you the Hugging Face command for the complete pinned revision.
 - Size controls, saved settings and history follow the selected model’s
   pixel increments. Studio explains size adjustments and checks the
   current limits again before submitting.
 - Long jobs show completed steps and an estimate during drawing.
-  Cancellation stays visible while the Engine responds.
+  Studio identifies model switches and PNG output. Cancellation stays
+  visible while the Engine responds.
 
 ## 0.3.0 (unreleased)
 

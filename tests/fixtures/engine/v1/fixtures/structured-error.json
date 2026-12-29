@@ -269,7 +269,7 @@
     "instance": {
       "error_revision": 1,
       "code": "integrity_failed",
-      "message": ".gitattributes: required file is missing. A complete pinned snapshot of Qwen/Qwen-Image-2.1 is required (27 files, 33,131,616,761 bytes). Qwen Research License Agreement (Hangzhou Tongyi Laboratory Technology Co., Ltd.). Research and evaluation use only. https://huggingface.co/Qwen/Qwen-Image-2.1/blob/d26bb61231c349cf6b7896fa83353113880e1ba3/LICENSE Review the terms before use. If authorized, use the Hugging Face client.\nhf download Qwen/Qwen-Image-2.1 --revision d26bb61231c349cf6b7896fa83353113880e1ba3\nThe Engine reads the cache directly. For local files use resut model import Qwen/Qwen-Image-2.1 --revision d26bb61231c349cf6b7896fa83353113880e1ba3 --directory PATH.",
+      "message": ".gitattributes: required file is missing. The Engine requires 27 pinned files from Qwen/Qwen-Image-2.1 (33,131,616,761 bytes). The full download also includes assets/qr.png, which the Engine ignores. Qwen Research License Agreement (Hangzhou Tongyi Laboratory Technology Co., Ltd.). Research and evaluation use only. https://huggingface.co/Qwen/Qwen-Image-2.1/blob/d26bb61231c349cf6b7896fa83353113880e1ba3/LICENSE Review the terms before use. If authorized, use the Hugging Face client.\nhf download Qwen/Qwen-Image-2.1 --revision d26bb61231c349cf6b7896fa83353113880e1ba3\nThe Engine reads the cache directly. For local files use resut model import Qwen/Qwen-Image-2.1 --revision d26bb61231c349cf6b7896fa83353113880e1ba3 --directory PATH.",
       "retryable": false,
       "context": {
         "field": ".gitattributes"

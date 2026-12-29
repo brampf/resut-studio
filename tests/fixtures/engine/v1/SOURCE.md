@@ -1,20 +1,21 @@
 # Engine contract fixtures
 
 The 21 schemas match Resut Engine’s public `schemas/v1` at
-[`b25f8f7`](https://github.com/brampf/resut-engine/tree/b25f8f7c5ecd881268fe17a08f637b71d510e60f/schemas/v1),
-verified on 2026-12-28. Five response schemas add an optional model license.
+[`6d1c2ea`](https://github.com/brampf/resut-engine/tree/6d1c2ea8d74cafda234cc6dbddec386e1e0f8a00/schemas/v1),
+verified on 2026-12-29. Engine 0.4.0 adds an optional model license to
+five response schemas.
 
 The 21 labelled fixture files retain the examples from the earlier
 [`bb9fe9f` pin](https://github.com/brampf/resut-engine/tree/bb9fe9fb4c619c94a1dcae49567a079cc765fba7/schemas/fixtures).
-Studio appended two cases from the public CLI at `b25f8f7`, reformatted
+Studio recaptured two cases from the public CLI at `6d1c2ea`, reformatted
 in the existing fixture format. `qwen-stopped-inventory` in
 `model-operation-event.json` records `model list --events jsonl` with an
 empty isolated cache and store. `qwen-incomplete` in `structured-error.json`
 comes from `model inspect` with an empty pinned snapshot directory.
-Its download line was updated to the pending Engine text supplied in
-review. The mock uses this same fixture. Recapture at the final Engine pin.
+The mock uses this same fixture, including the complete diagnostic and
+pinned download command.
 
-Two public `generate --events jsonl` replays at the same pin retain all
+Two public `generate --events jsonl` replays from `b25f8f7` retain all
 events and relative times. Job identifiers, build hashes, the toolchain
 string and the time origin use synthetic fixture values.
 
@@ -68,6 +69,6 @@ c46ab9f65c48a7d027a79ee583a14fae02d96001bafe5fe09102df3304f4b3f4  fixtures/model
 a239c573e7a6614139fea2003de75994c0c0252143dfbe5cb314b8ebe5427a53  fixtures/model-transition.json
 d772cc3a992f60a3059d89e19b76a505e0c30f3c749fc360e452aee07c80e10f  fixtures/qwen-cancel.jsonl
 ea108c18da5fcb4d87b604cbc8e384a2d497430678c818fbdb300e142184b00d  fixtures/server-hello.json
-1b344b40fab3c50cd300c2d2183382bdfd79c365737c2bcad6f937901e296f8a  fixtures/structured-error.json
+5ac2bc9a51c1c63bd7f2fadbb032aa9bf8ef2b85fc6c89e430cf0387e12655bb  fixtures/structured-error.json
 3995fc505e90148374471c64a571136919ed9cc0e9368e978d23e023de0334f0  fixtures/z-image-switch.jsonl
 ```

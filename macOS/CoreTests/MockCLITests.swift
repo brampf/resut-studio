@@ -15,7 +15,8 @@ final class MockCLITests: XCTestCase {
         _ = try await harness.client.start()
         for scene in ["size-qhd", "flux3-picker", "default"] {
             try harness.scenario(scene)
-            let live = try await harness.client.discover().models
+            let capabilities = try await harness.client.discover()
+            let live = capabilities.models
             let rows = try await harness.client.models()
             let catalog = rows.map(\.catalog)
             XCTAssertEqual(catalog.map(\.id), live.map(\.id))
@@ -25,6 +26,7 @@ final class MockCLITests: XCTestCase {
                 XCTAssertEqual(catalog, legacyModels)
                 XCTAssertTrue(live.allSatisfy { $0.maxPromptTokens == nil })
             case "flux3-picker":
+                XCTAssertEqual(capabilities.engine.engineVersion, "0.3.0+mock.1")
                 XCTAssertEqual(catalog.map(\.name), ["FLUX.2 klein", "Z-Image Turbo", "FLUX 3 Image Klein"])
                 XCTAssertEqual(live.filter(\.canGenerate).count, 3)
                 XCTAssertFalse(try XCTUnwrap(catalog.last).supportsSmallerVersions)
@@ -157,13 +159,13 @@ final class MockCLITests: XCTestCase {
     }
 
     func testQwenStoppedAndLiveGridsSwitchingAndSavedRecipes() async throws {
-        let harness = try Harness("qwen-preview")
+        let harness = try Harness("qwen-ready")
         defer { harness.remove() }
         let stopped = try await harness.client.models().map(ModelCapability.whileStopped)
         let qwen = try XCTUnwrap(stopped.last?.inventoryRow)
         XCTAssertEqual(try XCTUnwrap(qwen.cacheBytes), qwen.catalog.snapshotBytes)
         let capabilities = try await harness.client.prepareGeneration(GenerationLaunch())
-        XCTAssertEqual(capabilities.engine.engineVersion, "0.3.0+mock.1")
+        XCTAssertEqual(capabilities.engine.engineVersion, "0.4.0")
         XCTAssertEqual(capabilities.models.map(\.width.multipleOf), [16, 16, 16, 32])
         for (models, live) in [(stopped, false), (capabilities.models, true)] {
             let model = try XCTUnwrap(models.last)
@@ -1044,7 +1046,7 @@ final class MockCLITests: XCTestCase {
         let preview = try await harness.client.exportPNG(result)
         let bytes = try preview.verifiedBytes()
         let initialIdentity = try await harness.client.version()
-        XCTAssertEqual(initialIdentity.displayName, "0.3.0+mock.1 · Standard · aaaaaaaa")
+        XCTAssertEqual(initialIdentity.displayName, "0.4.0+mock.1 · Standard · aaaaaaaa")
         XCTAssertFalse(harness.client.buildChanged)
 
         let next = harness.root.appending(path: "next build")
@@ -1066,7 +1068,7 @@ final class MockCLITests: XCTestCase {
         guard case .selected(let rebuilt, let identity) = inspected else {
             return XCTFail("Expected to reconnect after rebuilding at the same path.")
         }
-        XCTAssertEqual(identity.displayName, "0.3.0+mock.1 · Standard · cccccccc · Dirty build")
+        XCTAssertEqual(identity.displayName, "0.4.0+mock.1 · Standard · cccccccc · Dirty build")
         let refreshed = try await rebuilt.discover()
         XCTAssertEqual(refreshed.engine.gitCommit, identity.gitCommit)
 
@@ -1103,7 +1105,7 @@ final class MockCLITests: XCTestCase {
         let other = try await client.status()
         XCTAssertTrue(other.hasWork)
         let differing = selection.presentation(daemon: other)
-        XCTAssertEqual(differing.status, "Running build · Ready · 0.3.0+mock.1 · Standard · eeeeeeee")
+        XCTAssertEqual(differing.status, "Running build · Ready · 0.4.0+mock.1 · Standard · eeeeeeee")
         XCTAssertEqual(differing.selectedBuild, identity.displayName)
         XCTAssertTrue(differing.hint?.contains("stop the Engine, then start it again") == true)
         let capabilities = try await client.discover()
@@ -1195,7 +1197,7 @@ final class MockCLITests: XCTestCase {
         defer { harness.remove() }
         let client = harness.client
         let version = try await client.version()
-        XCTAssertEqual(version.engineVersion, "0.3.0+mock.1")
+        XCTAssertEqual(version.engineVersion, "0.4.0+mock.1")
         XCTAssertTrue(version.dirty)
         let idle = try await client.status()
         XCTAssertEqual(idle.state, .stopped)

@@ -3,6 +3,12 @@ import XCTest
 @testable import ResutStudioCore
 
 final class ContractTests: XCTestCase {
+    func testStudioMarketingVersion() throws {
+        let products = Bundle(for: ContractTests.self).bundleURL.deletingLastPathComponent()
+        let studio = try XCTUnwrap(Bundle(url: products.appending(path: "Resut Studio.app")))
+        XCTAssertEqual(studio.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String, "0.4.0")
+    }
+
     func testElapsedTimeAcrossMinutesAndHours() {
         XCTAssertEqual(studioDuration(.seconds(0)), "0 s")
         XCTAssertEqual(studioDuration(.seconds(135)), "2 min 15 s")
@@ -155,7 +161,8 @@ final class ContractTests: XCTestCase {
         let german = Locale(identifier: "de_DE")
         let examples = ModelInformation.qwen.representativeTimings
         XCTAssertEqual(examples.count, 3)
-        XCTAssertEqual(examples.prefix(2).map(\.size), ["256 × 256", "1024 × 1024"])
+        XCTAssertEqual(examples.map(\.size), ["256 × 256", "1024 × 1024", "2048 × 2048"])
+        XCTAssertEqual(examples.last?.time(locale: german), "14 min 13 s")
         let measurements = ModelInformation.qwenTimings
         XCTAssertEqual(examples.last.map { $0.width * $0.height }, measurements.map { $0.width * $0.height }.max())
         let detail = ModelInformation.qwen.speed(locale: german).components(separatedBy: "\n").dropFirst()

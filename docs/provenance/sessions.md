@@ -385,3 +385,34 @@ ed3c5cb783afe825c3a78e0069474a99e7ed0ab57c343028ce998d42f023656a  resut (reporte
 - The [fixture inventory](../../tests/fixtures/engine/v1/SOURCE.md) records
   the sanitized Z-Image replay and substitutions. No research corpus,
   third-party target source or Engine implementation was used.
+
+## 2026-12-29 · Studio 0.4.0 candidate
+
+- Role IMPLEMENTATION, continuing from `d001f31`. Claude supplied the
+  2048 × 2048 observation (853 s), the prompt comparison and the release
+  assignment. Rechecked Studio’s S15 records, current build settings,
+  model UI, tests, notices and release documentation.
+- Engine inputs at `6d1c2ea8d74cafda234cc6dbddec386e1e0f8a00` were the
+  public schemas and guides, candidate notes and public CLI output. The
+  previously built CLI still reported the earlier preview. Used the
+  published Standard build procedure with a separate target and Metal
+  output, then verified the candidate identity. The [fixture inventory](../../tests/fixtures/engine/v1/SOURCE.md)
+  records the schemas, two recaptured responses and earlier replays.
+  SHA-256 values for the public inputs and captures follow.
+
+```text
+0b09567edc4db63e4d112d2b47a3fae828307ff9467a59d221429c97bc29a424  README.md
+5e8cee8e29e7535e60d76e6da28de608098310ad1b4316576745849b4ef47033  schemas/README.md
+21e61922828c9e13d594bb0eca245e8a083470771f8d91615d4efb123d9aa4f9  docs/validation/0.4.0-release-notes.md
+0ae2880bd03bf97c1f022059d4c52142360d6f971acec33e568b8edcff96746f  resut (reported binary digest)
+ff78a129a73905fcdea3cdbb5ff1d76ed58841dff2a9f058402dc2fafd420f4f  version JSON
+51e636024c9649910ac4b2b7a6922e3ec1b6b90326a023d59cb68f79478e1198  stopped model list JSONL
+90108a04a9839df0c0871ebf8edbe6949563d9a8c0f21de2feff106d4850c7ee  missing snapshot inspection JSON
+5d30f9b787ab0c4e4b3c30aea632201a3aecff63b035ce8976b7e4b6ed705546  incomplete snapshot inspection JSON
+9a3191e5dccb31d9e3db75b9c18e8f09ecf81f44b92d62482f021f663cfbb8af  missing snapshot plan JSON
+753b809308c651a8e19b2b7620e82e2eb537938a5683463d7484f5020c6d3b5a  incomplete snapshot plan JSONL
+5e6cc5a7c09b006986e2bf989f8d01c5a540c1ef76f2c87394a238f3e5c2e833  incomplete model list JSONL
+```
+
+- No Engine implementation source, third-party target source or research
+  corpus was inspected. No exposure reported.

@@ -261,7 +261,13 @@ struct ModelsView: View {
         let live = studio.daemon?.state == .ready ? studio.capabilities?.models.first { $0.id == model.id } : nil
         let info = model.information
         return VStack(alignment: .leading, spacing: 5) {
-            Text(model.highlights).fixedSize(horizontal: false, vertical: true)
+            let summary = Text(model.highlights).fixedSize(horizontal: false, vertical: true)
+            if info == .qwen {
+                let hint = "If Qwen gets a direction or pose wrong, try a different seed."
+                summary.help(hint).accessibilityHint(hint)
+            } else {
+                summary
+            }
             Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 3) {
                 if let info {
                     let samples = info.representativeTimings
@@ -410,7 +416,7 @@ struct ModelsView: View {
     private func publisherInstructions(_ model: CatalogModel) -> some View {
         VStack(alignment: .leading, spacing: 5) {
             if model.information == .qwen, let bytes = model.snapshotBytes {
-                Text("If the terms allow your use, run this command in Terminal with the Hugging Face CLI. The full model is \(ModelStorageText.bytes(bytes)).")
+                Text("If the terms allow your use, run this command in Terminal with the Hugging Face CLI. The required files total \(ModelStorageText.bytes(bytes)).")
                 if let command = model.localDownloadCommand {
                     Text(command).font(.caption.monospaced()).textSelection(.enabled)
                     Button("Copy Command") { studio.copy(command) }

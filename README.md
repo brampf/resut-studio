@@ -1,7 +1,9 @@
 # Resut Studio
 
 Resut Studio is a native macOS app for generating images locally with Resut Engine.
-This source preview for Studio 0.4.0 works with Engine 0.3.x and 0.4.x.
+The [Studio 0.4.0 release candidate](docs/validation/S15-release-notes.md)
+is available as source only. Qwen-Image-2.1 requires Engine 0.4.0.
+Studio also works with Engine 0.3.x and its three models.
 Studio shows job progress and provenance and saves verified PNGs.
 
 ## Build and test
@@ -11,7 +13,7 @@ to finish its first-launch setup. Studio needs no developer account or
 package downloads. Build the Engine separately. Studio can use verified
 models directly from your Hugging Face cache.
 
-For this preview, build from the current checkout. Once 0.4.0 is published,
+For this candidate, build from the current checkout. Once 0.4.0 is published,
 you can clone the tagged source instead.
 
 ```sh
@@ -55,7 +57,8 @@ model store or cache location in **Settings → Storage**. **Engine → Advanced
 holds overrides for the data folder, runtime folder and memory limit.
 
 Studio accepts Engine 0.3.x and 0.4.x with CLI and discovery revision 1.
-Qwen requires an Engine that lists it. The 0.3.0 release keeps its three models.
+Use Engine 0.4.0 for Qwen. Engine 0.3.x offers FLUX.2 klein, Z-Image Turbo
+and FLUX 3 Image Klein without Qwen.
 Use a build with direct cache support (Engine `bb9fe9f` or compatible).
 Earlier 0.3.0 builds can still generate with existing versions. Models asks
 you to rebuild the Engine before managing shared files. If no model is
@@ -92,10 +95,12 @@ The Engine checks the actual request when you create an image.
 - **FLUX 3 Image Klein** took about ten times as long. Try it for lettering
   and detailed scenes. Describe the whole scene, including where things
   belong. The prompt limit includes formatting.
-- **Qwen-Image-2.1** supports long, detailed prompts. **Research and
-  evaluation use only.** A 1024 × 1024 image took 2 min 52 s on the
-  reference Mac. Hover over **Speed in tests** or use VoiceOver for
-  [all measured sizes](docs/validation/S15-qwen-image.md#reference-times).
+- **Qwen-Image-2.1** is for **research and evaluation only**. Try detailed
+  scene descriptions. If Qwen gets a direction or pose wrong, try a
+  different seed. In **More Options**, turn off **Keep the same seed**
+  and click **Create** again. On the reference Mac, 1024 × 1024 took
+  2 min 52 s and 2048 × 2048 took 14 min 13 s. Hover over **Speed in
+  tests** or use VoiceOver for [all eight measured sizes](docs/validation/S15-qwen-image.md#reference-times).
 
 The [comparison and license sources](docs/validation/S14-model-info.md)
 explain the test sizes, limits and conditions. These ratios are rough
@@ -135,7 +140,8 @@ the selection and telling you what changed.
 - For **Qwen-Image-2.1**, read the [Qwen Research License Agreement](https://huggingface.co/Qwen/Qwen-Image-2.1/blob/d26bb61231c349cf6b7896fa83353113880e1ba3/LICENSE).
   If the terms allow your use, choose **Copy Command** in Models. Run
   this command in Terminal with the Hugging Face CLI to get the full
-  snapshot (33.13 GB) or complete a partial download.
+  snapshot or complete a partial download. The Engine uses 27 files
+  (33.13 GB) and ignores the extra `assets/qr.png`.
 
   ```sh
   hf download Qwen/Qwen-Image-2.1 --revision d26bb61231c349cf6b7896fa83353113880e1ba3
@@ -209,7 +215,7 @@ The Engine adds another 14 system tokens and refuses overlong prompts.
 For FLUX 3, describe the full scene, placement, lighting and any lettering
 in quotes. Longer prompts take more time. The Engine checks the token count
 including formatting. If it refuses the prompt, shorten it yourself using
-the reported counts. Engine 0.3.0 reports a limit of 8,192 rendered tokens.
+the reported counts. The FLUX 3 limit is 8,192 rendered tokens.
 Like FLUX.2 and Z-Image, FLUX 3 accepts sides from 256 to 2560 pixels in
 steps of 16, up to 4,194,304 pixels total. Start the Engine to see the
 full range of presets, including QHD.
