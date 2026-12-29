@@ -837,8 +837,10 @@ does not depend on Engine internals for any of them.
   opt-ins skipped), checked the changed views in dark appearance and
   accepted the milestone.
 - **UI pass** All 18 journeys passed, including the flat model picker and
-  the removal of files left by earlier Engines. VoiceOver listening and a
-  run against the real E7 Engine were not done.
+  the removal of files left by earlier Engines. VoiceOver listening was
+  not done.
+- **Real Engine** `testAllSupportedModelsFromSharedCache` passed against
+  the E7 build, one 256² image from each of the four cached models.
 
 ### S16 DEBUG review scenes
 
