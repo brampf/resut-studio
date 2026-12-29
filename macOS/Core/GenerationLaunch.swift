@@ -46,6 +46,19 @@ public struct ImageSelection {
     }
 }
 
+extension JobMeasurement {
+    public func appearsInPerformanceSummary(hasDuration: Bool) -> Bool {
+        switch metric {
+        case "total_time", "wall_time": !hasDuration
+        case "peak_memory", "admission_peak": true
+        case "mlx_model_load_peak_bytes":
+            // Staged loading can allocate nothing during the separate load phase.
+            observation.availability != .measured || observation.value != 0
+        default: false
+        }
+    }
+}
+
 public func studioDuration(_ duration: Duration, locale: Locale = .autoupdatingCurrent) -> String {
     let seconds = max(0, duration.components.seconds)
     let format = IntegerFormatStyle<Int64>.number.locale(locale)

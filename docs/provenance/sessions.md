@@ -470,3 +470,16 @@ e2ac3623f39a29df52c96f9725ad7bb293fe451a196b32625e2882fa51a1e17e  schemas/README
 ba53e08d227936f624dd71a0f220ce67578f6e183c5f786ee0396669d41350e1  docs/validation/T1-qwen-turbo.md
 d9d815792ae673d75bfc5d97ea9d2017ea2420f2c64a93fc4a001bae933e3f83  docs/validation/P7-repeat-jobs.md
 ```
+
+## 2026-12-29 · Zero load-phase memory
+
+- Role IMPLEMENTATION, branch `fix/load-memory-zero`. Used the owner’s
+  approval and description of staged loading, repository instructions,
+  README, PLAN, DESIGN, requirements, Studio source and tests, and the
+  S4 and S6 test procedures.
+- No research handoff or new Engine inputs. No Engine implementation,
+  third-party target source or research corpus read. No exposure reported.
+- Xcode test actions hit macro-loader and test-service sandbox restrictions.
+  The in-process test build passed with `-jobs 5`. Direct XCTest reproduced
+  the regression before the fix, then passed 37 core and 63 mock tests with
+  two real-Engine opt-ins skipped and zero failures.
