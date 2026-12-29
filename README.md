@@ -1,18 +1,19 @@
 # Resut Studio
 
-Resut Studio is a native macOS app for generating images locally with Resut Engine.
+Resut Studio 0.3.0 is a native macOS app for generating images locally with Resut Engine 0.3.x.
 Studio shows job progress and provenance and saves verified PNGs.
 
 ## Build and test
 
 Use an Apple Silicon Mac with macOS 27 or later and Xcode 27. Open Xcode once
 to finish its first-launch setup. Studio needs no developer account or
-package downloads. Engine and model setup is separate.
+package downloads. Build the Engine separately. Studio can use verified
+models directly from your Hugging Face cache.
 
-For the first published release, clone the tagged source:
+Clone the tagged source.
 
 ```sh
-git clone --branch v0.1.0 https://github.com/brampf/resut-studio.git
+git clone --branch v0.3.0 https://github.com/brampf/resut-studio.git
 cd resut-studio
 ```
 
@@ -42,43 +43,160 @@ in a logged-in macOS session. Xcode's test service is unavailable in a terminal 
 
 ## Get and choose the Engine
 
-Build Resut Engine and prepare a local model store with the
+Build Resut Engine with the
 [official Engine instructions](https://github.com/brampf/resut-engine).
 Leave `resut`, `resutd` and `mlx.metallib` together in the build directory.
-In Studio, click **Choose resut…** on the first-run screen or in **Settings**
-and pick the `resut` executable, typically in the Engine checkout’s
-`build/target/release` directory. Click **Apply** if you used Settings.
-For a custom model store, set its absolute path in **Settings → Advanced
-environment → RESUT_MODEL_STORE_ROOT**.
+In Studio, click **Choose Engine…** on the first-run screen or **Change…**
+in **Settings → Engine → Location**. Pick the `resut` executable, typically
+in the Engine checkout’s `build/target/release` directory. Put any custom
+model store or cache location in **Settings → Storage**. **Engine → Advanced**
+holds overrides for the data folder, runtime folder and memory limit.
 
-Studio accepts Engine `>=0.1.0, <0.2.0` with CLI and discovery revision 1.
-It shows the selected build’s version, variant and commit and marks dirty
-builds. If a build is missing, moved or incompatible, follow the message in
+Studio accepts Engine `>=0.3.0, <0.4.0` with CLI and discovery revision 1.
+Use a build with direct cache support (Engine `bb9fe9f` or compatible).
+Earlier 0.3.0 builds can still generate with existing versions. Models asks
+you to rebuild the Engine before managing shared files. If no model is
+available, click **Open Settings…** under **Update the Engine**. Select the new
+`resut` and restart the Engine if an older daemon is running.
+Settings shows the version and build, with the exact identity in its help text. If a build is missing, moved or incompatible, follow the message in
 Studio and choose a complete, supported build. Until 1.0, breaking public
 changes bump the minor version and document migration, and compatible fixes
 bump the patch version.
 
 FLUX.2 Klein 4B and Z-Image-Turbo were exercised with BF16 on the reference
-Mac. Available models, precision and sizes come from the running Engine.
+Mac, and FLUX.2 Klein 4B also in 8-bit and 4-bit. Available models, precision and sizes come from the running Engine.
 Optimized precision, OS and hardware coverage are listed in the
 [qualification matrix](docs/validation/S6-qualification.md#support-matrix).
 
+## Manage models
+
+Open **Manage Models…** or press Command-Shift-M. **Ready** means you can
+choose the model in the prompt bar right away. The Engine verifies the exact
+revision and reads complete snapshots directly from the shared Hugging Face
+cache. No second copy is needed. It also recognizes existing Resut versions.
+
+Models lists the Engine’s supported models. Each entry gives a prompt
+limit, image-use summary and license link for the tested release. Read
+the license before using images commercially. When the Engine is running,
+**On this Mac** shows the largest Studio preset within its reported memory
+budget and image limits for your chosen version. The estimate can change.
+The Engine checks the actual request when you create an image.
+
+- **FLUX.2 klein** was fastest in our tests. Its QHD scenes held together
+  across the frame.
+- **Z-Image Turbo** took about three times as long at the sizes tested.
+  Fine detail can break down near the edges at QHD.
+- **FLUX 3 Image Klein** took about ten times as long. Try it for lettering
+  and detailed scenes. Describe the whole scene, including where things
+  belong. The prompt limit includes formatting.
+
+The [comparison and license sources](docs/validation/S14-model-info.md)
+explain the test sizes, limits and conditions. These ratios are rough
+comparisons with FLUX.2 klein. Timing varies by Mac and request.
+
+The first check or a change to the files can take several seconds per model.
+You can type your prompt, cancel or retry. Studio checks again when you return
+to the app. In Models, press Command-R to refresh. Loading a model into
+memory or unloading it leaves it **Ready**. If the selected model or version
+disappears during creation, Studio waits until the job ends before changing
+the selection and telling you what changed.
+
+- **Not downloaded** means the required version isn’t on this Mac.
+- For **Incomplete**, choose **Download Missing Files…** if offered. The
+  plan shows how much remains. If a file conflicts with the required version,
+  the Engine cannot replace it. Review **Move to Trash…** and its warning
+  about other apps before downloading the model again.
+- For **Can’t be read**, check folder access and the Hub cache location in
+  **Settings → Storage**, then choose **Refresh**. Restart the Engine if it
+  was started with a different folder.
+
+### Getting models and smaller versions
+
+- For **FLUX.2 klein** and **Z-Image Turbo**, choose **Download…** or use
+  **Add from Link**, enter a Hugging Face link or `owner/name`, and click
+  **Check Link**. Review the license, actual transfer and space needed before
+  confirming. The full size in Models can exceed the remaining download.
+  **Cancel** keeps completed work for **Resume…**. Closing Models leaves
+  the operation running. The Engine publishes verified files to the shared cache.
+- For **FLUX 3 Image Klein**, request access and accept the
+  [FLUX Kommunity License v1.0 on Hugging Face](https://huggingface.co/black-forest-labs/flux-3-image-klein).
+  In Models, choose **Copy Command** and run it in Terminal with the
+  [Hugging Face CLI](https://huggingface.co/docs/huggingface_hub/en/guides/cli)
+  signed in to your authorized account. It downloads the required revision
+  to the shared cache and skips optional variants. Resut finds the model
+  automatically when you return. Studio never asks for a token or downloads FLUX 3.
+- Open the **More** menu (ellipsis) for FLUX.2 or Z-Image and choose
+  **Create smaller version…** for an 8-bit or 4-bit version. These versions use
+  less memory and may reduce image quality. Review the
+  additional space in the Resut store and any required transfer before confirming.
+
+### Storage and removal
+
+**Used by Resut** counts private model files and unfinished downloads.
+Models shows shared sizes by supported model. **Settings → Storage**
+shows the cache location and the size of the whole shared cache across apps.
+**Remove…** deletes a private version.
+The **More** menu also offers removal of private originals, partial downloads or
+all Resut files for that model. When a change needs a restart, Studio asks
+first, checks the Engine is idle and restarts it afterward. Studio checks
+whether the model remains ready after removal.
+
+**Move to Trash…** moves the confirmed cache repository, including its
+other revisions. Other apps may need those files. Shared blobs outside that
+folder stay in place. Space is freed after emptying the Trash. Shared files
+and APFS clones can use less space than the listed sizes. Cache cleanup can
+also remove snapshots. Studio announces a replacement selection if a model
+disappears. Saved history remains available.
+
 ## Generate an image
 
-1. Click **Start** to start the selected Engine. Select an available model,
-   enter a prompt, and click **Generate** or press Command-Return.
-2. Watch progress or cancel with **Cancel** or Command-period once the Engine
-   acknowledges the job. If the Engine refuses a size at its current memory
-   budget, try a smaller image.
-3. Click **Save PNG…** or press Command-S to save the last successful image.
-   **Metrics** shows reported measurements, including estimates and missing
-   telemetry. **Provenance** shows effective settings and the output digest.
+1. Enter a prompt, select a model and a ready version in **Model**,
+   and click **Create** or press Return or Command-Return. Option-Return adds a
+   line. Create starts a stopped Engine and checks its available models
+   before submitting. You can write a prompt while Studio verifies the models
+   for the first time. **Settings → Engine** also offers Start and Stop.
+2. Open **Aspect ratio and size** for presets, custom pixels or the swap
+   control. Compatible Engine builds offer **QHD** at 2560 × 1440 and
+   1440 × 2560. Studio blocks sizes above the model’s advertised pixel
+   limit. Its separate memory warning is advisory. At QHD, Z-Image Turbo
+   may lose detail towards the right edge in landscape or the bottom
+   edge in portrait. Open **More options** to set steps, guidance when
+   available, and a fixed seed. After a memory refusal, choosing the
+   suggested smaller size creates it again.
+3. Watch progress or use **Cancel** or Command-period during creation.
+4. Save the verified PNG with **Save PNG** or Command-S, drag it to Finder
+   or another app, or use **Copy Image** or **Share**. **Details** shows the
+   settings and reported performance, with memory in the same decimal units
+   as Models. **Technical Details** holds exact measurements and Engine information.
 
-To reproduce the output, click **Copy CLI invocation** in **Provenance**,
-review the copied command, and paste it into a terminal while the same
-Engine build is running with the same model conversion. The command includes
-the selected executable, submitted request and explicit environment overrides.
-For a read-only check of your chosen executable, enter its path when prompted:
+Studio starts each model at 1024 × 1024 when supported. It remembers size,
+step and guidance settings, seed options and precision for each model
+revision. The model menu offers precision choices when multiple
+versions are ready. Models with fixed steps show the count in More
+Options. Switching models leaves the prompt alone.
+
+For FLUX 3, describe the full scene, placement, lighting and any lettering
+in quotes. Longer prompts take more time. The Engine checks the token count
+including formatting. If it refuses the prompt, shorten it yourself using
+the reported counts. Engine 0.3.0 reports a limit of 8,192 rendered tokens.
+Like FLUX.2 and Z-Image, FLUX 3 accepts sides from 256 to 2560 pixels in
+steps of 16, up to 4,194,304 pixels total. Start the Engine to see the
+full range of presets, including QHD.
+FLUX 3 uses 16 steps, no guidance, BF16 storage and FP32 arithmetic.
+Only the last eight hexadecimal seed digits affect the noise. Studio
+shows elapsed time and keeps Cancel available.
+
+The sidebar searches up to 200 finished images, grouped by date. Select
+one to see its image and restore the prompt and settings. If the Engine
+is stopped, click **Open Full Image**. If the Engine has pruned the image,
+Studio shows the saved preview when available. Delete a selected entry
+or choose **History → Clear History…**. Prompts and small previews stay
+in a private file in the app’s Application Support folder.
+
+In **Details → Reproduce**, choose **Copy Command** or **Copy Request**.
+Review the command before running it with the same Engine build and model
+conversion. It includes the selected executable, submitted request and
+explicit environment overrides. To check a built executable from a terminal:
 
 ```sh
 (
@@ -90,16 +208,16 @@ For a read-only check of your chosen executable, enter its path when prompted:
 
 ## Offline use and boundaries
 
-Once the Engine and the local model store are ready, generation works offline.
+Once the Engine and model files are ready, generation works offline.
 Studio uses OS frameworks and the selected local CLI under your account.
 Choose an executable you trust. Compatibility checks cannot establish the
 origin or integrity of that executable. Studio sends no cloud telemetry and
-performs no software or model downloads or update checks. Opening the Engine
-README uses your browser and needs a network connection.
+makes no update checks. It never downloads, builds, installs or updates the
+Engine. Model transfers require an explicit action in Models and run through
+the Engine CLI. Opening the Engine guide or publisher terms needs a browser and network connection.
 
-Studio calls the public CLI with argument arrays. The Engine owns the daemon,
-models and job records. Studio verifies the staged PNG before previewing it
-or saving a copy. Studio clears its session cache at launch. Saved files stay
+Studio calls the public CLI with argument arrays. The Engine manages the daemon,
+its private store and job records. Studio verifies the PNG before previewing it or exporting a copy. Studio clears its session cache at launch. Saved files stay
 where you put them. Studio supports text-to-image generation and PNG export.
 Full Engine controls remain available through the CLI.
 
@@ -111,7 +229,7 @@ The bundle identifier `de.brampf.resut.studio` keeps your preferences and
 Engine selection across builds. The Engine is updated separately.
 
 After rebuilding the Engine at the same path, return to Studio or click
-**Refresh**. To switch paths, choose the new `resut` in Settings and **Apply**.
+**Engine → Refresh Engine Status**. To switch paths, use **Settings → Engine → Location**.
 If a different compatible daemon is already running, Studio displays both
 builds. Use **Stop** and then **Start** to switch the daemon. Studio asks for
 confirmation when work is queued or running. Quitting Studio leaves the daemon
@@ -120,7 +238,7 @@ running.
 To remove Studio, quit and remove its app copy and unwanted build output. To
 remove its preferences, run `defaults delete de.brampf.resut.studio`. Move the
 `de.brampf.resut.studio` folder in your user Library’s Application Support
-folder to the Trash to remove its session cache. This leaves saved PNGs in
+folder to the Trash to remove its prompt history and session cache. This leaves saved PNGs in
 place. Follow the [Engine README](https://github.com/brampf/resut-engine)
 to remove the Engine and, if desired, its data.
 

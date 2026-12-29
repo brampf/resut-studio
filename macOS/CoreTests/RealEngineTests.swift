@@ -4,6 +4,56 @@ import XCTest
 @testable import ResutStudioCore
 
 final class RealEngineTests: XCTestCase {
+    func testAllThreeFromSharedCache() async throws {
+        let environment = ProcessInfo.processInfo.environment
+        guard environment["RESUT_STUDIO_REAL_ENGINE"] == "1", environment["RESUT_STUDIO_CACHE_CHECK"] == "1" else {
+            throw XCTSkip("Requires three authorized cached snapshots, separate approval and the shared GPU lock.")
+        }
+        let root = URL(fileURLWithPath: try XCTUnwrap(environment["RESUT_STUDIO_TEST_ROOT"]))
+            .resolvingSymlinksInPath().appending(path: "cache-check")
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: false,
+                                                attributes: [.posixPermissions: 0o700])
+        let configuration = EngineConfiguration(cliPath: try XCTUnwrap(environment["RESUT_STUDIO_TEST_CLI"]), overrides: [
+            "RESUT_MODEL_STORE_ROOT": root.appending(path: "store").path,
+            "RESUT_DATA_ROOT": root.appending(path: "d").path,
+            "RESUT_RUNTIME_ROOT": root.appending(path: "r").path,
+            "HF_HUB_CACHE": try XCTUnwrap(environment["HF_HUB_CACHE"])
+        ])
+        let client = try EngineClient(configuration: configuration, session: Session(directory: root.appending(path: "session")))
+        let initial = try await client.status()
+        guard initial.state == .stopped else { return XCTFail("Expected a fresh private Engine.") }
+        let rows = try await client.models()
+        let supported = Set(["black-forest-labs/FLUX.2-klein-4B", "Tongyi-MAI/Z-Image-Turbo", CatalogModel.flux3])
+        let shared = rows.filter { supported.contains($0.model) && $0.fullQuality?.source == .cache &&
+            $0.totalBytes == 0 && ($0.cacheBytes ?? 0) > 0 }
+        guard Set(shared.map(\.model)) == supported else { return XCTFail("Supply all three complete pinned snapshots.") }
+        _ = try await client.start()
+        do {
+            let models = try await client.discover().models
+            for row in shared {
+                let model = try XCTUnwrap(models.first { $0.id == row.id && $0.canGenerate })
+                XCTAssertEqual(model.conversion(precision: "bf16")?.source, .cache)
+                XCTAssertEqual(model.storeBytes, 0)
+                let request = try GenerationRequest(model: model, prompt: "A green pear on an oak table.",
+                    width: 256, height: 256, seed: "000000000000002a", precision: "bf16")
+                let result = try await client.generate(request) { _ in }
+                XCTAssertEqual(result.outcome.effectiveSettings?.model, model.model)
+                XCTAssertEqual(result.outcome.effectiveSettings?.profile, "reference")
+                let image = try await client.exportPNG(result)
+                XCTAssertEqual(image.artifact.image?.width, 256)
+                XCTAssertEqual(image.artifact.image?.height, 256)
+                XCTAssertFalse(try image.verifiedBytes().isEmpty)
+            }
+        } catch {
+            _ = try await client.stop()
+            throw error
+        }
+        let stopped = try await client.stop()
+        XCTAssertEqual(stopped.state, .stopped)
+        let final = try await client.models()
+        XCTAssertTrue(final.allSatisfy { $0.totalBytes == 0 })
+    }
+
     func testRealEngineJourney() async throws {
         let environment = ProcessInfo.processInfo.environment
         guard environment["RESUT_STUDIO_REAL_ENGINE"] == "1" else {
@@ -62,13 +112,68 @@ final class RealEngineTests: XCTestCase {
                                   seed: "000000000000002a", steps: steps)
         }
 
+        var areaProbe: (ModelCapability, Int, Int)?
+        var memoryProbe: (ModelCapability, Int)?
         for model in models {
-            XCTAssertTrue(model.width.contains(256))
-            XCTAssertTrue(model.height.contains(2048))
             let admitted = try XCTUnwrap(model.admissibleMaxSquare)
-            XCTAssertTrue((256..<2048).contains(admitted))
+            XCTAssertTrue(model.allowsSize(width: 256, height: 256))
+            guard model.allowsSize(width: admitted, height: admitted) else {
+                XCTFail("The advertised square must fit the model’s dimensions and pixel cap.")
+                return
+            }
             XCTAssertFalse(model.exceedsAdmissibleSquare(width: 256, height: 256))
-            XCTAssertTrue(model.exceedsAdmissibleSquare(width: 2048, height: 2048))
+            XCTAssertFalse(model.exceedsAdmissibleSquare(width: admitted, height: admitted))
+
+            let widest = model.width.max - model.width.max % model.width.multipleOf
+            let tallest = model.height.max - model.height.max % model.height.multipleOf
+            if areaProbe == nil, model.exceedsImageArea(width: widest, height: tallest) {
+                areaProbe = (model, widest, tallest)
+            }
+            if memoryProbe == nil {
+                let upper = min(widest, tallest)
+                // Look for an aligned square above the estimate so grid rounding does not
+                // turn a rectangle just above the estimate into an admissible probe.
+                let candidates = stride(from: admitted, through: upper, by: model.width.multipleOf)
+                if let side = candidates.dropFirst().first(where: {
+                    model.allowsSize(width: $0, height: $0) &&
+                    model.exceedsAdmissibleSquare(width: $0, height: $0)
+                }) {
+                    memoryProbe = (model, side)
+                }
+            }
+        }
+
+        // Check refusals on the fresh isolated daemon before a generation can change residency.
+        if let (model, width, height) = areaProbe {
+            let probe = try request(model, side: 256).withWireSize(width: width, height: height)
+            do {
+                _ = try await client.generate(probe) { _ in
+                    XCTFail("A pixel-cap refusal should occur before queueing.")
+                }
+                XCTFail("Expected a pixel-cap refusal")
+            } catch EngineFailure.command(let error) {
+                XCTAssertEqual(error.code, .invalidInput)
+                XCTAssertEqual(error.context.field, "/height")
+                print("S11 \(model.model) \(width)x\(height): invalid_input on /height")
+            }
+        } else {
+            print("S11 pixel-cap refusal not covered: no model advertises a cap below its largest rectangle.")
+        }
+        if let (model, side) = memoryProbe {
+            do {
+                _ = try await client.generate(request(model, side: side)) { _ in
+                    XCTFail("A budget refusal should occur before queueing.")
+                }
+                XCTFail("Expected a resource refusal")
+            } catch EngineFailure.resourceRefused(let error) {
+                XCTAssertEqual(error.code, .resourceRefused)
+                print("S11 \(model.model) \(side)x\(side): resource_refused")
+            }
+        } else {
+            print("S11 memory refusal not covered: no aligned square fits the geometry above the advertised estimate.")
+        }
+
+        for model in models {
             let events = EventRecorder()
             let request = try request(model, side: 256)
             let result = try await client.generate(request) { await events.record($0) }
@@ -93,20 +198,10 @@ final class RealEngineTests: XCTestCase {
             try image.save(to: saved)
             XCTAssertEqual(try Data(contentsOf: saved), try image.verifiedBytes())
             try FileManager.default.removeItem(at: saved)
-            print("S2 verified \(model.model) 256x256, \(recorded.count) events, \(result.outcome.measurements?.count ?? 0) measurements, copied invocation matched, admissible square \(admitted), \(image.artifact.sizeBytes) bytes, SHA-256 \(image.artifact.sha256)")
+            print("S2 verified \(model.model) 256x256, \(recorded.count) events, \(result.outcome.measurements?.count ?? 0) measurements, copied invocation matched, \(image.artifact.sizeBytes) bytes, SHA-256 \(image.artifact.sha256)")
         }
 
         let model = models[0]
-        do {
-            _ = try await client.generate(request(model, side: 2048)) { _ in
-                XCTFail("A budget refusal should occur before queueing.")
-            }
-            XCTFail("Expected a resource refusal")
-        } catch EngineFailure.resourceRefused(let error) {
-            XCTAssertEqual(error.code, .resourceRefused)
-            print("S2 2048x2048: resource_refused")
-        }
-
         let pid = try await daemonPID(runtimeRoot: root.appending(path: "r"))
         let events = EventRecorder()
         let interrupted = try await client.generate(request(model, side: 1024, steps: model.steps?.max)) { event in
@@ -157,6 +252,16 @@ final class RealEngineTests: XCTestCase {
         return try XCTUnwrap(matches.first)
     }
 
+}
+
+extension GenerationRequest {
+    // Exercise Engine validation independently of the client's checked initializer.
+    func withWireSize(width: Int, height: Int) throws -> GenerationRequest {
+        var wire = try XCTUnwrap(JSONSerialization.jsonObject(with: Wire.encode(self)) as? [String: Any])
+        wire["width"] = width
+        wire["height"] = height
+        return try Wire.decode(GenerationRequest.self, from: JSONSerialization.data(withJSONObject: wire))
+    }
 }
 
 func runCopiedInvocation(_ invocation: String, temporaryDirectory: URL) async throws -> GenerationResult {

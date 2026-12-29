@@ -69,8 +69,8 @@ public struct BuildIdentity: Codable, Sendable {
         let base = engineVersion.split(separator: "+", maxSplits: 1)[0].split(separator: "-", maxSplits: 1)
         let version = base[0].split(separator: ".")
         guard Wire.matches(engineVersion, Self.semver), version.count == 3,
-              version[0] == "0", version[1] == "1", version[2] != "0" || base.count == 1 else {
-            throw EngineFailure.incompatible("Found Engine \(engineVersion). Studio works with Engine 0.1.x. Choose a supported resut build.")
+              version[0] == "0", version[1] == "3", version[2] != "0" || base.count == 1 else {
+            throw EngineFailure.incompatible("Found Engine \(engineVersion). Studio works with Engine 0.3.x. Choose a supported resut build.")
         }
     }
 }
@@ -138,20 +138,111 @@ public struct ModelCapability: Codable, Identifiable, Sendable {
     public let optimizations: [String]
     public let width: Dimension
     public let height: Dimension
+    public let maxImageArea: Int?
+    public let maxPromptTokens: Int?
     public let steps: Steps?
     public let guidance: Guidance?
     public let admissibleMaxSquare: Int?
+    public let storeBytes: UInt64?
+    public let cacheBytes: UInt64?
+    public let originalBytes: UInt64?
+    public let partialBytes: UInt64?
+    public let installedPrecisions: [InstalledPrecision]?
 
     public var id: String { "\(model)@\(revision)" }
-    public var name: String { model.split(separator: "/").last.map(String.init) ?? model }
-    public var canGenerate: Bool {
-        ["available", "resident", "loading", "unloading"].contains(state) &&
-        tasks.contains("text_to_image") && !profiles.isEmpty && !precision.isEmpty
+    public var name: String { CatalogModel.displayName(of: model) }
+    public var highlights: String { CatalogModel(model: model, revision: revision).highlights }
+    public var fixedSteps: Int? { steps.flatMap { $0.min == $0.max ? $0.min : nil } }
+    public var promptHint: String? {
+        guard model.lowercased() == CatalogModel.flux3 else { return nil }
+        return "Describe the full scene, including where things are, the lighting and any text in quotes."
     }
 
-    public func exceedsAdmissibleSquare(width: Int, height: Int) -> Bool {
-        guard let side = admissibleMaxSquare, width > 0, height > 0 else { return false }
+    public static func whileStopped(_ model: StoreModel) -> Self {
+        let rows = model.installedPrecisions ?? []
+        let dimension = Dimension(min: 256, max: 1024, multipleOf: 16)
+        return Self(model: model.model, revision: model.revision, state: model.state, tasks: ["text_to_image"],
+                    profiles: rows.map(\.profile), precision: rows.map(\.precision), schedulers: [], optimizations: [],
+                    width: dimension, height: dimension, maxImageArea: nil, maxPromptTokens: nil, steps: nil, guidance: nil,
+                    admissibleMaxSquare: nil, storeBytes: model.storeBytes, cacheBytes: model.cacheBytes,
+                    originalBytes: model.originalBytes, partialBytes: model.partialBytes, installedPrecisions: rows)
+    }
+
+    public var inventoryRow: StoreModel {
+        StoreModel(model: model, revision: revision, state: state, storeBytes: storeBytes ?? 0,
+                   cacheBytes: cacheBytes, installedPrecisions: installedPrecisions,
+                   originalBytes: originalBytes, partialBytes: partialBytes)
+    }
+
+    public var canGenerate: Bool {
+        tasks.contains("text_to_image") && !selectablePrecisions.isEmpty
+    }
+
+    public var selectablePrecisions: [InstalledPrecision] {
+        if let installedPrecisions { return installedPrecisions.filter(\.usable) }
+        // Only legacy capabilities used the primary arrays without precision rows.
+        guard cacheBytes == nil, storeBytes == nil, let primary = precision.first, let profile = profiles.first else { return [] }
+        return [InstalledPrecision(source: nil, precision: primary, profile: profile, state: state,
+                                   storeBytes: 0, admissibleMaxSquare: admissibleMaxSquare)].filter(\.usable)
+    }
+
+    public func conversion(precision requested: String? = nil) -> InstalledPrecision? {
+        let choices = selectablePrecisions
+        if let requested { return choices.first { $0.precision == requested } }
+        return choices.first { $0.precision == precision.first } ?? choices.first
+    }
+
+    public func allowsSize(width: Int, height: Int) -> Bool {
+        self.width.contains(width) && self.height.contains(height) && !exceedsImageArea(width: width, height: height)
+    }
+
+    public func exceedsImageArea(width: Int, height: Int) -> Bool {
+        guard let maxImageArea, width > 0, height > 0 else { return false }
+        return width > maxImageArea / height
+    }
+
+    public var imageAreaLimitMessage: String? {
+        maxImageArea.map { "This model can create at most \($0.formatted()) pixels per image. Choose a smaller size." }
+    }
+
+    public func exceedsAdmissibleSquare(width: Int, height: Int, precision: String? = nil) -> Bool {
+        let limit = precision == nil ? admissibleMaxSquare : conversion(precision: precision)?.admissibleMaxSquare
+        guard let side = limit, width > 0, height > 0 else { return false }
         return Double(width) * Double(height) > Double(side) * Double(side)
+    }
+}
+
+extension ModelCapability {
+    public init(from decoder: Decoder) throws {
+        let fields = try decoder.container(keyedBy: CodingKeys.self)
+        model = try fields.decode(String.self, forKey: .model)
+        revision = try fields.decode(String.self, forKey: .revision)
+        state = try fields.decode(String.self, forKey: .state)
+        tasks = try fields.decode([String].self, forKey: .tasks)
+        profiles = try fields.decode([String].self, forKey: .profiles)
+        precision = try fields.decode([String].self, forKey: .precision)
+        schedulers = try fields.decode([String].self, forKey: .schedulers)
+        optimizations = try fields.decode([String].self, forKey: .optimizations)
+        width = try fields.decode(Dimension.self, forKey: .width)
+        height = try fields.decode(Dimension.self, forKey: .height)
+        maxImageArea = try fields.decodeIfPresent(Int.self, forKey: .maxImageArea)
+        maxPromptTokens = try fields.decodeIfPresent(Int.self, forKey: .maxPromptTokens)
+        if let maxPromptTokens, maxPromptTokens <= 0 {
+            throw DecodingError.dataCorruptedError(forKey: .maxPromptTokens, in: fields,
+                                                  debugDescription: "The prompt token limit must be positive.")
+        }
+        if let maxImageArea, maxImageArea <= 0 {
+            throw DecodingError.dataCorruptedError(forKey: .maxImageArea, in: fields,
+                                                  debugDescription: "The image area limit must be positive.")
+        }
+        steps = try fields.decodeIfPresent(Steps.self, forKey: .steps)
+        guidance = try fields.decodeIfPresent(Guidance.self, forKey: .guidance)
+        admissibleMaxSquare = try fields.decodeIfPresent(Int.self, forKey: .admissibleMaxSquare)
+        storeBytes = try fields.decodeIfPresent(UInt64.self, forKey: .storeBytes)
+        cacheBytes = try fields.decodeIfPresent(UInt64.self, forKey: .cacheBytes)
+        originalBytes = try fields.decodeIfPresent(UInt64.self, forKey: .originalBytes)
+        partialBytes = try fields.decodeIfPresent(UInt64.self, forKey: .partialBytes)
+        installedPrecisions = try fields.decodeIfPresent([InstalledPrecision].self, forKey: .installedPrecisions)
     }
 }
 
@@ -171,15 +262,22 @@ public struct DaemonStatus: Codable, Sendable {
         case stopped, starting, ready, draining, stopping
     }
 
+    public struct MeasurementLease: Codable, Sendable {
+        public let holder: String
+        public let acquiredUnixMs: UInt64
+        public let expiresUnixMs: UInt64
+    }
+
     public let state: State
     public let engine: BuildIdentity
     public let activeJob: String?
     public let waitingJobs: Int
     public let maintenanceLocked: Bool
+    public let measurementLease: MeasurementLease?
 
     public var hasWork: Bool { activeJob != nil || waitingJobs > 0 }
 
-    func isDifferentBuild(from selected: BuildIdentity) -> Bool {
+    public func isDifferentBuild(from selected: BuildIdentity) -> Bool {
         state != .stopped && !engine.matchesBuild(selected)
     }
 }
@@ -206,18 +304,21 @@ public struct GenerationRequest: Codable, Sendable {
     public var outputDirectory: String? = nil
 
     public init(model: ModelCapability, prompt: String, width: Int, height: Int,
-                seed: String, steps: Int? = nil, guidance: Double? = nil) throws {
-        guard model.canGenerate, let profile = model.profiles.first, let precision = model.precision.first else {
-            throw EngineFailure.input("Choose an available text-to-image model.")
+                seed: String, steps: Int? = nil, guidance: Double? = nil, precision: String? = nil) throws {
+        guard model.canGenerate, let conversion = model.conversion(precision: precision) else {
+            throw EngineFailure.input("Choose a ready version for an available text-to-image model.")
         }
         guard !prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
-              prompt.unicodeScalars.count <= 16_384 else {
-            throw EngineFailure.input("Enter a prompt of up to 16,384 characters.")
+              prompt.unicodeScalars.count <= 65_536, !prompt.utf8.contains(0) else {
+            throw EngineFailure.input("Enter a prompt of up to 65,536 characters without null characters.")
         }
-        guard model.width.contains(width), model.height.contains(height) else {
+        guard model.allowsSize(width: width, height: height) else {
+            if model.exceedsImageArea(width: width, height: height), let message = model.imageAreaLimitMessage {
+                throw EngineFailure.input(message)
+            }
             throw EngineFailure.input("Choose dimensions within the selected model’s advertised limits.")
         }
-        guard Wire.matches(seed, #"\A[0-9a-f]{16}\z"#) else {
+        guard Self.isValidSeed(seed) else {
             throw EngineFailure.input("Enter a seed with 16 hexadecimal digits.")
         }
         if let steps {
@@ -238,8 +339,12 @@ public struct GenerationRequest: Codable, Sendable {
         self.width = width
         self.height = height
         self.seed = seed
-        self.profile = profile
-        parameters = Parameters(steps: steps, guidance: guidance, precision: precision)
+        profile = conversion.profile
+        parameters = Parameters(steps: steps ?? model.fixedSteps, guidance: guidance, precision: conversion.precision)
+    }
+
+    public static func isValidSeed(_ seed: String) -> Bool {
+        Wire.matches(seed, #"\A[0-9a-f]{16}\z"#)
     }
 
     public static func randomSeed() -> String {
@@ -274,6 +379,7 @@ public struct StructuredError: Codable, Error, Sendable {
         public let limit: UInt64?
         public let supportedRevisions: [Int]?
         public let retryAfterMs: UInt64?
+        public let supportedModels: [CatalogModel]?
     }
 
     public let errorRevision: Int
@@ -281,6 +387,30 @@ public struct StructuredError: Codable, Error, Sendable {
     public let message: String
     public let retryable: Bool
     public let context: Context
+
+    public var generationNotice: String? {
+        if context.field?.hasSuffix("/prompt") == true || context.resource == "prompt_tokens" {
+            return "Check the prompt. \(message)"
+        }
+        if let field = context.field, ["/width", "/height", "/size"].contains(where: field.hasSuffix) {
+            return "Choose another image size. \(message)"
+        }
+        switch code {
+        case .invalidInput, .unsupportedCapability, .unsupportedField, .sizeLimitExceeded: return message
+        default: return nil
+        }
+    }
+
+    public var cacheNotice: String {
+        switch code {
+        case .integrityFailed:
+            guard let file = context.field, !message.contains(file) else { return message }
+            return "\(file) — \(message)"
+        case .permissionDenied, .unsafePath, .executionFailed:
+            return "The Engine couldn’t read the cached model. Check access to the cache. \(message)"
+        default: return message
+        }
+    }
 }
 
 public struct Artifact: Codable, Equatable, Sendable {
@@ -409,6 +539,10 @@ public struct JobSnapshot: Codable, Sendable {
     public let request: GenerationRequest
     public let effectiveSettings: EffectiveSettings?
     public let outcome: GenerationResult.Outcome?
+
+    public var result: GenerationResult? {
+        outcome.map { GenerationResult(resultRevision: 1, engine: engine, jobId: jobId, outcome: $0, exitCode: nil) }
+    }
 }
 
 struct JobSubmission: Codable {
@@ -416,10 +550,10 @@ struct JobSubmission: Codable {
     let acceptedAtUnixMs: UInt64
 }
 
-struct IPCResponse: Codable {
-    struct Reply: Codable {
+struct IPCResponse: Codable, Sendable {
+    struct Reply: Codable, Sendable {
         enum Kind: String, Codable {
-            case artifact, job, accepted, error
+            case artifact, job, accepted, error, models, model
             case artifactExport = "artifact_export"
         }
         let kind: Kind
@@ -428,6 +562,8 @@ struct IPCResponse: Codable {
         let job: JobSnapshot?
         let submission: JobSubmission?
         let error: StructuredError?
+        let models: [StoreModel]?
+        let model: StoreModel?
     }
 
     let ipcRevision: Int

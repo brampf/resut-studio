@@ -1,0 +1,2443 @@
+{
+  "$id": "urn:de.brampf.resut.engine:schema:v1:model-operation-event",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "ModelOperationEvent",
+  "type": "object",
+  "properties": {
+    "event": {
+      "$ref": "#/$defs/ModelEvent"
+    },
+    "event_revision": {
+      "$ref": "#/$defs/Revision1"
+    }
+  },
+  "additionalProperties": false,
+  "required": [
+    "event_revision",
+    "event"
+  ],
+  "$defs": {
+    "AbsolutePath": {
+      "type": "string",
+      "maxLength": 1024,
+      "minLength": 2,
+      "pattern": "^/[^/\\x00\\r\\n][^\\x00\\r\\n]*$"
+    },
+    "Artifact": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/Identifier"
+        },
+        "image": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ImageSize"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "media_type": {
+          "$ref": "#/$defs/MimeType"
+        },
+        "sha256": {
+          "$ref": "#/$defs/Sha256"
+        },
+        "size_bytes": {
+          "$ref": "#/$defs/Count"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "media_type",
+        "size_bytes",
+        "sha256"
+      ]
+    },
+    "BuildIdentity": {
+      "type": "object",
+      "properties": {
+        "binary_sha256": {
+          "$ref": "#/$defs/Sha256"
+        },
+        "cargo_lock_sha256": {
+          "$ref": "#/$defs/Sha256"
+        },
+        "compiler_flags": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Message"
+          }
+        },
+        "dirty": {
+          "type": "boolean"
+        },
+        "engine_version": {
+          "$ref": "#/$defs/SemVer"
+        },
+        "features": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Feature"
+          }
+        },
+        "git_commit": {
+          "$ref": "#/$defs/GitHash"
+        },
+        "profile": {
+          "$ref": "#/$defs/Identifier"
+        },
+        "target": {
+          "$ref": "#/$defs/Identifier"
+        },
+        "toolchain": {
+          "$ref": "#/$defs/Message"
+        },
+        "variant": {
+          "$ref": "#/$defs/BuildVariant"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "engine_version",
+        "git_commit",
+        "dirty",
+        "target",
+        "toolchain",
+        "cargo_lock_sha256",
+        "profile",
+        "variant",
+        "features",
+        "compiler_flags",
+        "binary_sha256"
+      ]
+    },
+    "BuildVariant": {
+      "type": "string",
+      "enum": [
+        "minimal",
+        "standard",
+        "observable",
+        "research"
+      ]
+    },
+    "CancelledCode": {
+      "type": "string",
+      "enum": [
+        "cancelled"
+      ]
+    },
+    "Clock": {
+      "type": "string",
+      "enum": [
+        "none",
+        "host_monotonic",
+        "device"
+      ]
+    },
+    "ComponentPrecision": {
+      "type": "object",
+      "properties": {
+        "accumulator": {
+          "$ref": "#/$defs/DType"
+        },
+        "arithmetic": {
+          "$ref": "#/$defs/DType"
+        },
+        "component": {
+          "$ref": "#/$defs/Identifier"
+        },
+        "weights": {
+          "$ref": "#/$defs/DType"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "component",
+        "weights",
+        "arithmetic",
+        "accumulator"
+      ]
+    },
+    "ComponentRole": {
+      "type": "string",
+      "enum": [
+        "transformer",
+        "text_encoder",
+        "tokenizer",
+        "vae",
+        "scheduler",
+        "pipeline_config",
+        "license"
+      ]
+    },
+    "Conversion": {
+      "type": "object",
+      "properties": {
+        "files": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ModelFile"
+          }
+        },
+        "format": {
+          "$ref": "#/$defs/Identifier"
+        },
+        "quantization": {
+          "$ref": "#/$defs/Quantization"
+        },
+        "revision": {
+          "$ref": "#/$defs/Positive"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "format",
+        "revision",
+        "files",
+        "quantization"
+      ]
+    },
+    "Count": {
+      "type": "integer",
+      "maximum": 9007199254740991,
+      "minimum": 0
+    },
+    "DType": {
+      "type": "string",
+      "enum": [
+        "bf16",
+        "f16",
+        "f32",
+        "f64",
+        "i8",
+        "i16",
+        "i32",
+        "i64",
+        "u4",
+        "u8",
+        "u16",
+        "u32",
+        "u64",
+        "bool"
+      ]
+    },
+    "DaemonState": {
+      "type": "string",
+      "enum": [
+        "stopped",
+        "starting",
+        "ready",
+        "draining",
+        "stopping"
+      ]
+    },
+    "DaemonStatus": {
+      "type": "object",
+      "properties": {
+        "active_job": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Identifier"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "engine": {
+          "$ref": "#/$defs/BuildIdentity"
+        },
+        "maintenance_locked": {
+          "type": "boolean"
+        },
+        "measurement_lease": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/MeasurementLease"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "state": {
+          "$ref": "#/$defs/DaemonState"
+        },
+        "waiting_jobs": {
+          "$ref": "#/$defs/Count"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "state",
+        "engine",
+        "waiting_jobs",
+        "maintenance_locked"
+      ]
+    },
+    "DownloadPlan": {
+      "type": "object",
+      "properties": {
+        "cache_bytes": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "conversion_bytes_needed": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "files": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/PlannedFile"
+          }
+        },
+        "free_bytes": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "license": {
+          "type": "string"
+        },
+        "model": {
+          "$ref": "#/$defs/ModelId"
+        },
+        "original_bytes_needed": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "precisions": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/DType"
+          }
+        },
+        "required_free_bytes": {
+          "description": "Estimated peak additional disk space for transfer, import and conversion, accounting for expected same-volume clones.",
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "revision": {
+          "$ref": "#/$defs/GitHash"
+        },
+        "revision_defaulted": {
+          "type": "boolean"
+        },
+        "staged_bytes": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "supported": {
+          "type": "boolean"
+        },
+        "transfer_bytes": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "supported",
+        "model",
+        "revision",
+        "revision_defaulted",
+        "license",
+        "precisions",
+        "files",
+        "transfer_bytes",
+        "cache_bytes",
+        "staged_bytes",
+        "original_bytes_needed",
+        "conversion_bytes_needed",
+        "free_bytes",
+        "required_free_bytes"
+      ]
+    },
+    "DownloadResult": {
+      "type": "object",
+      "properties": {
+        "download": {
+          "$ref": "#/$defs/DownloadPlan"
+        },
+        "response": {
+          "$ref": "#/$defs/IpcResponse"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "download",
+        "response"
+      ]
+    },
+    "DurationClock": {
+      "type": "string",
+      "enum": [
+        "host_monotonic",
+        "device"
+      ]
+    },
+    "EffectiveSettings": {
+      "type": "object",
+      "properties": {
+        "guidance": {
+          "$ref": "#/$defs/FiniteNumber"
+        },
+        "hardware_path": {
+          "$ref": "#/$defs/Identifier"
+        },
+        "height": {
+          "$ref": "#/$defs/Positive"
+        },
+        "model": {
+          "$ref": "#/$defs/ModelId"
+        },
+        "optimizations": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "boolean"
+          },
+          "propertyNames": {
+            "$ref": "#/$defs/Identifier"
+          }
+        },
+        "precision": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ComponentPrecision"
+          }
+        },
+        "profile": {
+          "$ref": "#/$defs/Profile"
+        },
+        "revision": {
+          "$ref": "#/$defs/GitHash"
+        },
+        "scheduler": {
+          "$ref": "#/$defs/Identifier"
+        },
+        "seed": {
+          "$ref": "#/$defs/Seed"
+        },
+        "steps": {
+          "$ref": "#/$defs/Positive"
+        },
+        "width": {
+          "$ref": "#/$defs/Positive"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "model",
+        "revision",
+        "width",
+        "height",
+        "seed",
+        "profile",
+        "steps",
+        "guidance",
+        "scheduler",
+        "hardware_path",
+        "precision",
+        "optimizations"
+      ]
+    },
+    "Environment": {
+      "type": "object",
+      "properties": {
+        "architecture": {
+          "$ref": "#/$defs/Identifier"
+        },
+        "hardware": {
+          "$ref": "#/$defs/Message"
+        },
+        "memory_bytes": {
+          "$ref": "#/$defs/Positive"
+        },
+        "os": {
+          "$ref": "#/$defs/Identifier"
+        },
+        "os_version": {
+          "$ref": "#/$defs/Identifier"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "os",
+        "os_version",
+        "architecture",
+        "hardware",
+        "memory_bytes"
+      ]
+    },
+    "ErrorCode": {
+      "type": "string",
+      "enum": [
+        "invalid_input",
+        "unsafe_path",
+        "unsupported_field",
+        "unsupported_capability",
+        "incompatible_version",
+        "unavailable",
+        "not_found",
+        "permission_denied",
+        "execution_failed",
+        "integrity_failed",
+        "deadline_exceeded",
+        "cancelled",
+        "interrupted",
+        "queue_full",
+        "resource_refused",
+        "size_limit_exceeded"
+      ]
+    },
+    "ErrorContext": {
+      "type": "object",
+      "properties": {
+        "field": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Message"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "job_id": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Identifier"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "limit": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Count"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "model": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ModelId"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "resource": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Identifier"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "retry_after_ms": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Count"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "supported_models": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "$ref": "#/$defs/PinnedModel"
+          }
+        },
+        "supported_revisions": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "$ref": "#/$defs/InterfaceRevision"
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "Event": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "queued"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "transition": {
+              "$ref": "#/$defs/JobTransition"
+            },
+            "type": {
+              "type": "string",
+              "const": "transition"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "transition"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "progress": {
+              "$ref": "#/$defs/Progress"
+            },
+            "stage": {
+              "$ref": "#/$defs/Identifier"
+            },
+            "type": {
+              "type": "string",
+              "const": "progress"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "stage",
+            "progress"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "result": {
+              "$ref": "#/$defs/GenerationResult"
+            },
+            "type": {
+              "type": "string",
+              "const": "result"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "result"
+          ]
+        }
+      ]
+    },
+    "Feature": {
+      "type": "string",
+      "enum": [
+        "telemetry",
+        "profiling",
+        "diagnostics",
+        "mcp"
+      ]
+    },
+    "FiniteNumber": {
+      "type": "number"
+    },
+    "GenerationParameters": {
+      "type": "object",
+      "properties": {
+        "guidance": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/FiniteNumber"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "optimizations": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "boolean"
+          },
+          "propertyNames": {
+            "$ref": "#/$defs/Identifier"
+          }
+        },
+        "precision": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/DType"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "scheduler": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Identifier"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "steps": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Positive"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "GenerationRequest": {
+      "type": "object",
+      "properties": {
+        "height": {
+          "$ref": "#/$defs/Positive"
+        },
+        "model": {
+          "$ref": "#/$defs/ModelId"
+        },
+        "output_directory": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/AbsolutePath"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "parameters": {
+          "$ref": "#/$defs/GenerationParameters"
+        },
+        "profile": {
+          "$ref": "#/$defs/Profile"
+        },
+        "prompt": {
+          "$ref": "#/$defs/Prompt"
+        },
+        "request_revision": {
+          "$ref": "#/$defs/Revision1"
+        },
+        "revision": {
+          "$ref": "#/$defs/GitHash"
+        },
+        "seed": {
+          "$ref": "#/$defs/Seed"
+        },
+        "task": {
+          "$ref": "#/$defs/Task"
+        },
+        "width": {
+          "$ref": "#/$defs/Positive"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "request_revision",
+        "task",
+        "model",
+        "revision",
+        "prompt",
+        "width",
+        "height",
+        "seed",
+        "profile",
+        "parameters"
+      ]
+    },
+    "GenerationResult": {
+      "type": "object",
+      "properties": {
+        "engine": {
+          "$ref": "#/$defs/BuildIdentity"
+        },
+        "job_id": {
+          "$ref": "#/$defs/Identifier"
+        },
+        "outcome": {
+          "$ref": "#/$defs/JobOutcome"
+        },
+        "result_revision": {
+          "$ref": "#/$defs/Revision1"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "result_revision",
+        "engine",
+        "job_id",
+        "outcome"
+      ]
+    },
+    "GitHash": {
+      "type": "string",
+      "maxLength": 40,
+      "minLength": 40,
+      "pattern": "^[a-f0-9]{40}$"
+    },
+    "Identifier": {
+      "type": "string",
+      "maxLength": 128,
+      "minLength": 1,
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]*$"
+    },
+    "ImageSize": {
+      "type": "object",
+      "properties": {
+        "height": {
+          "$ref": "#/$defs/Positive"
+        },
+        "width": {
+          "$ref": "#/$defs/Positive"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "width",
+        "height"
+      ]
+    },
+    "InstalledPrecision": {
+      "type": "object",
+      "properties": {
+        "admissible_max_square": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Count"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "precision": {
+          "$ref": "#/$defs/DType"
+        },
+        "profile": {
+          "$ref": "#/$defs/Profile"
+        },
+        "source": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ModelSource"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "state": {
+          "$ref": "#/$defs/ModelState"
+        },
+        "store_bytes": {
+          "$ref": "#/$defs/Count"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "precision",
+        "profile",
+        "state",
+        "store_bytes"
+      ]
+    },
+    "InterfaceRevision": {
+      "type": "integer",
+      "maximum": 4294967295,
+      "minimum": 1
+    },
+    "InterruptedCode": {
+      "type": "string",
+      "enum": [
+        "interrupted"
+      ]
+    },
+    "IpcResponse": {
+      "type": "object",
+      "properties": {
+        "ipc_revision": {
+          "$ref": "#/$defs/Revision1"
+        },
+        "reply": {
+          "$ref": "#/$defs/Reply"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "ipc_revision",
+        "reply"
+      ]
+    },
+    "JobEvent": {
+      "type": "object",
+      "properties": {
+        "event": {
+          "$ref": "#/$defs/Event"
+        },
+        "event_revision": {
+          "$ref": "#/$defs/Revision1"
+        },
+        "job_id": {
+          "$ref": "#/$defs/Identifier"
+        },
+        "sequence": {
+          "$ref": "#/$defs/Count"
+        },
+        "timestamp_unix_ms": {
+          "$ref": "#/$defs/Count"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "event_revision",
+        "job_id",
+        "sequence",
+        "timestamp_unix_ms",
+        "event"
+      ]
+    },
+    "JobFailureCode": {
+      "type": "string",
+      "enum": [
+        "unavailable",
+        "execution_failed",
+        "integrity_failed",
+        "deadline_exceeded",
+        "resource_refused"
+      ]
+    },
+    "JobOutcome": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "effective_settings": {
+              "$ref": "#/$defs/EffectiveSettings"
+            },
+            "measurements": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/Measurement"
+              }
+            },
+            "outputs": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/Artifact"
+              }
+            },
+            "state": {
+              "type": "string",
+              "const": "succeeded"
+            },
+            "warnings": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/Message"
+              }
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "state",
+            "outputs",
+            "effective_settings",
+            "warnings"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "error": {
+              "$ref": "#/$defs/StructuredError2"
+            },
+            "state": {
+              "type": "string",
+              "const": "failed"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "state",
+            "error"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "error": {
+              "$ref": "#/$defs/StructuredError3"
+            },
+            "state": {
+              "type": "string",
+              "const": "cancelled"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "state",
+            "error"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "error": {
+              "$ref": "#/$defs/StructuredError4"
+            },
+            "state": {
+              "type": "string",
+              "const": "interrupted"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "state",
+            "error"
+          ]
+        }
+      ]
+    },
+    "JobSnapshot": {
+      "type": "object",
+      "properties": {
+        "effective_settings": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/EffectiveSettings"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "engine": {
+          "$ref": "#/$defs/BuildIdentity"
+        },
+        "job_id": {
+          "$ref": "#/$defs/Identifier"
+        },
+        "outcome": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/JobOutcome"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "request": {
+          "$ref": "#/$defs/GenerationRequest"
+        },
+        "state": {
+          "$ref": "#/$defs/JobState"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "engine",
+        "job_id",
+        "state",
+        "request"
+      ]
+    },
+    "JobState": {
+      "type": "string",
+      "enum": [
+        "queued",
+        "running",
+        "cancelling",
+        "succeeded",
+        "failed",
+        "cancelled",
+        "interrupted"
+      ]
+    },
+    "JobSubmission": {
+      "type": "object",
+      "properties": {
+        "accepted_at_unix_ms": {
+          "$ref": "#/$defs/Count"
+        },
+        "job_id": {
+          "$ref": "#/$defs/Identifier"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "job_id",
+        "accepted_at_unix_ms"
+      ]
+    },
+    "JobSummary": {
+      "type": "object",
+      "properties": {
+        "job_id": {
+          "$ref": "#/$defs/Identifier"
+        },
+        "model": {
+          "$ref": "#/$defs/ModelId"
+        },
+        "model_revision": {
+          "$ref": "#/$defs/GitHash"
+        },
+        "state": {
+          "$ref": "#/$defs/JobState"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "job_id",
+        "state",
+        "model",
+        "model_revision"
+      ]
+    },
+    "JobTransition": {
+      "type": "object",
+      "properties": {
+        "from": {
+          "$ref": "#/$defs/JobState"
+        },
+        "to": {
+          "$ref": "#/$defs/JobState"
+        }
+      },
+      "additionalProperties": false,
+      "oneOf": [
+        {
+          "properties": {
+            "from": {
+              "const": "queued"
+            },
+            "to": {
+              "enum": [
+                "running",
+                "failed",
+                "cancelled",
+                "interrupted"
+              ]
+            }
+          }
+        },
+        {
+          "properties": {
+            "from": {
+              "const": "running"
+            },
+            "to": {
+              "enum": [
+                "cancelling",
+                "succeeded",
+                "failed",
+                "interrupted"
+              ]
+            }
+          }
+        },
+        {
+          "properties": {
+            "from": {
+              "const": "cancelling"
+            },
+            "to": {
+              "enum": [
+                "cancelled",
+                "interrupted"
+              ]
+            }
+          }
+        }
+      ],
+      "required": [
+        "from",
+        "to"
+      ]
+    },
+    "Measurement": {
+      "type": "object",
+      "properties": {
+        "metric": {
+          "$ref": "#/$defs/Identifier"
+        },
+        "observation": {
+          "$ref": "#/$defs/Observation"
+        },
+        "source": {
+          "$ref": "#/$defs/Identifier"
+        },
+        "stage": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Identifier"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "unit": {
+          "$ref": "#/$defs/Unit"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "metric",
+        "unit",
+        "source",
+        "observation"
+      ]
+    },
+    "MeasurementLease": {
+      "type": "object",
+      "properties": {
+        "acquired_unix_ms": {
+          "$ref": "#/$defs/Count"
+        },
+        "expires_unix_ms": {
+          "$ref": "#/$defs/Count"
+        },
+        "holder": {
+          "$ref": "#/$defs/Identifier"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "holder",
+        "acquired_unix_ms",
+        "expires_unix_ms"
+      ]
+    },
+    "MeasurementMethod": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "aggregation": {
+              "type": "string",
+              "const": "instant"
+            },
+            "clock": {
+              "$ref": "#/$defs/Clock"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "aggregation",
+            "clock"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "aggregation": {
+              "type": "string",
+              "const": "duration"
+            },
+            "clock": {
+              "$ref": "#/$defs/DurationClock"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "aggregation",
+            "clock"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "aggregation": {
+              "type": "string",
+              "const": "sum"
+            },
+            "clock": {
+              "$ref": "#/$defs/Clock"
+            },
+            "sample_count": {
+              "$ref": "#/$defs/Positive"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "aggregation",
+            "clock",
+            "sample_count"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "aggregation": {
+              "type": "string",
+              "const": "mean"
+            },
+            "clock": {
+              "$ref": "#/$defs/Clock"
+            },
+            "sample_count": {
+              "$ref": "#/$defs/Positive"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "aggregation",
+            "clock",
+            "sample_count"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "aggregation": {
+              "type": "string",
+              "const": "sampled_peak"
+            },
+            "clock": {
+              "$ref": "#/$defs/DurationClock"
+            },
+            "sample_count": {
+              "$ref": "#/$defs/Positive"
+            },
+            "target_interval_ns": {
+              "$ref": "#/$defs/Positive"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "aggregation",
+            "clock",
+            "sample_count",
+            "target_interval_ns"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "aggregation": {
+              "type": "string",
+              "const": "high_water"
+            },
+            "clock": {
+              "$ref": "#/$defs/Clock"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "aggregation",
+            "clock"
+          ]
+        }
+      ]
+    },
+    "Message": {
+      "type": "string",
+      "maxLength": 4096,
+      "minLength": 1,
+      "pattern": "^[^\\x00]*$"
+    },
+    "MimeType": {
+      "type": "string",
+      "maxLength": 128,
+      "minLength": 3,
+      "pattern": "^[a-z0-9][a-z0-9.+-]*/[a-z0-9][a-z0-9.+-]*$"
+    },
+    "ModelEvent": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "completed_bytes": {
+              "type": "integer",
+              "format": "uint64",
+              "minimum": 0
+            },
+            "file": {
+              "type": "string"
+            },
+            "phase": {
+              "$ref": "#/$defs/ModelOperationPhase"
+            },
+            "total_bytes": {
+              "type": "integer",
+              "format": "uint64",
+              "minimum": 0
+            },
+            "type": {
+              "type": "string",
+              "const": "progress"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "phase",
+            "file",
+            "completed_bytes",
+            "total_bytes"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "result": {
+              "$ref": "#/$defs/ModelOperationResult"
+            },
+            "type": {
+              "type": "string",
+              "const": "result"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "result"
+          ]
+        }
+      ]
+    },
+    "ModelFile": {
+      "type": "object",
+      "properties": {
+        "path": {
+          "$ref": "#/$defs/PortablePath"
+        },
+        "role": {
+          "$ref": "#/$defs/ComponentRole"
+        },
+        "sha256": {
+          "$ref": "#/$defs/Sha256"
+        },
+        "size_bytes": {
+          "$ref": "#/$defs/Count"
+        },
+        "tensors": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Tensor"
+          }
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "path",
+        "role",
+        "size_bytes",
+        "sha256"
+      ]
+    },
+    "ModelId": {
+      "type": "string",
+      "maxLength": 256,
+      "minLength": 3,
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]*/[A-Za-z0-9][A-Za-z0-9_.-]*$"
+    },
+    "ModelManifest": {
+      "type": "object",
+      "properties": {
+        "conversion": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Conversion"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "files": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ModelFile"
+          }
+        },
+        "license": {
+          "$ref": "#/$defs/Message"
+        },
+        "manifest_revision": {
+          "$ref": "#/$defs/Revision1"
+        },
+        "model": {
+          "$ref": "#/$defs/ModelId"
+        },
+        "pipeline": {
+          "$ref": "#/$defs/Identifier"
+        },
+        "pipeline_revision": {
+          "$ref": "#/$defs/Positive"
+        },
+        "revision": {
+          "$ref": "#/$defs/GitHash"
+        },
+        "upstream_repository": {
+          "$ref": "#/$defs/ModelId"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "manifest_revision",
+        "model",
+        "upstream_repository",
+        "revision",
+        "license",
+        "pipeline",
+        "pipeline_revision",
+        "files"
+      ]
+    },
+    "ModelOperationPhase": {
+      "type": "string",
+      "enum": [
+        "download",
+        "import",
+        "convert",
+        "rehash"
+      ]
+    },
+    "ModelOperationResult": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "output": {
+              "$ref": "#/$defs/ModelOutput"
+            },
+            "status": {
+              "type": "string",
+              "const": "succeeded"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "status",
+            "output"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "error": {
+              "$ref": "#/$defs/StructuredError"
+            },
+            "status": {
+              "type": "string",
+              "const": "failed"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "status",
+            "error"
+          ]
+        }
+      ]
+    },
+    "ModelOutput": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/DownloadPlan"
+        },
+        {
+          "$ref": "#/$defs/DownloadResult"
+        },
+        {
+          "$ref": "#/$defs/IpcResponse"
+        }
+      ]
+    },
+    "ModelSource": {
+      "type": "string",
+      "enum": [
+        "engine_store",
+        "hugging_face_cache"
+      ]
+    },
+    "ModelState": {
+      "type": "string",
+      "enum": [
+        "absent",
+        "available",
+        "loading",
+        "resident",
+        "unloading",
+        "error"
+      ]
+    },
+    "ModelSummary": {
+      "type": "object",
+      "properties": {
+        "cache_bytes": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Count"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "installed_precisions": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "$ref": "#/$defs/InstalledPrecision"
+          }
+        },
+        "model": {
+          "$ref": "#/$defs/ModelId"
+        },
+        "original_bytes": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Count"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "partial_bytes": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Count"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "referenced": {
+          "type": "boolean"
+        },
+        "revision": {
+          "$ref": "#/$defs/GitHash"
+        },
+        "state": {
+          "$ref": "#/$defs/ModelState"
+        },
+        "store_bytes": {
+          "$ref": "#/$defs/Count"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "model",
+        "revision",
+        "state",
+        "store_bytes",
+        "referenced"
+      ]
+    },
+    "Observation": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "availability": {
+              "type": "string",
+              "const": "measured"
+            },
+            "method": {
+              "$ref": "#/$defs/MeasurementMethod"
+            },
+            "value": {
+              "$ref": "#/$defs/FiniteNumber"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "availability",
+            "value",
+            "method"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "availability": {
+              "type": "string",
+              "const": "estimated"
+            },
+            "method": {
+              "$ref": "#/$defs/MeasurementMethod"
+            },
+            "reason": {
+              "$ref": "#/$defs/Message"
+            },
+            "value": {
+              "$ref": "#/$defs/FiniteNumber"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "availability",
+            "value",
+            "method",
+            "reason"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "availability": {
+              "type": "string",
+              "const": "unavailable"
+            },
+            "reason": {
+              "$ref": "#/$defs/Message"
+            },
+            "value": {
+              "type": "null"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "availability",
+            "value",
+            "reason"
+          ]
+        }
+      ]
+    },
+    "PinnedModel": {
+      "type": "object",
+      "properties": {
+        "model": {
+          "$ref": "#/$defs/ModelId"
+        },
+        "revision": {
+          "$ref": "#/$defs/GitHash"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "model",
+        "revision"
+      ]
+    },
+    "PlannedFile": {
+      "type": "object",
+      "properties": {
+        "cache_bytes": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "file": {
+          "type": "string"
+        },
+        "sha256": {
+          "$ref": "#/$defs/Sha256"
+        },
+        "size_bytes": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "staged_bytes": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "transfer_bytes": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "file",
+        "size_bytes",
+        "sha256",
+        "transfer_bytes",
+        "cache_bytes",
+        "staged_bytes"
+      ]
+    },
+    "PortablePath": {
+      "type": "string",
+      "maxLength": 240,
+      "minLength": 1,
+      "pattern": "^[A-Za-z0-9_-]([A-Za-z0-9_.-]*[A-Za-z0-9_-])?(/[A-Za-z0-9_-]([A-Za-z0-9_.-]*[A-Za-z0-9_-])?)*$"
+    },
+    "Positive": {
+      "type": "integer",
+      "maximum": 9007199254740991,
+      "minimum": 1
+    },
+    "Profile": {
+      "type": "string",
+      "enum": [
+        "reference",
+        "optimized",
+        "experimental"
+      ]
+    },
+    "Progress": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "indeterminate"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "completed": {
+              "$ref": "#/$defs/Count"
+            },
+            "kind": {
+              "type": "string",
+              "const": "steps"
+            },
+            "total": {
+              "$ref": "#/$defs/Positive"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "completed",
+            "total"
+          ]
+        }
+      ]
+    },
+    "Prompt": {
+      "type": "string",
+      "maxLength": 65536,
+      "minLength": 0,
+      "pattern": "^[^\\x00]*$"
+    },
+    "Quantization": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "mode": {
+              "type": "string",
+              "const": "none"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "mode"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "algorithm": {
+              "$ref": "#/$defs/Identifier"
+            },
+            "algorithm_revision": {
+              "$ref": "#/$defs/Positive"
+            },
+            "bits": {
+              "$ref": "#/$defs/QuantizedBits"
+            },
+            "exceptions": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/Message"
+              }
+            },
+            "group_size": {
+              "$ref": "#/$defs/Positive"
+            },
+            "mode": {
+              "type": "string",
+              "const": "grouped"
+            },
+            "packing": {
+              "$ref": "#/$defs/Identifier"
+            },
+            "scale_dtype": {
+              "$ref": "#/$defs/DType"
+            },
+            "source_sha256": {
+              "$ref": "#/$defs/Sha256"
+            },
+            "zero_point": {
+              "$ref": "#/$defs/Identifier"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "mode",
+            "bits",
+            "group_size",
+            "algorithm",
+            "algorithm_revision",
+            "scale_dtype",
+            "zero_point",
+            "packing",
+            "exceptions",
+            "source_sha256"
+          ]
+        }
+      ]
+    },
+    "QuantizedBits": {
+      "type": "string",
+      "enum": [
+        "int4",
+        "int8"
+      ]
+    },
+    "Reply": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "error": {
+              "$ref": "#/$defs/StructuredError"
+            },
+            "kind": {
+              "type": "string",
+              "const": "error"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "error"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "accepted"
+            },
+            "submission": {
+              "$ref": "#/$defs/JobSubmission"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "submission"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "job": {
+              "$ref": "#/$defs/JobSnapshot"
+            },
+            "kind": {
+              "type": "string",
+              "const": "job"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "job"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "jobs": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/JobSummary"
+              }
+            },
+            "kind": {
+              "type": "string",
+              "const": "jobs"
+            },
+            "next_cursor": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/Identifier"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "jobs"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "result"
+            },
+            "result": {
+              "$ref": "#/$defs/GenerationResult"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "result"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "event": {
+              "$ref": "#/$defs/JobEvent"
+            },
+            "kind": {
+              "type": "string",
+              "const": "event"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "event"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "models"
+            },
+            "models": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/ModelSummary"
+              }
+            },
+            "next_cursor": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/Identifier"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "models"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "model"
+            },
+            "manifest": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/ModelManifest"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "model": {
+              "$ref": "#/$defs/ModelSummary"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "model"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "daemon"
+            },
+            "status": {
+              "$ref": "#/$defs/DaemonStatus"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "status"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "environment": {
+              "$ref": "#/$defs/Environment"
+            },
+            "kind": {
+              "type": "string",
+              "const": "hardware"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "environment"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "artifact": {
+              "$ref": "#/$defs/Artifact"
+            },
+            "kind": {
+              "type": "string",
+              "const": "artifact"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "artifact"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "artifact": {
+              "$ref": "#/$defs/Artifact"
+            },
+            "kind": {
+              "type": "string",
+              "const": "artifact_export"
+            },
+            "path": {
+              "$ref": "#/$defs/PortablePath"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "artifact",
+            "path"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "lock"
+            },
+            "status": {
+              "$ref": "#/$defs/DaemonStatus"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "status"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "metrics"
+            },
+            "measurements": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/Measurement"
+              }
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "measurements"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "traces"
+            },
+            "next_cursor": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/Identifier"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "trace_ids": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/Identifier"
+              }
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "trace_ids"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "bundle": {
+              "$ref": "#/$defs/Artifact"
+            },
+            "kind": {
+              "type": "string",
+              "const": "export"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "bundle"
+          ]
+        }
+      ]
+    },
+    "Revision1": {
+      "type": "integer",
+      "maximum": 1,
+      "minimum": 1
+    },
+    "Seed": {
+      "type": "string",
+      "maxLength": 16,
+      "minLength": 16,
+      "pattern": "^[a-f0-9]{16}$"
+    },
+    "SemVer": {
+      "type": "string",
+      "maxLength": 128,
+      "minLength": 5,
+      "pattern": "^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)(-(0|[1-9][0-9]*|[0-9]*[A-Za-z-][0-9A-Za-z-]*)(\\.(0|[1-9][0-9]*|[0-9]*[A-Za-z-][0-9A-Za-z-]*))*)?(\\+[0-9A-Za-z-]+(\\.[0-9A-Za-z-]+)*)?$"
+    },
+    "Sha256": {
+      "type": "string",
+      "maxLength": 64,
+      "minLength": 64,
+      "pattern": "^[a-f0-9]{64}$"
+    },
+    "StructuredError": {
+      "type": "object",
+      "properties": {
+        "code": {
+          "$ref": "#/$defs/ErrorCode"
+        },
+        "context": {
+          "$ref": "#/$defs/ErrorContext"
+        },
+        "error_revision": {
+          "$ref": "#/$defs/Revision1"
+        },
+        "message": {
+          "$ref": "#/$defs/Message"
+        },
+        "retryable": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "error_revision",
+        "code",
+        "message",
+        "retryable",
+        "context"
+      ]
+    },
+    "StructuredError2": {
+      "type": "object",
+      "properties": {
+        "code": {
+          "$ref": "#/$defs/JobFailureCode"
+        },
+        "context": {
+          "$ref": "#/$defs/ErrorContext"
+        },
+        "error_revision": {
+          "$ref": "#/$defs/Revision1"
+        },
+        "message": {
+          "$ref": "#/$defs/Message"
+        },
+        "retryable": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "error_revision",
+        "code",
+        "message",
+        "retryable",
+        "context"
+      ]
+    },
+    "StructuredError3": {
+      "type": "object",
+      "properties": {
+        "code": {
+          "$ref": "#/$defs/CancelledCode"
+        },
+        "context": {
+          "$ref": "#/$defs/ErrorContext"
+        },
+        "error_revision": {
+          "$ref": "#/$defs/Revision1"
+        },
+        "message": {
+          "$ref": "#/$defs/Message"
+        },
+        "retryable": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "error_revision",
+        "code",
+        "message",
+        "retryable",
+        "context"
+      ]
+    },
+    "StructuredError4": {
+      "type": "object",
+      "properties": {
+        "code": {
+          "$ref": "#/$defs/InterruptedCode"
+        },
+        "context": {
+          "$ref": "#/$defs/ErrorContext"
+        },
+        "error_revision": {
+          "$ref": "#/$defs/Revision1"
+        },
+        "message": {
+          "$ref": "#/$defs/Message"
+        },
+        "retryable": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "error_revision",
+        "code",
+        "message",
+        "retryable",
+        "context"
+      ]
+    },
+    "Task": {
+      "type": "string",
+      "enum": [
+        "text_to_image"
+      ]
+    },
+    "Tensor": {
+      "type": "object",
+      "properties": {
+        "dtype": {
+          "$ref": "#/$defs/DType"
+        },
+        "name": {
+          "$ref": "#/$defs/Message"
+        },
+        "shape": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Count"
+          }
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "shape",
+        "dtype"
+      ]
+    },
+    "Unit": {
+      "type": "string",
+      "enum": [
+        "nanoseconds",
+        "bytes",
+        "count",
+        "ratio"
+      ]
+    }
+  }
+}

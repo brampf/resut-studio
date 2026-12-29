@@ -1,0 +1,66 @@
+[
+  {
+    "label": "resume-with-same-volume-clone",
+    "valid": true,
+    "instance": {
+      "supported": true,
+      "model": "example/model",
+      "revision": "ffffffffffffffffffffffffffffffffffffffff",
+      "revision_defaulted": true,
+      "license": "Apache-2.0",
+      "precisions": [
+        "bf16",
+        "u8"
+      ],
+      "files": [
+        {
+          "file": "tokenizer/tokenizer.json",
+          "size_bytes": 32,
+          "sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+          "transfer_bytes": 16,
+          "staged_bytes": 16,
+          "cache_bytes": 0
+        }
+      ],
+      "transfer_bytes": 16,
+      "cache_bytes": 0,
+      "staged_bytes": 16,
+      "original_bytes_needed": 32,
+      "conversion_bytes_needed": 128,
+      "free_bytes": 1024,
+      "required_free_bytes": 144
+    }
+  },
+  {
+    "label": "copy-from-cross-volume-cache",
+    "valid": true,
+    "instance": {
+      "supported": true,
+      "model": "example/model",
+      "revision": "ffffffffffffffffffffffffffffffffffffffff",
+      "revision_defaulted": true,
+      "license": "Apache-2.0",
+      "precisions": [
+        "bf16",
+        "u8"
+      ],
+      "files": [
+        {
+          "file": "tokenizer/tokenizer.json",
+          "size_bytes": 32,
+          "sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+          "transfer_bytes": 0,
+          "staged_bytes": 0,
+          "cache_bytes": 32
+        }
+      ],
+      "transfer_bytes": 0,
+      "cache_bytes": 32,
+      "staged_bytes": 0,
+      "original_bytes_needed": 32,
+      "conversion_bytes_needed": 128,
+      "free_bytes": 1024,
+      "required_free_bytes": 160
+    }
+  }
+]

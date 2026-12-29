@@ -1,0 +1,460 @@
+import AppKit
+import ResutStudioCore
+import SwiftUI
+
+struct PromptBar: View {
+    @Bindable var studio: StudioModel
+    @Environment(\.openWindow) private var openWindow
+    @Environment(\.openSettings) private var openSettings
+    @FocusState private var focused: Bool
+
+    var body: some View {
+        VStack(spacing: 8) {
+            notice
+            VStack(alignment: .leading, spacing: 9) {
+                TextField("Describe an image", text: $studio.prompt, axis: .vertical)
+                    .textFieldStyle(.plain)
+                    .font(.body)
+                    .lineLimit(2...5)
+                    .focused($focused)
+                    .defaultFocus($focused, true)
+                    .accessibilityLabel("Prompt")
+                    .background {
+                        PromptReturnKey(active: focused) {
+                            if studio.canCreate { Task { await studio.generate() } }
+                        }
+                    }
+                if let hint = studio.selectedModel?.promptHint, !studio.generating {
+                    Text(hint).font(.caption).foregroundStyle(.secondary)
+                        .help(studio.selectedModel?.maxPromptTokens.map {
+                            "Up to \($0.formatted()) tokens including formatting. Longer prompts take more time."
+                        } ?? "Longer prompts take more time.")
+                }
+                HStack(spacing: 8) {
+                    modelMenu
+                    sizeButton
+                    optionsButton
+                    Spacer(minLength: 0)
+                    if studio.generating {
+                        Button("Cancel") { Task { await studio.cancel() } }
+                            .disabled(!studio.canCancel)
+                    } else {
+                        Button("Create") { Task { await studio.generate() } }
+                            .buttonStyle(.glassProminent)
+                            .controlSize(.regular)
+                            .disabled(!studio.canCreate)
+                            .help("Create Image (Return or Command-Return)")
+                    }
+                }
+                .controlSize(.small)
+                if studio.generating, !studio.showingCreation, let start = studio.startedAt {
+                    TimelineView(.periodic(from: .now, by: 1)) { _ in
+                        Text("\(studio.message ?? "Creating image…") · Elapsed \(studioDuration(start.duration(to: .now)))")
+                            .font(.caption).monospacedDigit().foregroundStyle(.secondary)
+                    }
+                }
+                if let notice = studio.modelNotice {
+                    Text(notice).font(.callout.weight(.medium))
+                }
+                if studio.models.inventoryCheck == .checking &&
+                    (studio.initialModelCheck != .checking || studio.image != nil || studio.selectedHistory != nil) {
+                    HStack {
+                        ProgressView(value: studio.models.inventoryProgress) { Text("Checking your models…") }
+                        Button("Cancel Model Check") { studio.models.cancelStoreCheck() }
+                    }
+                    .controlSize(.small)
+                }
+                if let reason = studio.createBlocker {
+                    Text(reason).font(.caption).foregroundStyle(.secondary)
+                }
+                if studio.initialModelCheck == .failed && (studio.image != nil || studio.selectedHistory != nil) {
+                    HStack {
+                        Text("Studio couldn’t check your models.").font(.caption).foregroundStyle(.secondary)
+                        Button("Try Again") { studio.retryModelCheck() }
+                        Button("Manage Models…") { openWindow(id: "models") }
+                    }
+                    .controlSize(.small)
+                }
+            }
+            .padding(.horizontal, 15)
+            .padding(.vertical, 12)
+            .glassEffect(.regular, in: .rect(cornerRadius: 22))
+        }
+        .frame(maxWidth: 720)
+        .padding(.horizontal, 16)
+        .padding(.bottom, 15)
+        .padding(.top, 5)
+    }
+
+    @ViewBuilder
+    private var notice: some View {
+        let validation = studio.validationMessage
+        let issue = validation ?? studio.error ?? studio.historyRestoreNotice ?? studio.historyError
+        if let issue {
+            HStack(spacing: 9) {
+                Image(systemName: "exclamationmark.triangle").foregroundStyle(.secondary)
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(issue).font(.callout.weight(.medium))
+                    if validation == nil, case .smallerImage(let width, let height) = studio.issueAction {
+                        Text(verbatim: "\(width) × \(height) needs more free memory.")
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+                .help(validation ?? studio.issueDetail ?? issue)
+                Spacer(minLength: 0)
+                if validation == nil, let retry = studio.retryAction {
+                    Button("Try Again") { Task { await retry() } }.disabled(studio.busy)
+                } else if validation == nil, case .engineSettings = studio.issueAction {
+                    Button("Engine Settings…") { openSettings() }
+                } else if validation == nil, case .smallerImage(let width, let height) = studio.issueAction,
+                          studio.imageSelection.historyID == nil, let smaller = smallerSize(width, height) {
+                    Button {
+                        apply(smaller)
+                        studio.clearError()
+                        Task { await studio.generate() }
+                    } label: { Text(verbatim: "Use \(smaller.width) × \(smaller.height)") }
+                    .disabled(!studio.canGenerate)
+                }
+            }
+            .padding(12)
+            .background(.regularMaterial, in: .rect(cornerRadius: 12))
+            .overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(.separator, lineWidth: 1) }
+        }
+    }
+
+    private var presets: [SizePreset] { studio.selectedModel.map(SizePreset.choices) ?? [] }
+    private var preset: SizePreset? { presets.first { $0.width == Int(studio.settings.width) && $0.height == Int(studio.settings.height) } }
+    private var tooLarge: Bool {
+        guard let model = studio.selectedModel, let width = Int(studio.settings.width), let height = Int(studio.settings.height),
+              model.allowsSize(width: width, height: height) else { return false }
+        return model.exceedsAdmissibleSquare(width: width, height: height, precision: studio.selectedPrecision)
+    }
+
+    private func smallerSize(_ requestedWidth: String, _ requestedHeight: String) -> SizePreset? {
+        let width = Double(requestedWidth) ?? 0, height = Double(requestedHeight) ?? 0
+        let ratio = presets.first { Double($0.width) == width && Double($0.height) == height }?.ratio
+        return presets.filter { candidate in
+            Double(candidate.width) * Double(candidate.height) < width * height &&
+                studio.selectedModel?.exceedsAdmissibleSquare(width: candidate.width, height: candidate.height,
+                                                              precision: studio.selectedPrecision) == false &&
+                (ratio == nil || candidate.ratio == ratio)
+        }.max { Double($0.width) * Double($0.height) < Double($1.width) * Double($1.height) }
+    }
+
+    private var promptControlColor: Color { Color(nsColor: .secondaryLabelColor) }
+
+    @ViewBuilder private var modelItems: some View {
+        ModelChoices(studio: studio)
+        Button("Manage Models…") { openWindow(id: "models") }
+    }
+
+    private var modelMenu: some View {
+        Menu { modelItems } label: {
+            Label {
+                Text(modelLabel).lineLimit(1).truncationMode(.tail)
+            } icon: { Image(systemName: "cube") }
+            .foregroundStyle(promptControlColor)
+        }
+        .menuStyle(.borderlessButton)
+        .tint(promptControlColor)
+        .modifier(PromptControlHover())
+        .layoutPriority(1)
+        .accessibilityLabel("Model")
+        .accessibilityValue(modelLabel)
+        .help(studio.selectedModel?.highlights ?? "Choose a model")
+        #if DEBUG
+        .background {
+            if studio.reviewModelPicker {
+                ReviewModelMenu(items: modelItems)
+            }
+        }
+        #endif
+    }
+
+    private var modelLabel: String {
+        if studio.initialModelCheck == .checking { return "Checking models…" }
+        guard let model = studio.selectedModel else { return "Models" }
+        return [model.name, studio.selectedPrecision.map(InstalledPrecision.label)].compactMap { $0 }.joined(separator: " · ")
+    }
+
+    private var sizeButton: some View {
+        let namedSize = studio.selectedModel == nil ? SizePreset.choices().first {
+            $0.width == Int(studio.settings.width) && $0.height == Int(studio.settings.height)
+        } : preset
+        let title = namedSize.map { "\($0.ratio) · \($0.name)" } ?? "\(studio.settings.width) × \(studio.settings.height)"
+        return Button {
+            studio.promptControls = studio.promptControls == .size ? nil : .size
+        } label: {
+            ViewThatFits(in: .horizontal) {
+                Label(title, systemImage: tooLarge ? "exclamationmark.triangle" : "rectangle")
+                    .lineLimit(1).fixedSize()
+                Image(systemName: tooLarge ? "exclamationmark.triangle" : "rectangle")
+            }
+            .foregroundStyle(promptControlColor)
+        }
+        .buttonStyle(.borderless)
+        .modifier(PromptControlHover())
+        .accessibilityLabel("Aspect ratio and size")
+        .accessibilityValue(title)
+        .disabled(studio.selectedModel == nil)
+        .popover(isPresented: shown(.size), arrowEdge: .top) { sizePanel }
+    }
+
+    private var optionsButton: some View {
+        Button {
+            studio.promptControls = studio.promptControls == .options ? nil : .options
+        } label: {
+            Label("More Options", systemImage: "slider.horizontal.3").labelStyle(.iconOnly)
+                .foregroundStyle(promptControlColor)
+        }
+        .buttonStyle(.borderless)
+        .modifier(PromptControlHover())
+        .accessibilityLabel("More options")
+        .help(studio.settings.lockSeed ? "Options · Seed kept" : "More Options")
+        .popover(isPresented: shown(.options), arrowEdge: .top) { optionsPanel }
+    }
+
+    private func shown(_ item: StudioModel.PromptControls) -> Binding<Bool> {
+        Binding(get: { studio.promptControls == item }, set: {
+            if !$0 && studio.promptControls == item { studio.promptControls = nil }
+        })
+    }
+
+    private var sizePanel: some View {
+        let ratios = ["1:1", "4:3", "3:4", "3:2", "2:3", "16:9", "9:16"].filter { ratio in
+            presets.contains { $0.ratio == ratio }
+        }
+        return VStack(alignment: .leading, spacing: 12) {
+            Text("Aspect ratio").font(.headline)
+            HStack(spacing: 4) {
+                ForEach(ratios, id: \.self) { ratio in
+                    Button {
+                        if let choice = SizePreset.selectingRatio(ratio, from: presets,
+                                                                  width: Int(studio.settings.width), height: Int(studio.settings.height)) {
+                            apply(choice)
+                        }
+                    } label: {
+                        VStack(spacing: 4) {
+                            ratioShape(ratio).frame(height: 17)
+                            Text(ratio).font(.caption2)
+                        }
+                        .frame(maxWidth: .infinity)
+                    }
+                    .modifier(PresetSelection(selected: preset?.ratio == ratio))
+                    .accessibilityLabel(ratio)
+                }
+            }
+            Text("Size").font(.headline)
+            HStack(spacing: 5) {
+                ForEach(presets.filter { $0.ratio == (preset?.ratio ?? "1:1") }) { choice in
+                    Button(["Small": "S", "Medium": "M", "Large": "L", "Extra large": "XL"][choice.name] ?? choice.name) {
+                        apply(choice)
+                    }
+                    .modifier(PresetSelection(selected: choice.id == preset?.id))
+                    .accessibilityLabel(choice.label)
+                    .help(choice.label)
+                }
+            }
+            HStack {
+                Text("Pixels").foregroundStyle(.secondary)
+                Spacer()
+                TextField("Width", text: $studio.settings.width).accessibilityLabel("Width").frame(width: 56)
+                Text("×").accessibilityHidden(true)
+                TextField("Height", text: $studio.settings.height).accessibilityLabel("Height").frame(width: 56)
+                Button("Swap width and height", systemImage: "arrow.left.arrow.right") {
+                    endEditing()
+                    (studio.settings.width, studio.settings.height) = (studio.settings.height, studio.settings.width)
+                }
+                .labelStyle(.iconOnly)
+                .accessibilityLabel("Swap width and height")
+            }
+            if let model = studio.selectedModel, preset == nil {
+                Text(verbatim: "Width \(model.width.min)–\(model.width.max), height \(model.height.min)–\(model.height.max). Use increments of \(model.width.multipleOf) × \(model.height.multipleOf).")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            if let message = studio.imageAreaValidationMessage {
+                Label(message, systemImage: "exclamationmark.triangle")
+                    .font(.caption).foregroundStyle(.secondary)
+            } else if tooLarge {
+                Label("May be too large for the memory available now.", systemImage: "exclamationmark.triangle")
+                    .font(.caption).foregroundStyle(.orange)
+            }
+            if let model = studio.selectedModel, let width = Int(studio.settings.width), let height = Int(studio.settings.height),
+               let note = SizePreset.qualityNote(for: model, width: width, height: height) {
+                Text(note).font(.caption).foregroundStyle(.secondary)
+            }
+        }
+        .textFieldStyle(.roundedBorder)
+        .padding(14)
+        .frame(width: 335)
+    }
+
+    private func ratioShape(_ ratio: String) -> some View {
+        let sides = ratio.split(separator: ":").compactMap { Double($0) }
+        let x = sides.first ?? 1, y = sides.last ?? 1
+        let scale = 17 / max(x, y)
+        return RoundedRectangle(cornerRadius: 2)
+            .strokeBorder(lineWidth: 1)
+            .frame(width: x * scale, height: y * scale)
+            .accessibilityHidden(true)
+    }
+
+    private var optionsPanel: some View {
+        Form {
+            if let fixed = studio.selectedModel?.fixedSteps {
+                LabeledContent("Steps", value: "\(fixed) (fixed)")
+            } else if let range = studio.selectedModel?.steps {
+                TextField("Steps", text: $studio.settings.steps, prompt: Text("Automatic"))
+                    .accessibilityLabel("Steps").help("\(range.min) to \(range.max)")
+            }
+            if studio.selectedModel?.guidance != nil {
+                TextField("Guidance", text: $studio.settings.guidance, prompt: Text("Automatic"))
+                    .accessibilityLabel("Guidance")
+            }
+            Toggle("Keep the same seed", isOn: $studio.settings.lockSeed)
+            if studio.settings.lockSeed {
+                TextField("Seed", text: $studio.settings.seed).accessibilityLabel("Seed")
+                if studio.selectedModel?.model.lowercased() == CatalogModel.flux3 {
+                    Text("Only the last eight seed digits affect this image.").font(.caption).foregroundStyle(.secondary)
+                }
+            }
+            Text("The same seed and settings give the same image again.")
+                .font(.caption).foregroundStyle(.secondary)
+        }
+        .formStyle(.grouped)
+        .frame(width: 310)
+        .fixedSize(horizontal: false, vertical: true)
+    }
+
+    private func apply(_ size: SizePreset) {
+        endEditing()
+        studio.settings.width = String(size.width)
+        studio.settings.height = String(size.height)
+    }
+
+    private func endEditing() {
+        // Commit a typed dimension before replacing both field values.
+        NSApp.keyWindow?.makeFirstResponder(nil)
+    }
+}
+
+private struct PresetSelection: ViewModifier {
+    let selected: Bool
+
+    func body(content: Content) -> some View {
+        Group {
+            if selected {
+                content.buttonStyle(.borderedProminent).accessibilityAddTraits(.isSelected)
+            } else {
+                content.buttonStyle(.bordered)
+            }
+        }
+    }
+}
+
+private struct PromptControlHover: ViewModifier {
+    @State private var hovered = false
+
+    func body(content: Content) -> some View {
+        content.padding(.horizontal, 4)
+            .padding(.vertical, 3)
+            .background(hovered ? Color.primary.opacity(0.08) : .clear, in: .rect(cornerRadius: 6))
+            .onHover { hovered = $0 }
+    }
+}
+
+struct ModelChoices: View {
+    let studio: StudioModel
+
+    var body: some View {
+        ForEach(studio.availableModels.filter(\.canGenerate)) { model in
+            if model.selectablePrecisions.count == 1, let conversion = model.conversion() {
+                choice(model, conversion, label: model.name)
+            } else {
+                Section(model.name) {
+                    ForEach(model.selectablePrecisions) { conversion in
+                        choice(model, conversion, label: InstalledPrecision.label(conversion.precision))
+                    }
+                }
+            }
+        }
+    }
+
+    private func choice(_ model: ModelCapability, _ conversion: InstalledPrecision, label: String) -> some View {
+        Toggle(label, isOn: Binding(
+            get: { model.id == studio.selectedModel?.id && conversion.precision == studio.selectedPrecision },
+            set: { selected in
+                guard selected else { return }
+                studio.modelID = model.id
+                studio.selectedPrecision = conversion.precision
+            }
+        ))
+        .help(model.highlights)
+    }
+}
+
+#if DEBUG
+/// Present the same items as a native menu without synthesizing input.
+struct ReviewModelMenu<Items: View>: NSViewRepresentable {
+    let items: Items
+
+    func makeNSView(context: Context) -> Anchor {
+        let view = Anchor()
+        view.menuToShow = NSHostingMenu(rootView: items)
+        return view
+    }
+
+    func updateNSView(_ view: Anchor, context: Context) {}
+
+    final class Anchor: NSView {
+        var menuToShow: NSMenu?
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            guard window != nil, let menuToShow else { return }
+            self.menuToShow = nil
+            Task { @MainActor [weak self] in
+                guard let self, window != nil else { return }
+                menuToShow.popUp(positioning: nil, at: NSPoint(x: 0, y: bounds.maxY), in: self)
+            }
+        }
+    }
+}
+#endif
+
+/// The multiline field's AppKit editor receives Return before SwiftUI shortcuts.
+private struct PromptReturnKey: NSViewRepresentable {
+    let active: Bool
+    let create: () -> Void
+
+    func makeNSView(context: Context) -> MonitorView { MonitorView() }
+
+    func updateNSView(_ view: MonitorView, context: Context) {
+        view.active = active
+        view.create = create
+    }
+
+    final class MonitorView: NSView {
+        var active = false
+        var create: (() -> Void)?
+        private var monitor: Any?
+
+        override func viewWillMove(toWindow newWindow: NSWindow?) {
+            super.viewWillMove(toWindow: newWindow)
+            if let monitor { NSEvent.removeMonitor(monitor); self.monitor = nil }
+            guard newWindow != nil else { return }
+            monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+                guard let self, self.active, event.window === self.window,
+                      [36, 76].contains(event.keyCode) else { return event }
+                guard let editor = self.window?.firstResponder as? NSTextView, !editor.hasMarkedText() else { return event }
+                if event.modifierFlags.contains(.option) {
+                    editor.insertNewlineIgnoringFieldEditor(nil)
+                } else {
+                    self.create?()
+                }
+                return nil
+            }
+        }
+    }
+}

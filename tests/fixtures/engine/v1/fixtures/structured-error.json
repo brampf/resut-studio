@@ -213,5 +213,54 @@
       "message": "invalid input",
       "context": {}
     }
+  },
+  {
+    "label": "unsupported-download-source",
+    "valid": true,
+    "instance": {
+      "error_revision": 1,
+      "code": "unsupported_capability",
+      "message": "Repository or revision is outside the pinned catalog",
+      "retryable": false,
+      "context": {
+        "field": "/source",
+        "supported_models": [
+          {
+            "model": "example/model",
+            "revision": "ffffffffffffffffffffffffffffffffffffffff"
+          }
+        ]
+      }
+    },
+    "exit_code": 3
+  },
+  {
+    "label": "daemon-running-during-publication",
+    "valid": true,
+    "instance": {
+      "error_revision": 1,
+      "code": "unavailable",
+      "message": "Stop the daemon before changing the model store",
+      "retryable": true,
+      "context": {
+        "resource": "daemon_running"
+      }
+    },
+    "exit_code": 4
+  },
+  {
+    "label": "offline-install-download-required",
+    "valid": true,
+    "instance": {
+      "error_revision": 1,
+      "code": "unavailable",
+      "message": "no verified local copy of tokenizer/tokenizer.json",
+      "retryable": true,
+      "context": {
+        "resource": "download_required",
+        "field": "tokenizer/tokenizer.json"
+      }
+    },
+    "exit_code": 4
   }
 ]

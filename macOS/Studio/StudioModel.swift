@@ -6,18 +6,160 @@ import UniformTypeIdentifiers
 
 @Observable @MainActor
 final class StudioModel {
+    enum PromptControls { case size, options }
+    var promptControls: PromptControls?
     private let preferences: Preferences
+    let models = ModelManager()
+    private var reviewRoot: URL?
+    private var preferredPrecisions: [String: String] = [:]
+    private var modelMaintenance = false
     private var session: Session?
+    private var historyStore: PromptHistory?
+    private(set) var history: [PromptHistoryEntry] = []
+    private(set) var historyError: String?
+    private(set) var modelNotice: String?
+    private(set) var historyRestoreNotice: String?
+    private(set) var imageSelection = ImageSelection()
+    private(set) var openingHistory = false
+    enum HistoryImageState {
+        case engineStopped, pruned, failed
+
+        var notice: String {
+            switch self {
+            case .engineStopped: "Start the Engine to open the full image."
+            case .pruned: "The full image is no longer available. Create it again."
+            case .failed: "Studio couldn’t open the full image. Try again or create it again."
+            }
+        }
+    }
+
+    private(set) var historyImageState: HistoryImageState?
+    private(set) var creationCancelled = false
+    private var startingForCreation = false
+    enum IssueAction { case smallerImage(width: String, height: String), engineSettings }
+    private(set) var issueAction: IssueAction?
+    private(set) var issueDetail: String?
+    private var generationLaunch: GenerationLaunch?
+    private var cancelOnAcknowledgement = false
+    private var queuedAtMilliseconds: UInt64?
+    private var reportedDuration: Duration?
+    private(set) var outputPrompt = ""
+    var selectedHistory: PromptHistoryEntry? { history.first { $0.id == imageSelection.historyID } }
+    var displayedPrompt: String { selectedHistory?.prompt ?? (image == nil ? prompt : outputPrompt) }
+    var displayedPrecision: String? { selectedHistory?.precision ?? imagePrecision }
+    var showingCreation: Bool { generating && imageSelection.historyID == nil }
+    var canExport: Bool { output != nil && !showingCreation }
+    var canCancel: Bool { generating && !cancelling && jobState?.isTerminal != true }
+    private var imagePrecision: String?
+    private(set) var displayedDuration: Duration?
+    var reviewWindowSize: CGSize? {
+        #if DEBUG
+        guard reviewRoot != nil else { return nil }
+        return reviewSmallWindow ? CGSize(width: 780, height: 560) : CGSize(width: 1180, height: 760)
+        #else
+        return nil
+        #endif
+    }
+
+    var reviewSmallWindow: Bool {
+        #if DEBUG
+        reviewRoot != nil && ProcessInfo.processInfo.environment["RESUT_STUDIO_REVIEW_FRAME"] == "small"
+        #else
+        false
+        #endif
+    }
+
+    var reviewAppearance: ColorScheme? {
+        #if DEBUG
+        guard reviewRoot != nil else { return nil }
+        return switch ProcessInfo.processInfo.environment["RESUT_STUDIO_REVIEW_APPEARANCE"] {
+        case "light": .light
+        case "dark": .dark
+        default: nil
+        }
+        #else
+        nil
+        #endif
+    }
+
+    #if DEBUG
+    var reviewModelPicker = false
+    var reviewScene: String? {
+        reviewRoot == nil ? nil : ProcessInfo.processInfo.environment["RESUT_STUDIO_REVIEW_SCENE"]
+    }
+
+    func populateReviewScene() async {
+        if reviewScene == "models-checking" {
+            prompt = "A red fox sitting in fresh snow at sunrise, soft light"
+            return
+        }
+        if reviewScene == "disappearing" {
+            await models.waitForInventory()
+            prompt = "A red fox sitting in fresh snow at sunrise, soft light"
+            try? await Task.sleep(for: .seconds(2))
+            models.checkStore(using: self)
+            return
+        }
+        let sizeScenes = [
+            "size-qhd": ("2560", "1440"),
+            "size-qhd-portrait": ("1440", "2560"),
+            "size-qhd-klein": ("2560", "1440"),
+            "size-over-cap": ("2560", "2560"),
+            "size-memory": ("2016", "2016")
+        ]
+        guard let scene = reviewScene, !needsEngine,
+              sizeScenes[scene] != nil || scene.hasPrefix("flux3-") || ["result", "generating", "error", "models-downloading"].contains(scene) else { return }
+        let deadline = ContinuousClock.now.advanced(by: .seconds(5))
+        while client == nil || connecting {
+            guard !Task.isCancelled, ContinuousClock.now < deadline else { return }
+            try? await Task.sleep(for: .milliseconds(50))
+        }
+        await models.waitForInventory()
+        if scene == "models-downloading" {
+            models.choose(nil)
+            models.source = "black-forest-labs/FLUX.2-klein-4B"
+            await models.prepare(using: self)
+            if let plan = models.plan { models.begin(.download(plan), using: self) }
+            return
+        }
+        await start()
+        await models.waitForInventory()
+        guard selectedModel != nil else { return }
+        prompt = "A red fox sitting in fresh snow at sunrise, soft light"
+        if scene.hasPrefix("flux3-") {
+            guard let flux = availableModels.first(where: { $0.model == CatalogModel.flux3 && $0.canGenerate }) else { return }
+            modelID = flux.id
+            prompt = "A red fox sits on the left of a snowy clearing. First light catches the frost on the pines behind it. The snow reflects a soft blue sky."
+            if scene == "flux3-picker" { reviewModelPicker = true; return }
+            if scene == "flux3-ready" { promptControls = .options; return }
+            if scene == "flux3-prompt" { prompt = String(repeating: prompt + " ", count: 250) }
+            await generate()
+            return
+        }
+        if let size = sizeScenes[scene] {
+            let name = scene == "size-qhd-klein" ? "black-forest-labs/FLUX.2-klein-4B" : "Tongyi-MAI/Z-Image-Turbo"
+            modelID = availableModels.first { $0.model == name }?.id
+            (settings.width, settings.height) = size
+            promptControls = .size
+            return
+        }
+        settings.width = scene == "error" ? "1536" : "768"
+        settings.height = scene == "error" ? "1024" : "512"
+        await generate()
+    }
+    #endif
+    var outputFilename: String? { output?.suggestedFilename(for: outputPrompt) }
     private(set) var configuration = EngineConfiguration()
     private(set) var selection = EngineSelection.firstRun
-    private var client: EngineClient? { selection.client }
+    var client: EngineClient? { selection.client }
     var identity: BuildIdentity? { selection.identity }
     private(set) var capabilities: Capabilities?
     private(set) var daemon: DaemonStatus?
     private var connectionError: String?
     var selectionError: String? { selection.failure?.localizedDescription ?? connectionError }
     private(set) var connecting = false
-    private(set) var generating = false
+    private var inventoryUpdates = ModelInventoryUpdates()
+    var generating: Bool { inventoryUpdates.generating }
     private(set) var cancelling = false
     private(set) var jobID: String?
     private(set) var message: String?
@@ -25,45 +167,92 @@ final class StudioModel {
     private(set) var progress: JobEvent.Progress?
     private(set) var jobState: JobState?
     private(set) var startedAt: ContinuousClock.Instant?
-    private(set) var finishedAfter: Duration?
     private(set) var measurements: [JobMeasurement]?
-    private(set) var externalJob: JobSnapshot?
     private(set) var result: GenerationResult?
     private(set) var reproduction: EngineClient.Reproduction?
     private(set) var retryAction: (@MainActor () async -> Void)?
-    private var externalJobID: String?
     private var connectionRevision = 0
     private(set) var image: NSImage?
     private(set) var output: VerifiedImage?
     var effective: EffectiveSettings? { result?.outcome.effectiveSettings }
     var confirmStop = false
+    var confirmClearHistory = false
 
     var modelID: String? {
         didSet {
-            guard oldValue != modelID else { return }
-            steps = ""
-            guidance = ""
-            if let model = selectedModel {
-                if !model.width.contains(Int(width) ?? 0) { width = String(model.width.min) }
-                if !model.height.contains(Int(height) ?? 0) { height = String(model.height.min) }
-            }
+            guard oldValue != modelID, let model = selectedModel, model.id == modelID else { return }
+            modelNotice = nil
+            settings = preferences.settings(for: model, live: capabilities != nil)
+            historyRestoreNotice = nil
         }
     }
 
     var prompt = ""
-    var width = "256"
-    var height = "256"
-    var steps = ""
-    var guidance = ""
-    var seed = GenerationRequest.randomSeed()
-    var lockSeed = false
+    var settings = ModelSettings() {
+        didSet {
+            if let modelID { preferences.saveSettings(settings, for: modelID) }
+        }
+    }
 
-    var selectedModel: ModelCapability? { capabilities?.models.first { $0.id == modelID } }
-    var busy: Bool { connecting || generating || cancelling }
+    var availableModels: [ModelCapability] {
+        capabilities?.models ?? (models.inventory ?? []).map(ModelCapability.whileStopped)
+    }
+    var selectedModel: ModelCapability? {
+        availableModels.first { $0.id == modelID && $0.canGenerate }
+    }
+    var busy: Bool { connecting || generating || cancelling || modelMaintenance }
     var needsEngine: Bool { configuration.cliPath.isEmpty }
+    var needsModel: Bool {
+        guard models.inventoryCheck != .checking, !connecting, models.inventoryCheck != .failed else { return false }
+        if let capabilities { return !capabilities.models.contains(where: \.canGenerate) }
+        return models.inventory.map { !$0.contains(where: \.ready) } ?? false
+    }
+
+    var initialModelCheck: ModelInventoryCheck {
+        guard client != nil, !connecting else { return .idle }
+        return models.inventoryCheck.initialStatus(hasInventory: selectedModel != nil)
+    }
+
+    func retryModelCheck() {
+        models.checkStore(using: self)
+    }
+
+    func preferredVersion(for model: ModelCapability) -> InstalledPrecision? {
+        model.conversion(precision: preferredPrecisions[model.id]) ?? model.conversion()
+    }
+
+    var selectedPrecision: String? {
+        get {
+            guard let model = selectedModel else { return nil }
+            return preferredVersion(for: model)?.precision
+        }
+        set {
+            guard let model = selectedModel, let newValue,
+                  model.selectablePrecisions.contains(where: { $0.precision == newValue }) else { return }
+            modelNotice = nil
+            preferredPrecisions[model.id] = newValue
+            preferences.saveModelPrecisions(preferredPrecisions)
+        }
+    }
+    private var hasPrompt: Bool { !prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+
     var canGenerate: Bool {
-        !busy && daemon?.state == .ready && daemon?.maintenanceLocked == false &&
-        selectedModel?.canGenerate == true && !prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        !busy && client != nil && selectedModel != nil && daemon?.maintenanceLocked != true && hasPrompt
+    }
+
+    var canCreate: Bool { canGenerate && validationMessage == nil }
+
+    var createBlocker: String? {
+        guard hasPrompt, !generating else { return nil }
+        if connecting { return "Wait for Studio to check the Engine." }
+        if client == nil { return "Connect an Engine in Settings to create an image." }
+        if modelMaintenance || daemon?.maintenanceLocked == true {
+            return "Wait for Engine maintenance to finish before creating."
+        }
+        if selectedModel == nil, initialModelCheck == .idle {
+            return "Choose a ready model to create an image."
+        }
+        return nil
     }
 
     init() {
@@ -80,17 +269,39 @@ final class StudioModel {
         preferences = Preferences()
         #endif
         do {
-            configuration = try preferences.load()
-            if !needsEngine { selection = .checking }
-            let directory: URL
+            preferredPrecisions = preferences.modelPrecisions()
+            let root: URL
             if let reviewProfile {
-                directory = URL(fileURLWithPath: reviewProfile, isDirectory: true).appending(path: "session")
+                root = URL(fileURLWithPath: reviewProfile, isDirectory: true)
+                reviewRoot = root
             } else {
                 let support = try FileManager.default.url(
                     for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true
                 )
-                directory = support.appending(path: "de.brampf.resut.studio/session", directoryHint: .isDirectory)
+                guard let bundleID = Bundle.main.bundleIdentifier else {
+                    throw EngineFailure.input("Studio could not identify its Application Support folder.")
+                }
+                root = support.appending(path: bundleID, directoryHint: .isDirectory)
             }
+            configuration = isolated(try preferences.load())
+            #if DEBUG
+            if let reviewRoot, let reviewScene, reviewScene != "firstrun" {
+                configuration.cliPath = reviewRoot.appending(path: "mock-engine/resut").path
+                configuration.overrides[EngineConfiguration.Override.dataRoot.rawValue] = reviewRoot.appending(path: "data").path
+                configuration.overrides[EngineConfiguration.Override.runtimeRoot.rawValue] = reviewRoot.appending(path: "runtime").path
+            }
+            #endif
+            #if STUDIO_UI_TESTING
+            if let reviewRoot, let executable = ProcessInfo.processInfo.environment["RESUT_STUDIO_UI_MOCK_CLI"] {
+                configuration.cliPath = executable
+                configuration.overrides[EngineConfiguration.Override.dataRoot.rawValue] = reviewRoot.appending(path: "data").path
+            }
+            #endif
+            if !needsEngine { selection = .checking }
+            let store = PromptHistory(directory: root)
+            historyStore = store
+            updateHistory { try $0.load() }
+            let directory = root.appending(path: "session", directoryHint: .isDirectory)
             session = try Session(directory: directory, clearPrevious: true)
             #if STUDIO_UI_TESTING
             try Data().write(to: directory.appending(path: "ui-test-ready"))
@@ -105,9 +316,10 @@ final class StudioModel {
     }
 
     func apply(_ value: EngineConfiguration) async throws {
-        guard !busy else { return }
-        try preferences.save(value)
-        configuration = try preferences.load()
+        guard !busy, !models.locksConfiguration else { return }
+        try preferences.save(isolated(value))
+        configuration = isolated(try preferences.load())
+        models.reset()
         await connect()
     }
 
@@ -119,8 +331,7 @@ final class StudioModel {
         confirmStop = false
         connectionError = nil
         connectionRevision += 1
-        externalJob = nil
-        externalJobID = nil
+        models.cancelStoreCheck()
         daemon = nil
         capabilities = nil
         selection = needsEngine ? .firstRun : .checking
@@ -129,12 +340,12 @@ final class StudioModel {
             if let client = checked.client {
                 do {
                     daemon = try await client.status()
-                    if daemon?.state == .ready { updateCapabilities(try await client.capabilities()) }
                 } catch {
                     if !Task.isCancelled { connectionError = error.localizedDescription }
                 }
             }
             selection = checked
+            if checked.client != nil { models.checkStore(using: self) }
         } catch {
             if !Task.isCancelled {
                 selection = .unavailable(.unavailable(error.localizedDescription))
@@ -167,6 +378,51 @@ final class StudioModel {
         return await panel.begin() == .OK ? panel.url?.path : nil
     }
 
+    private func isolated(_ value: EngineConfiguration) -> EngineConfiguration {
+        guard let reviewRoot else { return value }
+        var configuration = value
+        configuration.overrides[EngineConfiguration.Override.huggingFaceCache.rawValue] = reviewRoot.appending(path: "hub").path
+        configuration.overrides[EngineConfiguration.Override.modelStore.rawValue] = reviewRoot.appending(path: "store").path
+        return configuration
+    }
+
+    var cacheTrash: @Sendable (URL) throws -> Void {
+        if let reviewRoot {
+            return { url in
+                let trash = reviewRoot.appending(path: "trash", directoryHint: .isDirectory)
+                try FileManager.default.createDirectory(at: trash, withIntermediateDirectories: true)
+                try FileManager.default.moveItem(at: url, to: trash.appending(path: UUID().uuidString))
+            }
+        }
+        return { url in try FileManager.default.trashItem(at: url, resultingItemURL: nil) }
+    }
+
+    func beginModelMaintenance() -> Bool {
+        guard !busy else { return false }
+        modelMaintenance = true
+        connectionRevision += 1
+        return true
+    }
+
+    func endModelMaintenance() { modelMaintenance = false }
+
+    func setMaintenanceStatus(_ status: DaemonStatus) {
+        daemon = status
+        if status.state == .stopped { capabilities = nil }
+    }
+
+    func becameActive() async {
+        await refreshSelectionIfNeeded()
+        guard !connecting, !models.locksConfiguration, !models.checkingStore else { return }
+        await models.recheck(using: self)
+    }
+
+    func applyInventory(_ inventory: ModelInventory) {
+        daemon = inventory.status
+        connectionError = nil
+        updateModels(inventory.capabilities, rows: inventory.rows)
+    }
+
     func monitorEngine() async {
         while !Task.isCancelled {
             try? await Task.sleep(for: .seconds(2))
@@ -176,7 +432,7 @@ final class StudioModel {
     }
 
     private func observeEngine() async {
-        guard !connecting, let client else { return }
+        guard !connecting, !modelMaintenance, let client else { return }
         let revision = connectionRevision
         let status: DaemonStatus
         do {
@@ -190,33 +446,16 @@ final class StudioModel {
         } catch {
             if revision == connectionRevision, !connecting, !Task.isCancelled {
                 daemon = nil
-                capabilities = nil
+                if !generating { capabilities = nil }
             }
             return
         }
         guard revision == connectionRevision, !connecting, !Task.isCancelled else { return }
-        let refreshCapabilities = status.state == .ready &&
-            (capabilities == nil || status.activeJob != daemon?.activeJob || status.waitingJobs != daemon?.waitingJobs)
+        let changed = status.state != daemon?.state || status.activeJob != daemon?.activeJob ||
+            status.waitingJobs != daemon?.waitingJobs
         daemon = status
-        if status.state == .stopped { capabilities = nil }
-        if let active = status.activeJob, active != jobID, !generating { externalJobID = active }
-        if !generating, let tracked = externalJobID, externalJob?.state.isTerminal != true || externalJob?.jobId != tracked {
-            let job = try? await client.jobStatus(tracked)
-            if revision == connectionRevision, !connecting, !generating { externalJob = job ?? externalJob }
-        }
-        if refreshCapabilities {
-            do {
-                let latest = try await client.capabilities()
-                if revision == connectionRevision, !connecting {
-                    updateCapabilities(latest)
-                    connectionError = nil
-                }
-            } catch {
-                if revision == connectionRevision, !connecting, !Task.isCancelled {
-                    capabilities = nil
-                    connectionError = error.localizedDescription
-                }
-            }
+        if changed, !generating, !models.locksConfiguration {
+            models.checkStore(using: self)
         }
     }
 
@@ -225,7 +464,6 @@ final class StudioModel {
         guard !busy, let client, daemon?.state == .stopped else { return }
         await lifecycle(retry: { [weak self] in await self?.start() }) {
             daemon = try await client.start()
-            updateCapabilities(try await client.capabilities())
         }
     }
 
@@ -257,8 +495,12 @@ final class StudioModel {
     private func lifecycle(retry: @escaping @MainActor () async -> Void, _ operation: () async throws -> Void) async {
         connecting = true
         connectionRevision += 1
+        models.cancelStoreCheck()
         clearError()
-        defer { connecting = false }
+        defer {
+            connecting = false
+            if !models.checkingStore { models.checkStore(using: self) }
+        }
         do {
             try await operation()
         } catch {
@@ -266,112 +508,327 @@ final class StudioModel {
         }
     }
 
+    var imageAreaValidationMessage: String? {
+        guard let model = selectedModel, let width = Int(settings.width), let height = Int(settings.height),
+              model.exceedsImageArea(width: width, height: height) else { return nil }
+        return model.imageAreaLimitMessage
+    }
+
+    var validationMessage: String? {
+        guard let model = selectedModel else { return nil }
+        guard let width = Int(settings.width), width > 0, let height = Int(settings.height), height > 0 else {
+            return "Enter a positive width and height."
+        }
+        if let imageAreaValidationMessage { return imageAreaValidationMessage }
+        if capabilities != nil, !model.allowsSize(width: width, height: height) {
+            return "Choose a size within the limits shown in Image Size."
+        }
+        if let range = model.steps, !settings.steps.isEmpty, Int(settings.steps).map({ $0 >= range.min && $0 <= range.max }) != true {
+            return "Enter between \(range.min) and \(range.max) steps."
+        }
+        if let range = model.guidance, !settings.guidance.isEmpty,
+           Double(settings.guidance).map({ $0.isFinite && $0 >= range.min && $0 <= range.max }) != true {
+            return "Enter guidance between \(range.min.formatted()) and \(range.max.formatted())."
+        }
+        if settings.lockSeed, !GenerationRequest.isValidSeed(settings.seed.lowercased()) { return "Enter a seed with 16 hexadecimal digits." }
+        return nil
+    }
+
     func generate() async {
         guard !busy else { return }
         await refreshSelectionIfNeeded()
-        guard canGenerate, let model = selectedModel else { return }
-        do {
-            let seed = lockSeed ? self.seed.lowercased() : GenerationRequest.randomSeed()
-            let request = try GenerationRequest(
-                model: model, prompt: prompt, width: integer(width, label: "width"),
-                height: integer(height, label: "height"), seed: seed,
-                steps: steps.isEmpty ? nil : integer(steps, label: "step count"),
-                guidance: guidance.isEmpty ? nil : decimal(guidance)
-            )
-            self.seed = seed
-            await run(request)
-        } catch {
-            report(error)
-        }
-    }
+        guard canGenerate, let model = selectedModel, let client else { return }
+        guard validationMessage == nil else { return }
 
-    private func run(_ request: GenerationRequest) async {
-        guard !busy else { return }
-        await refreshSelectionIfNeeded()
-        guard !busy, let client else { return }
-        generating = true
+        let inputPrompt = prompt
+        let inputWidth = settings.width
+        let inputHeight = settings.height
+        let inputSteps = settings.steps
+        let inputGuidance = settings.guidance
+        let locked = settings.lockSeed
+        let inputSeed = locked ? settings.seed.lowercased() : GenerationRequest.randomSeed()
+        let precision = selectedPrecision
+        let launch = GenerationLaunch()
+        modelNotice = nil
+        generationLaunch = launch
+        cancelOnAcknowledgement = false
+        inventoryUpdates.beginGeneration()
+        settings.seed = inputSeed
+        imageSelection.select(nil)
+        let revision = imageSelection.revision
+        openingHistory = false
+        historyImageState = nil
+        creationCancelled = false
+        historyRestoreNotice = nil
+        clearError()
+        startedAt = .now
+        queuedAtMilliseconds = nil
+        reportedDuration = nil
+        jobState = nil
+        message = "Getting ready…"
         defer {
-            generating = false
+            if let latest = inventoryUpdates.endGeneration() {
+                publishModels(latest)
+            }
+            if !models.locksConfiguration { models.checkStore(using: self) }
+            startingForCreation = false
+            cancelling = false
+            generationLaunch = nil
             jobID = nil
             progress = nil
+            message = nil
         }
-        clearError()
-        startedAt = nil
-        finishedAfter = nil
-        measurements = nil
-        jobState = nil
-        message = "Submitting…"
+
         do {
+            let live = try await client.prepareGeneration(launch) { [weak self] in await self?.showStarting() }
+            startingForCreation = false
+            models.supersedeStoreCheck()
+            updateModels(live, rows: live.models.map(\.inventoryRow))
+            guard let serving = live.models.first(where: { $0.id == model.id && $0.canGenerate }) else {
+                throw EngineFailure.input("This model is no longer available. Check the selection before creating another image.")
+            }
+            let request = try GenerationRequest(
+                model: serving, prompt: inputPrompt, width: integer(inputWidth, label: "width"),
+                height: integer(inputHeight, label: "height"), seed: inputSeed,
+                steps: serving.steps == nil || serving.fixedSteps != nil || inputSteps.isEmpty ? nil : integer(inputSteps, label: "step count"),
+                guidance: serving.guidance == nil || inputGuidance.isEmpty ? nil : decimal(inputGuidance), precision: precision
+            )
             let reproduction = try client.reproduction(of: request)
-            let result = try await client.generate(request, onReconnect: {
+            if !cancelling { message = "Submitting…" }
+            let result = try await client.generate(request, launch: launch, onReconnect: {
                 await self.reconnecting()
             }) { event in await self.receive(event) }
-            finish(result)
+            jobState = result.outcome.state
+            progress = nil
+            jobID = nil
             if result.outcome.state == .succeeded {
-                await stage(result, reproduction: reproduction, client: client)
-            } else if let failure = result.outcome.error {
-                report(failure, retry: { [weak self] in await self?.run(request) })
+                message = "Finishing image…"
+                await stage(result, request: request, locked: locked, reproduction: reproduction, client: client, revision: revision)
+            } else if let failure = result.outcome.error, result.outcome.state != .cancelled {
+                report(failure, requestedSize: (inputWidth, inputHeight))
             }
+        } catch is CancellationError {
+            jobState = .cancelled
         } catch {
-            if let startedAt { finishedAfter = startedAt.duration(to: .now) }
-            report(error, retry: { [weak self] in await self?.run(request) })
-            message = jobState == nil ? "Generation request failed" : "Generation outcome unavailable"
-            jobState = nil
+            if cancelling && jobID == nil { jobState = .cancelled }
+            else if startingForCreation, (error as? EngineFailure).map({ failure in
+                if case .buildChanged = failure { return false }
+                if case .unavailable = failure { return false }
+                return true
+            }) ?? true {
+                self.error = "The Engine couldn’t start. Check Engine Settings and try again."
+                issueAction = .engineSettings
+                issueDetail = error.localizedDescription
+            } else {
+                report(error, requestedSize: (inputWidth, inputHeight))
+            }
         }
-        if let latest = try? await client.capabilities() { updateCapabilities(latest) }
-        else { capabilities = nil }
-        daemon = try? await client.status()
+        if jobState == .cancelled, imageSelection.showsNewImage(createdAt: revision) {
+            creationCancelled = true
+        }
+        daemon = (try? await client.status()) ?? daemon
+    }
+
+    private func showStarting() {
+        startingForCreation = true
+        if !cancelling { message = "Starting the Engine…" }
     }
 
     private func reconnecting() {
-        message = "Reconnecting to job…"
+        message = "Reconnecting…"
         progress = nil
     }
 
-    private func finish(_ result: GenerationResult) {
-        jobState = result.outcome.state
-        message = nil
-        progress = nil
-        jobID = nil
-        measurements = result.outcome.measurements ?? []
-        if let startedAt, finishedAfter == nil { finishedAfter = startedAt.duration(to: .now) }
-    }
-
-    private func stage(_ result: GenerationResult, reproduction: EngineClient.Reproduction, client: EngineClient) async {
-        message = "Exporting PNG…"
-        defer { message = nil }
+    private func stage(_ result: GenerationResult, request: GenerationRequest, locked: Bool,
+                       reproduction: EngineClient.Reproduction, client: EngineClient, revision: Int) async {
+        let completedAt = Date()
+        let duration = reportedDuration
+        var full: VerifiedImage?
+        var bitmap: NSImage?
+        var thumbnail: Data?
         do {
-            let output = try await client.exportPNG(result, preserving: output)
-            let bytes = try await Task.detached { try output.verifiedBytes() }.value
-            guard let image = NSImage(data: bytes) else {
-                throw EngineFailure.protocolError("The verified output could not be opened as an image.")
+            let exported = try await client.exportPNG(result, preserving: output)
+            let (bytes, preview) = try await Task.detached {
+                let bytes = try exported.verifiedBytes()
+                return (bytes, PromptHistory.preview(from: bytes))
+            }.value
+            guard let decoded = NSImage(data: bytes) else {
+                throw EngineFailure.protocolError("Studio couldn’t open the finished image.")
             }
-            self.output = output
-            self.image = image
-            self.result = result
-            self.reproduction = reproduction
+            full = exported
+            bitmap = decoded
+            thumbnail = preview
         } catch {
-            report(error, retry: { [weak self] in
-                guard let self, !self.busy else { return }
-                self.generating = true
-                self.clearError()
-                await self.stage(result, reproduction: reproduction, client: client)
-                self.generating = false
-            })
+            if imageSelection.showsNewImage(createdAt: revision) { report(error) }
         }
+
+        let entry = PromptHistoryEntry(request: request, lockSeed: locked, jobID: result.jobId,
+                                       completedAt: completedAt, preview: thumbnail)
+        updateHistory { try $0.record(entry) }
+        guard imageSelection.showsNewImage(createdAt: revision) else { return }
+        if full == nil && output != nil { return }
+        if history.contains(where: { $0.id == entry.id }) { imageSelection.select(entry.id) }
+        self.result = result
+        self.measurements = result.outcome.measurements
+        self.reproduction = reproduction
+        self.outputPrompt = request.prompt
+        self.imagePrecision = request.parameters.precision
+        self.displayedDuration = duration
+        self.output = full
+        self.image = bitmap
+    }
+
+    func newImage() {
+        imageSelection.select(nil)
+        prompt = ""
+        clearOutput()
+        clearError()
+    }
+
+    private func clearOutput() {
+        openingHistory = false
+        historyImageState = nil
+        creationCancelled = false
+        historyRestoreNotice = nil
+        output = nil
+        image = nil
+        result = nil
+        reproduction = nil
+        measurements = nil
+        displayedDuration = nil
+        outputPrompt = ""
+        imagePrecision = nil
+    }
+
+    func selectHistory(_ id: UUID?, reopen: Bool = false) async {
+        guard let id else { if selectedHistory != nil { newImage() }; return }
+        guard let entry = history.first(where: { $0.id == id }),
+              reopen || entry.id != imageSelection.historyID else { return }
+        let previous = output
+        imageSelection.select(id)
+        let revision = imageSelection.revision
+        clearOutput()
+        clearError()
+        restore(entry)
+        guard entry.jobID != nil else { return }
+        guard let client, daemon?.state == .ready else {
+            historyImageState = .engineStopped
+            return
+        }
+        openingHistory = true
+        defer { if imageSelection.revision == revision { openingHistory = false } }
+        do {
+            let restored = try await client.historyImage(entry, preserving: previous)
+            guard imageSelection.revision == revision else { return }
+            if let job = restored?.job {
+                result = job.result
+                measurements = job.outcome?.measurements
+                reproduction = try client.reproduction(of: job.request)
+            }
+            guard let restoredOutput = restored?.output else {
+                historyImageState = .pruned
+                return
+            }
+            let bytes = try await Task.detached { try restoredOutput.verifiedBytes() }.value
+            guard imageSelection.revision == revision else { return }
+            guard let bitmap = NSImage(data: bytes) else {
+                throw EngineFailure.protocolError("Studio couldn’t open the full image.")
+            }
+            outputPrompt = entry.prompt
+            output = restoredOutput
+            image = bitmap
+        } catch {
+            if imageSelection.revision == revision {
+                historyImageState = .failed
+            }
+        }
+    }
+
+    func openFullHistoryImage() async {
+        guard let id = imageSelection.historyID, !openingHistory else { return }
+        let revision = imageSelection.revision
+        if daemon?.state == .stopped {
+            openingHistory = true
+            await start()
+            guard imageSelection.revision == revision else { return }
+            openingHistory = false
+        }
+        guard daemon?.state == .ready else { return }
+        await selectHistory(id, reopen: true)
+    }
+
+    func useDisplayedSettings() {
+        if let selectedHistory { restore(selectedHistory) }
+        guard let effective else { return }
+        prompt = displayedPrompt
+        let id = "\(effective.model)@\(effective.revision)"
+        guard let model = availableModels.first(where: { $0.id == id && $0.canGenerate }) else {
+            historyRestoreNotice = "This model is unavailable. Only the prompt was restored."
+            return
+        }
+        modelID = id
+        if let displayedPrecision { selectedPrecision = displayedPrecision }
+        var values = settings
+        values.width = String(effective.width)
+        values.height = String(effective.height)
+        values.steps = String(effective.steps)
+        values.guidance = model.guidance == nil ? "" : String(effective.guidance)
+        values.seed = effective.seed
+        values.lockSeed = true
+        let skipped = values.reconcile(with: model, live: capabilities != nil)
+        settings = values
+        if !skipped.isEmpty { historyRestoreNotice = "Could not restore: \(skipped.joined(separator: ", "))." }
+    }
+
+    func copyImage() async {
+        guard let output, canExport else { return }
+        do {
+            let bytes = try await Task.detached { try output.verifiedBytes() }.value
+            NSPasteboard.general.clearContents()
+            NSPasteboard.general.setData(bytes, forType: .png)
+        } catch { report(error) }
     }
 
     func clearError() {
         error = nil
+        issueAction = nil
+        issueDetail = nil
         retryAction = nil
     }
 
-    private func report(_ error: any Error, retry: (@MainActor () async -> Void)? = nil) {
+    private func report(_ error: any Error, requestedSize: (String, String)? = nil, retry: (@MainActor () async -> Void)? = nil) {
         if let failure = error as? StructuredError {
-            report(EngineFailure(engine: failure), retry: retry)
+            report(EngineFailure(engine: failure), requestedSize: requestedSize, retry: retry)
             return
         }
-        self.error = error.localizedDescription
+        issueAction = nil
+        issueDetail = error.localizedDescription
+        switch error as? EngineFailure {
+        case .resourceRefused(let failure) where failure.generationNotice == nil && requestedSize != nil && failure.context.resource != "disk_space":
+            if let (width, height) = requestedSize {
+                self.error = "This image is too large right now."
+                issueAction = .smallerImage(width: width, height: height)
+                issueDetail = failure.message
+            }
+        case .failed(let failure), .command(let failure), .resourceRefused(let failure):
+            issueDetail = failure.message
+            if let notice = failure.generationNotice { self.error = notice; return }
+            switch failure.code {
+            case .queueFull: self.error = "The Engine is busy. Wait for the other images to finish and try again."
+            case .permissionDenied, .unsafePath: self.error = "The Engine couldn’t access a file. Check its location in Settings."
+            case .cancelled, .interrupted: self.error = "Creation stopped. Try again when ready."
+            case .deadlineExceeded: self.error = "The Engine took too long to reply. Check its status and try again."
+            default: self.error = "The Engine couldn’t finish the request. Check its status and try again."
+            }
+        case .protocolError, .timeout, .exitStatus:
+            self.error = "Studio couldn’t get a response from the Engine. Check its status and try again."
+        case .artifactIntegrity, .exportRefused:
+            self.error = "Studio couldn’t verify the image. Try creating it again."
+        case .streamLost:
+            self.error = "Studio lost contact with the Engine. Check its status before trying again."
+        default:
+            self.error = error.localizedDescription
+        }
         retryAction = (error as? EngineFailure)?.retryable == true ? retry : nil
     }
 
@@ -381,24 +838,29 @@ final class StudioModel {
     }
 
     func cancel() async {
-        guard generating, !cancelling, let client, let jobID else { return }
+        guard canCancel else { return }
         cancelling = true
-        defer { cancelling = false }
-        do {
-            let job = try await client.cancel(jobID)
-            if self.jobID == jobID && [.cancelling, .cancelled].contains(job.state) { message = "Cancelling…" }
-        } catch {
-            if generating { report(error) }
+        message = "Cancelling…"
+        if generationLaunch?.cancelBeforeSubmission() == true { return }
+        if let jobID { await cancelJob(jobID) }
+        else { cancelOnAcknowledgement = true }
+    }
+
+    private func cancelJob(_ id: String) async {
+        guard let client else { return }
+        do { _ = try await client.cancel(id) }
+        catch {
+            if generating, jobID == id { report(error); cancelling = false }
         }
     }
 
     func save() async {
-        guard let output else { return }
+        guard let output, let outputFilename, canExport else { return }
         let panel = NSSavePanel()
         panel.allowedContentTypes = [.png]
         panel.allowsOtherFileTypes = false
         panel.isExtensionHidden = false
-        panel.nameFieldStringValue = output.suggestedFilename
+        panel.nameFieldStringValue = outputFilename
         #if STUDIO_UI_TESTING
         // Open the native panel in the isolated profile, outside its session cache.
         panel.directoryURL = session?.directory.deletingLastPathComponent()
@@ -411,30 +873,96 @@ final class StudioModel {
         }
     }
 
-    private func updateCapabilities(_ new: Capabilities) {
-        capabilities = new
-        if let modelID, new.models.contains(where: { $0.id == modelID }) { return }
-        modelID = new.models.first(where: \.canGenerate)?.id ?? new.models.first?.id
+    func restore(_ entry: PromptHistoryEntry) {
+        prompt = entry.prompt
+        guard let restored = entry.restoredSettings(in: availableModels, live: capabilities != nil) else {
+            historyRestoreNotice = "This model is unavailable. Only the prompt was restored."
+            return
+        }
+        modelID = restored.model.id
+        if let precision = restored.precision { selectedPrecision = precision }
+        settings = restored.settings
+        historyRestoreNotice = restored.skipped.isEmpty ? nil : "Could not restore: \(restored.skipped.joined(separator: ", "))."
     }
 
-    private func receive(_ event: JobEvent) {
+    func deleteHistoryEntry(_ id: PromptHistoryEntry.ID) {
+        updateHistory { try $0.delete(id) }
+        if imageSelection.historyID == id, !history.contains(where: { $0.id == id }) { newImage() }
+    }
+
+    func clearHistory() {
+        updateHistory { try $0.clear() }
+        if history.isEmpty, imageSelection.historyID != nil { newImage() }
+    }
+
+    private func updateHistory(_ change: (PromptHistory) throws -> [PromptHistoryEntry]) {
+        guard let historyStore else { return }
+        do {
+            history = try change(historyStore)
+            historyError = nil
+        } catch {
+            historyError = error.localizedDescription
+        }
+    }
+
+    private func updateModels(_ live: Capabilities?, rows: [StoreModel]) {
+        if let latest = inventoryUpdates.receive(live, rows: rows) {
+            publishModels(latest)
+        }
+    }
+
+    private func publishModels(_ latest: ModelInventoryUpdates.Snapshot) {
+        let (live, rows) = latest
+        let wasStopped = capabilities == nil
+        let previousID = modelID
+        let previous = selectedPrecision
+        capabilities = live
+        models.receive(rows)
+        let selection = ModelSelection(previousID: modelID, previousPrecision: previous, models: availableModels)
+        if let model = selectedModel, wasStopped, live != nil {
+            var values = settings
+            let changed = values.reconcile(with: model, live: true)
+            settings = values
+            if !changed.isEmpty { historyRestoreNotice = "Updated for this model: \(changed.joined(separator: ", "))." }
+        }
+        modelID = selection.id
+        if selection.id == previousID, let precision = selection.precision, precision != selectedPrecision {
+            selectedPrecision = precision
+        }
+        if let notice = selection.notice { modelNotice = notice }
+    }
+
+    private func receive(_ event: JobEvent) async {
         jobID = event.jobId
         switch event.event.type {
         case .queued:
-            startedAt = .now
+            queuedAtMilliseconds = event.timestampUnixMs
             jobState = .queued
-            message = nil
+            if cancelOnAcknowledgement {
+                cancelOnAcknowledgement = false
+                await cancelJob(event.jobId)
+            } else if !cancelling { message = "Waiting in line…" }
         case .transition:
             jobState = event.event.transition?.to
-            message = nil
+            if !cancelling { message = jobState == .running ? "Creating image…" : message }
             progress = nil
         case .progress:
-            if let stage = event.event.stage {
-                message = stage.replacingOccurrences(of: "_", with: " ").capitalized
+            if !cancelling {
+                message = switch event.event.stage {
+                case "model_load", "load": "Loading model…"
+                case "text_encode", "text_encoding": "Reading prompt…"
+                case "denoise", "denoising": "Creating image…"
+                case "decode", "vae_decode": "Finishing image…"
+                case let stage?: stage.replacingOccurrences(of: "_", with: " ").capitalized
+                case nil: "Creating image…"
+                }
             }
             progress = event.event.progress
         case .result:
-            if let result = event.event.result { finish(result) }
+            if let queuedAtMilliseconds, event.timestampUnixMs > queuedAtMilliseconds {
+                reportedDuration = .milliseconds(Int64(clamping: event.timestampUnixMs - queuedAtMilliseconds))
+            }
+            jobState = event.event.result?.outcome.state
         }
     }
 
@@ -455,12 +983,12 @@ final class StudioModel {
 
 #if DEBUG
 private final class ReviewDefaults: UserDefaults {
-    private var preferences: Data?
+    private var preferences: [String: Data] = [:]
 
-    override func data(forKey defaultName: String) -> Data? { preferences }
+    override func data(forKey defaultName: String) -> Data? { preferences[defaultName] }
 
     override func set(_ value: Any?, forKey defaultName: String) {
-        preferences = value as? Data
+        preferences[defaultName] = value as? Data
     }
 }
 #endif

@@ -3,6 +3,59 @@ import XCTest
 @testable import ResutStudioCore
 
 final class ContractTests: XCTestCase {
+    func testElapsedTimeAcrossMinutesAndHours() {
+        XCTAssertEqual(studioDuration(.seconds(0)), "0 s")
+        XCTAssertEqual(studioDuration(.seconds(135)), "2 min 15 s")
+        XCTAssertEqual(studioDuration(.seconds(3661)), "1 h 1 min 1 s")
+    }
+
+    func testResearchOnlyTermsAndContradictoryTransferPlans() throws {
+        let data = try Data(contentsOf: Self.directory.appending(path: "model-download-plan.json"))
+        let fixtures = try JSONDecoder().decode([Fixture].self, from: data)
+        var plan = try XCTUnwrap(fixtures.first?.instance.members)
+        plan["license"] = .string("Example research-use-only license")
+        plan["supported"] = .boolean(false)
+        let refused = try Wire.decode(ModelDownloadPlan.self, from: JSONEncoder().encode(plan))
+        XCTAssertTrue(refused.licenseLabel.hasPrefix("Research only"))
+        XCTAssertFalse(refused.matches(refused.precisions))
+        plan["model"] = .string(CatalogModel.flux3)
+        plan["supported"] = .boolean(true)
+        plan["precisions"] = .array([.string("bf16")])
+        let conflicting = try Wire.decode(ModelDownloadPlan.self, from: JSONEncoder().encode(plan))
+        XCTAssertFalse(conflicting.matches(["bf16"]))
+    }
+
+    func testInitialInventoryCheckStaysHiddenForQuickSuccess() {
+        var check = ModelInventoryCheck.idle
+        check.begin()
+        XCTAssertEqual(check.initialStatus(hasInventory: false), .pending)
+        check.finish(succeeded: true)
+        check.reveal()
+        XCTAssertEqual(check.initialStatus(hasInventory: false), .idle)
+    }
+
+    func testInitialInventoryCheckReportsLongChecksAndAllowsRetryAfterFailure() {
+        var check = ModelInventoryCheck.idle
+        check.begin()
+        check.reveal()
+        XCTAssertTrue(check.isRunning)
+        XCTAssertEqual(check.initialStatus(hasInventory: false), .checking)
+        XCTAssertEqual(check.initialStatus(hasInventory: true), .idle)
+
+        check.finish(succeeded: false)
+        XCTAssertFalse(check.isRunning)
+        XCTAssertEqual(check.initialStatus(hasInventory: false), .failed)
+        XCTAssertEqual(check.initialStatus(hasInventory: true), .idle)
+        check.begin()
+        XCTAssertEqual(check.initialStatus(hasInventory: false), .pending)
+    }
+
+    func testStandardPresetNamesAreAvailableBeforeTheModelIsKnown() {
+        let preset = SizePreset.choices().first { $0.width == 512 && $0.height == 512 }
+        XCTAssertEqual(preset?.ratio, "1:1")
+        XCTAssertEqual(preset?.name, "Small")
+    }
+
     struct Fixture: Decodable {
         let label: String
         let valid: Bool
@@ -16,7 +69,7 @@ final class ContractTests: XCTestCase {
     func testEveryPinnedFixtureMatchesItsLabel() throws {
         let files = try FileManager.default.contentsOfDirectory(at: Self.directory, includingPropertiesForKeys: nil)
             .filter { $0.pathExtension == "json" }
-        XCTAssertEqual(files.count, 18)
+        XCTAssertEqual(files.count, 21)
         let types: [String: any ContractDocument.Type] = [
             BuildIdentity.schemaName: BuildIdentity.self,
             Capabilities.schemaName: Capabilities.self,
@@ -28,7 +81,10 @@ final class ContractTests: XCTestCase {
             JobSnapshot.schemaName: JobSnapshot.self,
             JobSubmission.schemaName: JobSubmission.self,
             JobEvent.Transition.schemaName: JobEvent.Transition.self,
-            StructuredError.schemaName: StructuredError.self
+            StructuredError.schemaName: StructuredError.self,
+            ModelDownloadPlan.schemaName: ModelDownloadPlan.self,
+            ModelDownloadResult.schemaName: ModelDownloadResult.self,
+            ModelOperationEvent.schemaName: ModelOperationEvent.self
         ]
         for file in files.sorted(by: { $0.lastPathComponent < $1.lastPathComponent }) {
             let name = file.deletingPathExtension().lastPathComponent
@@ -68,9 +124,9 @@ final class ContractTests: XCTestCase {
         let identity = try Wire.decode(BuildIdentity.self, from: bytes)
         XCTAssertThrowsError(try identity.checkCompatibility())
 
-        let cases = ["0.0.9": false, "0.1.0": true, "0.1.0+local": true,
-                     "0.1.7-alpha.1": true, "0.1.99": true,
-                     "0.2.0-rc.1": false, "0.2.0": false, "1.0.0": false]
+        let cases = ["0.1.0": false, "0.2.99": false, "0.3.0-rc.1": false,
+                     "0.3.0": true, "0.3.0+local": true, "0.3.7-alpha.1": true, "0.3.99": true,
+                     "0.4.0-rc.1": false, "0.4.0": false, "1.0.0": false]
         for (version, supported) in cases {
             let data = Data(String(decoding: bytes, as: UTF8.self)
                 .replacingOccurrences(of: identity.engineVersion, with: version).utf8)
@@ -83,6 +139,7 @@ final class ContractTests: XCTestCase {
     func testAdvertisedGeometryAndParameterRules() throws {
         let data = try fixtureData("capabilities", "minimal")
         let model = try XCTUnwrap(Wire.decode(Capabilities.self, from: data).models.first)
+        XCTAssertNil(model.maxImageArea)
         XCTAssertTrue(model.width.contains(256))
         XCTAssertTrue(model.width.contains(2048))
         XCTAssertFalse(model.width.contains(257))
@@ -104,6 +161,515 @@ final class ContractTests: XCTestCase {
         XCTAssertThrowsError(try GenerationRequest(model: model, prompt: "Pear", width: 256, height: 256, seed: "100"))
         XCTAssertThrowsError(try GenerationRequest(model: model, prompt: "Pear", width: 256, height: 256, seed: seed, guidance: 1))
         XCTAssertThrowsError(try GenerationRequest(model: model, prompt: "Pear", width: 256, height: 256, seed: seed, steps: 51))
+    }
+
+    func testPromptTokenLimitIsOptionalAndStrictlyPositive() throws {
+        let data = try fixtureData("capabilities", "minimal")
+        let model = try XCTUnwrap(Wire.decode(Capabilities.self, from: data).models.first)
+        XCTAssertNil(model.maxPromptTokens)
+        var wire = try XCTUnwrap(JSONSerialization.jsonObject(with: Wire.encode(model)) as? [String: Any])
+        wire["max_prompt_tokens"] = NSNull()
+        XCTAssertNil(try decodeModel(from: JSONSerialization.data(withJSONObject: wire)).maxPromptTokens)
+        for invalid in [0, -1] {
+            wire["max_prompt_tokens"] = invalid
+            XCTAssertThrowsError(try decodeModel(from: JSONSerialization.data(withJSONObject: wire))) { error in
+                guard case DecodingError.dataCorrupted = error else { return XCTFail("Unexpected error \(error)") }
+            }
+        }
+        wire["max_prompt_tokens"] = 1
+        XCTAssertEqual(try decodeModel(from: JSONSerialization.data(withJSONObject: wire)).maxPromptTokens, 1)
+    }
+
+    func testFirstSizeRespectsUnusualLimitsAndPixelCap() throws {
+        let data = try fixtureData("capabilities", "minimal")
+        let model = try XCTUnwrap(Wire.decode(Capabilities.self, from: data).models.first)
+        var wire = try XCTUnwrap(JSONSerialization.jsonObject(with: Wire.encode(model)) as? [String: Any])
+        wire["max_image_area"] = 800_000
+        let capped = try decodeModel(from: JSONSerialization.data(withJSONObject: wire))
+        let smaller = ModelSettings(firstUse: capped)
+        XCTAssertEqual([smaller.width, smaller.height], ["768", "768"])
+        wire["width"] = ["min": 416, "max": 416, "multiple_of": 16]
+        let narrow = try decodeModel(from: JSONSerialization.data(withJSONObject: wire))
+        let custom = ModelSettings(firstUse: narrow)
+        XCTAssertEqual([custom.width, custom.height], ["416", "1024"])
+    }
+
+    func testPixelCapDecodingAndGeometry() throws {
+        let data = try fixtureData("capabilities", "bounded-area")
+        let model = try XCTUnwrap(Wire.decode(Capabilities.self, from: data).models.first)
+        XCTAssertEqual(model.maxImageArea, 4_194_304)
+        XCTAssertEqual(try decodeModel(from: Wire.encode(model)).maxImageArea, 4_194_304)
+        XCTAssertTrue(model.allowsSize(width: 2048, height: 2048))
+        XCTAssertTrue(model.allowsSize(width: 2560, height: 1440))
+        XCTAssertTrue(model.allowsSize(width: 1440, height: 2560))
+        XCTAssertFalse(model.allowsSize(width: 2561, height: 256))
+        XCTAssertFalse(model.exceedsImageArea(width: 2561, height: 256))
+        XCTAssertTrue(model.width.contains(2560))
+        XCTAssertTrue(model.height.contains(2560))
+        XCTAssertFalse(model.allowsSize(width: 2560, height: 2560))
+        XCTAssertTrue(model.exceedsImageArea(width: Int.max, height: Int.max))
+
+        var wire = try XCTUnwrap(JSONSerialization.jsonObject(with: Wire.encode(model)) as? [String: Any])
+        wire["max_image_area"] = NSNull()
+        let uncapped = try decodeModel(from: JSONSerialization.data(withJSONObject: wire))
+        XCTAssertNil(uncapped.maxImageArea)
+        XCTAssertTrue(uncapped.allowsSize(width: 2560, height: 2560))
+        for invalid in [0, -1] {
+            wire["max_image_area"] = invalid
+            XCTAssertThrowsError(try decodeModel(from: JSONSerialization.data(withJSONObject: wire)))
+        }
+    }
+
+    func testLargestPresetUsesBothAxesGridAreaAndAdmissibleSquare() throws {
+        let data = try fixtureData("capabilities", "bounded-area")
+        let source = try XCTUnwrap(Wire.decode(Capabilities.self, from: data).models.first)
+        var wire = try XCTUnwrap(JSONSerialization.jsonObject(with: Wire.encode(source)) as? [String: Any])
+        func largest() throws -> String? {
+            let model = try decodeModel(from: JSONSerialization.data(withJSONObject: wire))
+            return SizePreset.largestFitting(model)?.id
+        }
+        XCTAssertNil(try largest(), "A hard cap alone cannot predict a memory budget.")
+        wire["admissible_max_square"] = 1920
+        XCTAssertEqual(try largest(), "2560x1440", "QHD has exactly the area of a 1920 square.")
+        wire["admissible_max_square"] = 1919
+        XCTAssertEqual(try largest(), "1920x1280")
+        wire["admissible_max_square"] = 2048
+        wire["max_image_area"] = 1920 * 1088
+        XCTAssertEqual(try largest(), "1920x1088")
+        wire["max_image_area"] = 1920 * 1088 - 1
+        XCTAssertEqual(try largest(), "1600x1200")
+        wire["max_image_area"] = NSNull()
+        wire["width"] = ["min": 256, "max": 1440, "multiple_of": 16]
+        XCTAssertEqual(try largest(), "1440x2560")
+        wire["height"] = ["min": 256, "max": 1080, "multiple_of": 16]
+        XCTAssertEqual(try largest(), "1280x960")
+        wire["admissible_max_square"] = 256
+        XCTAssertNil(try largest(), "A custom size may fit even if no preset does.")
+    }
+
+    func testLargestPresetUsesTheRequestedVersionBudget() throws {
+        let data = try fixtureData("capabilities", "installed-precisions")
+        let model = try XCTUnwrap(Wire.decode(Capabilities.self, from: data).models.first)
+        XCTAssertEqual(SizePreset.largestFitting(model)?.id, "1024x1024")
+        XCTAssertEqual(SizePreset.largestFitting(model, precision: "u8")?.id, "1536x1536")
+        XCTAssertNil(SizePreset.largestFitting(model, precision: "u4"))
+        var wire = try XCTUnwrap(JSONSerialization.jsonObject(with: Wire.encode(model)) as? [String: Any])
+        var versions = try XCTUnwrap(wire["installed_precisions"] as? [[String: Any]])
+        for i in versions.indices { versions[i]["admissible_max_square"] = nil }
+        wire["installed_precisions"] = versions
+        let primaryOnly = try decodeModel(from: JSONSerialization.data(withJSONObject: wire))
+        XCTAssertEqual(SizePreset.largestFitting(primaryOnly)?.id, "1024x1024")
+        XCTAssertNil(SizePreset.largestFitting(primaryOnly, precision: "u8"))
+    }
+
+    func testModelInformationIsBoundToTheValidatedPinAndPrefersLiveLimits() throws {
+        let flux = CatalogModel(model: CatalogModel.flux3, revision: "3b767ff9b5261d71645e2ec49d87d298d955238d")
+        XCTAssertEqual(flux.information, .flux3)
+        let english = Locale(identifier: "en_US")
+        let german = Locale(identifier: "de_DE")
+        XCTAssertEqual(flux.promptLimit(reportedTokens: nil, locale: english), "8,192 tokens, roughly 6,000 words")
+        XCTAssertEqual(flux.promptLimit(reportedTokens: 8192, locale: german), "8.192 tokens, roughly 6.000 words")
+        XCTAssertEqual(flux.promptLimit(reportedTokens: 512), "512 tokens")
+        XCTAssertTrue(try XCTUnwrap(flux.information).licenseURL.absoluteString.contains("/\(flux.revision)/LICENSE.md"))
+        for model in [CatalogModel(model: "example/future", revision: flux.revision),
+                      CatalogModel(model: flux.model, revision: String(repeating: "a", count: 40))] {
+            XCTAssertNil(model.information)
+            XCTAssertTrue(model.highlights.hasPrefix("Image model from "))
+            XCTAssertNil(model.promptLimit(reportedTokens: nil))
+            XCTAssertEqual(model.promptLimit(reportedTokens: 512), "512 tokens")
+        }
+    }
+
+    func testGenerationRequestEnforcesCapButKeepsMemoryAdvisory() throws {
+        let data = try fixtureData("capabilities", "bounded-area")
+        let original = try XCTUnwrap(Wire.decode(Capabilities.self, from: data).models.first)
+        var wire = try XCTUnwrap(JSONSerialization.jsonObject(with: Wire.encode(original)) as? [String: Any])
+        wire["admissible_max_square"] = 2000
+        let model = try decodeModel(from: JSONSerialization.data(withJSONObject: wire))
+        let seed = "ffffffffffffffff"
+        XCTAssertFalse(model.exceedsAdmissibleSquare(width: 2560, height: 1440, precision: "bf16"))
+        XCTAssertFalse(model.exceedsAdmissibleSquare(width: 2000, height: 2000, precision: "bf16"))
+        XCTAssertTrue(model.exceedsAdmissibleSquare(width: 2016, height: 2016, precision: "bf16"))
+        XCTAssertTrue(model.allowsSize(width: 2016, height: 2016))
+        XCTAssertNoThrow(try GenerationRequest(model: model, prompt: "Pear", width: 2048, height: 2048, seed: seed))
+        XCTAssertThrowsError(try GenerationRequest(model: model, prompt: "Pear", width: 2560, height: 2560, seed: seed)) {
+            guard case EngineFailure.input(let message) = $0 else { return XCTFail("Expected an input error") }
+            XCTAssertEqual(message, model.imageAreaLimitMessage)
+        }
+    }
+
+    func testSizePresetsFollowAdvertisedLimits() throws {
+        let data = try fixtureData("capabilities", "minimal")
+        let model = try XCTUnwrap(Wire.decode(Capabilities.self, from: data).models.first)
+        let choices = SizePreset.choices(for: model)
+        XCTAssertEqual(Set(choices.map(\.ratio)), ["1:1", "4:3", "3:4", "3:2", "2:3", "16:9", "9:16"])
+        XCTAssertTrue(choices.contains { $0.ratio == "3:2" && $0.id == "1152x768" })
+        XCTAssertTrue(choices.contains { $0.ratio == "16:9" && $0.id == "1920x1088" })
+        XCTAssertTrue(choices.contains { $0.ratio == "9:16" && $0.id == "1088x1920" })
+        XCTAssertFalse(choices.contains { $0.name == "QHD" })
+        XCTAssertFalse(choices.contains { ["2048x1440", "1440x2048"].contains($0.id) })
+
+        var limits = try XCTUnwrap(JSONSerialization.jsonObject(with: Wire.encode(model)) as? [String: Any])
+        limits["width"] = ["min": 521, "max": 1030, "multiple_of": 64]
+        limits["height"] = ["min": 259, "max": 710, "multiple_of": 32]
+        let restricted = try decodeModel(from: JSONSerialization.data(withJSONObject: limits))
+        let adjusted = SizePreset.choices(for: restricted)
+        XCTAssertEqual(adjusted.map(\.id), ["640x480", "768x512", "640x352"])
+        XCTAssertEqual(Set(adjusted.map(\.id)).count, adjusted.count)
+        XCTAssertTrue(adjusted.allSatisfy { restricted.width.contains($0.width) && restricted.height.contains($0.height) })
+    }
+
+    func testQHDPresetsAndQualityNote() throws {
+        let data = try fixtureData("capabilities", "bounded-area")
+        let original = try XCTUnwrap(Wire.decode(Capabilities.self, from: data).models.first)
+        var wire = try XCTUnwrap(JSONSerialization.jsonObject(with: Wire.encode(original)) as? [String: Any])
+        wire["model"] = "Tongyi-MAI/Z-Image-Turbo"
+        let zImage = try decodeModel(from: JSONSerialization.data(withJSONObject: wire))
+        let choices = SizePreset.choices(for: zImage)
+        let qhd = choices.filter { $0.name == "QHD" }
+        XCTAssertEqual(qhd.map(\.id), ["2560x1440", "1440x2560"])
+        XCTAssertEqual(qhd.map(\.ratio), ["16:9", "9:16"])
+        XCTAssertEqual(choices.filter { $0.ratio == "16:9" }.count, 5)
+        XCTAssertEqual(SizePreset.selectingRatio("9:16", from: choices, width: 2560, height: 1440)?.id, "1440x2560")
+        XCTAssertEqual(SizePreset.selectingRatio("4:3", from: choices, width: 1440, height: 2560)?.id, "1600x1200")
+        XCTAssertEqual(SizePreset.qualityNote(for: zImage, width: 2560, height: 1440),
+                       "Detail can break down towards the right edge at this size.")
+        XCTAssertEqual(SizePreset.qualityNote(for: zImage, width: 1440, height: 2560),
+                       "Detail can break down towards the bottom edge at this size.")
+        XCTAssertNil(SizePreset.qualityNote(for: zImage, width: 1920, height: 1088))
+        wire["model"] = "black-forest-labs/FLUX.2-klein-4B"
+        wire["max_image_area"] = 3_686_399
+        let tight = try decodeModel(from: JSONSerialization.data(withJSONObject: wire))
+        XCTAssertEqual(SizePreset.choices(for: tight).filter { $0.ratio == "16:9" }.count, 4)
+        XCTAssertFalse(SizePreset.choices(for: tight).contains { $0.name == "QHD" })
+        XCTAssertNil(SizePreset.qualityNote(for: tight, width: 2560, height: 1440))
+        XCTAssertNil(SizePreset.qualityNote(for: tight, width: 1440, height: 2560))
+        wire.removeValue(forKey: "max_image_area")
+        let uncapped = try decodeModel(from: JSONSerialization.data(withJSONObject: wire))
+        XCTAssertEqual(SizePreset.choices(for: uncapped).filter { $0.name == "QHD" }.map(\.id), qhd.map(\.id))
+    }
+
+    private func decodeModel(from data: Data) throws -> ModelCapability {
+        let decoder = JSONDecoder()
+        decoder.keyDecodingStrategy = .convertFromSnakeCase
+        return try decoder.decode(ModelCapability.self, from: data)
+    }
+
+    func testChangingAspectRatioKeepsTheStepOrFindsTheNearestArea() throws {
+        let data = try fixtureData("capabilities", "minimal")
+        let model = try XCTUnwrap(Wire.decode(Capabilities.self, from: data).models.first)
+        let choices = SizePreset.choices(for: model)
+
+        XCTAssertEqual(SizePreset.selectingRatio("3:2", from: choices, width: 768, height: 768)?.id, "1152x768")
+        XCTAssertEqual(SizePreset.selectingRatio("3:2", from: choices, width: 1001, height: 900)?.id, "1152x768")
+        XCTAssertEqual(SizePreset.selectingRatio("3:2", from: choices, width: 257, height: 512)?.id, "768x512")
+        XCTAssertEqual(SizePreset.selectingRatio("3:2", from: choices, width: nil, height: 512)?.id, "768x512")
+        let withoutMedium = choices.filter { $0.id != "1152x768" }
+        XCTAssertEqual(SizePreset.selectingRatio("3:2", from: withoutMedium, width: 768, height: 768)?.id, "768x512")
+    }
+
+    func testOwnershipAndReadinessUsePrecisionRowsRatherThanByteCounts() throws {
+        let data = try fixtureData("capabilities", "installed-precisions")
+        var document = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
+        var model = try XCTUnwrap((document["models"] as? [[String: Any]])?.first)
+        var version = try XCTUnwrap((model["installed_precisions"] as? [[String: Any]])?.first)
+        func decode() throws -> ModelCapability {
+            document["models"] = [model]
+            let data = try JSONSerialization.data(withJSONObject: document)
+            let capabilities = try Wire.decode(Capabilities.self, from: data)
+            return try XCTUnwrap(capabilities.models.first)
+        }
+        let legacy = try decode()
+        XCTAssertNil(legacy.cacheBytes)
+        XCTAssertNil(legacy.storeBytes)
+        XCTAssertNil(legacy.conversion()?.source)
+        model["store_bytes"] = 120
+        model["original_bytes"] = 80
+        model["partial_bytes"] = 11
+        model["cache_bytes"] = 900
+        model["installed_precisions"] = NSNull()
+        XCTAssertFalse(try decode().canGenerate)
+        version["source"] = "hugging_face_cache"
+        version["store_bytes"] = 0
+        for state in ["available", "resident", "loading", "unloading", "error", "absent"] {
+            model["state"] = state
+            version["state"] = state
+            model["installed_precisions"] = [version]
+            let live = try decode()
+            let row = live.inventoryRow
+            XCTAssertEqual(row.totalBytes, 131)
+            XCTAssertEqual(row.originalBytes, 80)
+            XCTAssertEqual(row.cacheBytes, 900)
+            let usable = ["available", "resident", "loading", "unloading"].contains(state)
+            XCTAssertEqual(row.ready, usable)
+            XCTAssertEqual(row.availability, usable ? .ready : state == "error" ? .incomplete : .missing)
+            if usable {
+                XCTAssertNotNil(row.fullQuality)
+                XCTAssertNil(ModelSelection(previousID: live.id, previousPrecision: "bf16", models: [live]).notice)
+                _ = try GenerationRequest(model: live, prompt: "Pear", width: 256, height: 256,
+                                          seed: "0000000000000000", precision: "bf16")
+            }
+            XCTAssertEqual(live.canGenerate, row.ready)
+            XCTAssertEqual(ModelCapability.whileStopped(row).canGenerate, row.ready)
+        }
+        version["source"] = "other"
+        model["installed_precisions"] = [version]
+        XCTAssertThrowsError(try decode())
+    }
+
+    func testGenerationDefersSelectionUntilTheLatestInventoryIsApplied() throws {
+        let data = try fixtureData("capabilities", "installed-precisions")
+        let live = try Wire.decode(Capabilities.self, from: data)
+        let model = try XCTUnwrap(live.models.first)
+        let row = model.inventoryRow
+        let fullOnly = StoreModel(model: row.model, revision: row.revision, state: "available", storeBytes: 64,
+                                  cacheBytes: 0, installedPrecisions: [try XCTUnwrap(row.fullQuality)],
+                                  originalBytes: nil, partialBytes: nil)
+        var updates = ModelInventoryUpdates()
+        XCTAssertNotNil(updates.receive(live, rows: [row]))
+        for latest in [[fullOnly], []] {
+            updates.beginGeneration()
+            XCTAssertNil(updates.receive(live, rows: [row]))
+            XCTAssertNil(updates.receive(nil, rows: latest))
+            XCTAssertTrue(updates.generating)
+            let applied = try XCTUnwrap(updates.endGeneration())
+            XCTAssertFalse(updates.generating)
+            XCTAssertNil(applied.capabilities)
+            let selection = ModelSelection(previousID: model.id, previousPrecision: "u8",
+                                           models: applied.rows.map(ModelCapability.whileStopped))
+            XCTAssertEqual(selection.id, latest.first?.id)
+            XCTAssertEqual(selection.precision, latest.isEmpty ? nil : "bf16")
+            XCTAssertNotNil(selection.notice)
+            updates.beginGeneration()
+            XCTAssertNil(updates.endGeneration())
+        }
+    }
+
+    func testFlux3CommandUsesOnlyTheOfficialRepositoryAndAFullCommit() {
+        let pin = "3b767ff9b5261d71645e2ec49d87d298d955238d"
+        XCTAssertEqual(CatalogModel(model: CatalogModel.flux3, revision: pin).flux3DownloadCommand,
+                       "hf download black-forest-labs/flux-3-image-klein --revision \(pin) --exclude \"variants/*\"")
+        XCTAssertNil(CatalogModel(model: "example/model", revision: pin).flux3DownloadCommand)
+        for invalid in ["main", String(pin.prefix(39)), pin + "\n", pin + " --local-dir x"] {
+            XCTAssertNil(CatalogModel(model: CatalogModel.flux3, revision: invalid).flux3DownloadCommand)
+        }
+    }
+
+    func testInstalledPrecisionPairsProfileAndBudgetAndOldHistoryStillLoads() throws {
+        let data = try fixtureData("capabilities", "installed-precisions")
+        let model = try XCTUnwrap(Wire.decode(Capabilities.self, from: data).models.first)
+        let request = try GenerationRequest(model: model, prompt: "Pear", width: 1280, height: 1280,
+                                            seed: "0000000000000000", precision: "u8")
+        XCTAssertEqual(request.profile, "optimized")
+        XCTAssertEqual(request.parameters.precision, "u8")
+        XCTAssertTrue(model.exceedsAdmissibleSquare(width: 1280, height: 1280, precision: "bf16"))
+        XCTAssertFalse(model.exceedsAdmissibleSquare(width: 1280, height: 1280, precision: "u8"))
+        XCTAssertThrowsError(try GenerationRequest(model: model, prompt: "Pear", width: 512, height: 512,
+                                                   seed: "0000000000000000", precision: "u4"))
+        let history = PromptHistoryEntry(request: request, lockSeed: true)
+        XCTAssertEqual(history.precision, "u8")
+        var old = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(history)) as? [String: Any])
+        old.removeValue(forKey: "precision")
+        let decoded = try JSONDecoder().decode(PromptHistoryEntry.self, from: JSONSerialization.data(withJSONObject: old))
+        XCTAssertNil(decoded.precision)
+        XCTAssertEqual(decoded.prompt, request.prompt)
+    }
+
+    func testCacheRepairChecksOnlyTheReportedEntryInThePinnedSnapshot() async throws {
+        let files = FileManager.default
+        let root = files.temporaryDirectory.appending(path: UUID().uuidString)
+        defer { try? files.removeItem(at: root) }
+        let model = CatalogModel(model: "example/model", revision: String(repeating: "a", count: 40))
+        let snapshot = root.appending(path: "models--example--model/snapshots/\(model.revision)")
+        try files.createDirectory(at: snapshot, withIntermediateDirectories: true)
+        try files.createSymbolicLink(at: snapshot.appending(path: "redirect"), withDestinationURL: root)
+        try files.createSymbolicLink(atPath: snapshot.appending(path: "occupied").path, withDestinationPath: "gone")
+        let cache = HuggingFaceCache(root: root)
+        func repair(_ field: String, code: StructuredError.Code = .integrityFailed) async -> HuggingFaceCache.Repair {
+            let context = StructuredError.Context(field: field, jobId: nil, model: nil, resource: nil, limit: nil,
+                                                  supportedRevisions: nil, retryAfterMs: nil, supportedModels: nil)
+            let failure = StructuredError(errorRevision: 1, code: code, message: "Same diagnostic", retryable: false, context: context)
+            return await cache.repair(for: model, failure: failure)
+        }
+        let nested = await repair("tokenizer/tokenizer.json")
+        let occupied = await repair("occupied")
+        XCTAssertEqual(nested, .downloadMissing)
+        XCTAssertEqual(occupied, .moveToTrash)
+        for field in ["", "/absolute", "some/../file", "redirect/file", "file\0suffix"] {
+            let action = await repair(field)
+            XCTAssertEqual(action, .refresh)
+        }
+        for code in [StructuredError.Code.permissionDenied, .unsafePath, .executionFailed] {
+            let action = await repair("occupied", code: code)
+            XCTAssertEqual(action, .refresh)
+        }
+    }
+
+    func testCacheTotalCoversAllAppsButOnlySupportedModelsHaveTrashActions() async throws {
+        let files = FileManager.default
+        let workspace = files.temporaryDirectory.appending(path: UUID().uuidString)
+        let root = workspace.appending(path: "hub")
+        defer { try? files.removeItem(at: workspace) }
+
+        func write(_ data: Data, _ destination: URL) throws {
+            try files.createDirectory(at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try data.write(to: destination)
+        }
+        func link(_ path: URL, to destination: String) throws {
+            try files.createDirectory(at: path.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try files.createSymbolicLink(atPath: path.path, withDestinationPath: destination)
+        }
+        let local = root.appending(path: "models--fixture--local")
+        let first = root.appending(path: "models--fixture--first")
+        let second = root.appending(path: "models--fixture--second")
+        try write(Data(repeating: 0, count: 11), local.appending(path: "blobs/weights"))
+        try link(local.appending(path: "snapshots/a/weights"), to: "../../blobs/weights")
+        try write(Data(repeating: 0, count: 23), root.appending(path: "blobs/common"))
+        try write(Data(repeating: 0, count: 13), first.appending(path: "snapshots/a/config.json"))
+        try link(first.appending(path: "blobs"), to: "../blobs")
+        try link(first.appending(path: "snapshots/a/weights"), to: "../../blobs/common")
+        try link(second.appending(path: "snapshots/a/weights"), to: "../../../blobs/common")
+        try write(Data([1, 2]), workspace.appending(path: "outside"))
+        try link(first.appending(path: "snapshots/a/redirect"), to: workspace.appending(path: "outside").path)
+        try link(root.appending(path: "models--fixture--alias"), to: local.path)
+
+        let cache = HuggingFaceCache(root: root)
+        let catalog = ["fixture/first", "fixture/alias"].map { CatalogModel(model: $0, revision: "fixture") }
+        let snapshot = try await cache.scan(catalog: catalog)
+        XCTAssertEqual(snapshot.repositories.map(\.model), ["fixture/first"])
+        XCTAssertEqual(snapshot.bytes, 11 + 23 + 13)
+        let shared = try XCTUnwrap(snapshot.repositories.first)
+        XCTAssertEqual(shared.sharedBytes, 23)
+        XCTAssertEqual(shared.removableBytes, 13)
+
+        let trash = workspace.appending(path: "trash")
+        XCTAssertThrowsError(try cache.trash(shared, activeModel: "fixture/first") { _ in
+            XCTFail("An active repository must not be moved.")
+        })
+        try cache.trash(shared, activeModel: nil) { try FileManager.default.moveItem(at: $0, to: trash) }
+        XCTAssertTrue(files.fileExists(atPath: trash.path))
+        XCTAssertTrue(files.fileExists(atPath: second.appending(path: "snapshots/a/weights").path))
+        try link(first, to: second.path)
+        XCTAssertThrowsError(try cache.trash(shared, activeModel: nil) { _ in
+            XCTFail("A symlink substituted after scanning must not be moved.")
+        })
+        XCTAssertTrue(files.fileExists(atPath: second.path))
+    }
+
+    func testFreeSpaceUsesAnExistingParent() {
+        let missing = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        XCTAssertNotNil(ModelVolumeSpace.read(at: missing))
+    }
+
+    func testPromptHistoryKeepsRepeatedImagesAndCapsEntries() throws {
+        let files = FileManager.default
+        let root = files.temporaryDirectory.appending(path: UUID().uuidString)
+        defer { try? files.removeItem(at: root) }
+        let store = PromptHistory(directory: root)
+        let data = try fixtureData("capabilities", "minimal")
+        let model = try XCTUnwrap(Wire.decode(Capabilities.self, from: data).models.first)
+        func entry(_ prompt: String, seed: String = "0000000000000000", locked: Bool = false) throws -> PromptHistoryEntry {
+            let request = try GenerationRequest(model: model, prompt: prompt, width: 768, height: 512, seed: seed, steps: 4)
+            return PromptHistoryEntry(request: request, lockSeed: locked)
+        }
+
+        let session = root.appending(path: "session")
+        _ = try Session(directory: session)
+        _ = try store.record(entry("Pear"))
+        _ = try store.record(entry("Apple"))
+        let updatedSeed = "ffffffffffffffff"
+        let recent = try store.record(entry("Pear", seed: updatedSeed))
+        XCTAssertEqual(recent.map(\.prompt), ["Pear", "Apple", "Pear"])
+        XCTAssertEqual(recent.first?.steps, 4)
+        XCTAssertEqual(recent.first?.seed, updatedSeed)
+        XCTAssertEqual(recent.first?.lockSeed, false)
+        _ = try store.record(entry("Pear", locked: true))
+        XCTAssertEqual(try store.record(entry("Pear", seed: updatedSeed, locked: true)).count, 5)
+        _ = try Session(directory: session, clearPrevious: true)
+        XCTAssertEqual(try PromptHistory(directory: root).load().count, 5)
+        let path = root.appending(path: "prompt-history.json").path
+        let permissions = try files.attributesOfItem(atPath: path)[.posixPermissions] as? NSNumber
+        XCTAssertEqual(permissions?.intValue, 0o600)
+
+        for number in 0..<201 { _ = try store.record(entry("Prompt \(number)")) }
+        let capped = try store.load()
+        XCTAssertEqual(capped.count, 200)
+        XCTAssertEqual(capped.first?.prompt, "Prompt 200")
+        XCTAssertEqual(capped.last?.prompt, "Prompt 1")
+        XCTAssertEqual(try store.delete(capped[0].id).first?.prompt, "Prompt 199")
+        _ = try store.clear()
+        XCTAssertTrue(try PromptHistory(directory: root).load().isEmpty)
+    }
+
+    func testPromptHistoryPreservesDamagedAndNewerFiles() throws {
+        let files = FileManager.default
+        let root = files.temporaryDirectory.appending(path: UUID().uuidString)
+        try files.createDirectory(at: root, withIntermediateDirectories: false)
+        defer { try? files.removeItem(at: root) }
+        let url = root.appending(path: "prompt-history.json")
+        let store = PromptHistory(directory: root)
+        let data = try fixtureData("capabilities", "minimal")
+        let model = try XCTUnwrap(Wire.decode(Capabilities.self, from: data).models.first)
+        let request = try GenerationRequest(model: model, prompt: "Pear", width: 512, height: 512, seed: "0000000000000000")
+        let entry = PromptHistoryEntry(request: request, lockSeed: true)
+        for contents in ["{damaged", #"{"revision":3,"entries":[]}"#] {
+            let bytes = Data(contents.utf8)
+            try bytes.write(to: url)
+            XCTAssertThrowsError(try store.load())
+            XCTAssertThrowsError(try store.record(entry))
+            XCTAssertThrowsError(try store.clear())
+            XCTAssertEqual(try Data(contentsOf: url), bytes)
+        }
+    }
+
+    func testHistoryMigratesLegacyEntriesAndRemovesPreviewWithEntry() throws {
+        let files = FileManager.default
+        let root = files.temporaryDirectory.appending(path: UUID().uuidString)
+        try files.createDirectory(at: root, withIntermediateDirectories: false)
+        defer { try? files.removeItem(at: root) }
+        let url = root.appending(path: "prompt-history.json")
+        let legacyID = UUID()
+        try Data("""
+        {"revision":1,"entries":[{"id":"\(legacyID)","prompt":"Earlier pear","modelID":"example/fixture@sha",
+        "width":512,"height":512,"seed":"0000000000000001","lockSeed":true}]}
+        """.utf8).write(to: url)
+        let store = PromptHistory(directory: root)
+        let before = try XCTUnwrap(store.load().first)
+        XCTAssertNil(before.completedAt)
+        XCTAssertNil(before.preview)
+        let scratch = root.appending(path: ".history-\(UUID().uuidString)")
+        try files.createDirectory(at: scratch, withIntermediateDirectories: false)
+        let data = try fixtureData("capabilities", "minimal")
+        let model = try XCTUnwrap(Wire.decode(Capabilities.self, from: data).models.first)
+        let request = try GenerationRequest(model: model, prompt: "Finished pear", width: 512, height: 512,
+                                            seed: "0000000000000001")
+        let png = try XCTUnwrap(Data(base64Encoded: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGPwmG4PAAJJAR+AOmYmAAAAAElFTkSuQmCC"))
+        let preview = try XCTUnwrap(PromptHistory.preview(from: png))
+        let image = PromptHistoryEntry(request: request, lockSeed: true, jobID: "job-fixture",
+                                       completedAt: Date(timeIntervalSince1970: 42), preview: preview)
+        _ = try store.record(image)
+        let reopened = try store.load()
+        XCTAssertEqual(reopened.map(\.id), [image.id, legacyID])
+        XCTAssertEqual(reopened.first?.preview, preview)
+        XCTAssertEqual(reopened.first?.jobID, "job-fixture")
+        XCTAssertEqual(reopened.last?.prompt, "Earlier pear")
+        XCTAssertFalse(files.fileExists(atPath: scratch.path))
+        let stored = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any])
+        XCTAssertEqual(stored["revision"] as? Int, 2)
+        _ = try store.delete(image.id)
+        XCTAssertEqual(try store.load().map(\.id), [legacyID])
+        XCTAssertFalse(try String(contentsOf: url, encoding: .utf8).contains(preview.base64EncodedString()))
+    }
+
+    func testSelectingHistoryDuringCreationKeepsTheNewImageInHistoryOnly() {
+        var selection = ImageSelection()
+        selection.select(nil)
+        let creating = selection.revision
+        XCTAssertTrue(selection.showsNewImage(createdAt: creating))
+        selection.select(UUID())
+        XCTAssertFalse(selection.showsNewImage(createdAt: creating))
+        selection.select(nil)
+        XCTAssertFalse(selection.showsNewImage(createdAt: creating))
     }
 
     private func fixtureData(_ schema: String, _ label: String) throws -> Data {

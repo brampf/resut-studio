@@ -5,6 +5,7 @@
 - What this is: [README.md](README.md).
 - Requirements baseline (authoritative, stable IDs): [docs/requirements/Resut_Studio_Requirements.md](docs/requirements/Resut_Studio_Requirements.md).
 - Open milestones, owners and the exact next action: [PLAN.md](PLAN.md).
+- Selected interface design and decisions: [DESIGN.md](DESIGN.md).
 - Session records: [docs/provenance/](docs/provenance/). Follow the Engine's published clean-room process.
 
 Resut Studio builds on the Resut Engine only through the Engine's public CLI and

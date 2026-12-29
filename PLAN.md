@@ -2,8 +2,11 @@
 
 Requirements: [docs/requirements/Resut_Studio_Requirements.md](docs/requirements/Resut_Studio_Requirements.md).
 Roles and review flow: [AGENTS.md](AGENTS.md). Engine interface baseline:
-`brampf/resut-engine` main `af6d603` (G10 part A, 2026-12-18). The baseline covers its
-README, `schemas/v1` with fixtures, public ADRs and G10 support validation.
+`brampf/resut-engine` 0.3.0 at `bb9fe9f`, identified by the
+[public contract hashes](tests/fixtures/engine/v1/SOURCE.md).
+S11 used P4 at `bf39ec3` with its public `schemas/v1` and
+fixtures. S9 used the release’s public model management CLI at `5915b77`.
+Earlier milestones used the G10 part A baseline `af6d603`.
 Studio uses only that public interface.
 (The plan was first written against G6, commit `c5b8643` before the history
 rewrite, `9330b49` after it.)
@@ -18,15 +21,13 @@ The user decisions at the end only block the milestones named there.
 **Engine changes since the first draft (G7–G8), binding for S1 onward:**
 - Capabilities report `admissible_max_square` per model next to the registered
   limits (Engine decision D1, G7a). It reflects the running daemon's budget and
-  residency. Studio offers every size the limits allow, marks sizes above
-  `admissible_max_square` as likely to be refused, and still handles
+  residency. S11 also honors the optional hard pixel cap. Studio marks otherwise
+  valid sizes above the admissible square area as a memory advisory and handles
   `resource_refused` as a normal outcome. E1 stays an optional improvement.
-- A model store holds one conversion per model: BF16 (`reference`/`bf16`), 8-bit
-  (`optimized`/`u8`) or 4-bit (`optimized`/`u4`). Capabilities list the profile and
-  precision the running daemon serves; a request for another mode returns
-  `unsupported_capability` with no fallback. Studio builds requests from the advertised
-  profile and precision and never hard-codes `reference`/`bf16`. Choosing a store stays
-  the advanced environment setting.
+- A model store can hold multiple installed precisions after E4: BF16
+  (`reference`/`bf16`), 8-bit (`optimized`/`u8`) and 4-bit (`optimized`/`u4`).
+  Studio uses the profile, precision and advisory limit supplied for the chosen
+  installed conversion. Choosing a store stays the advanced environment setting.
 - Optional build variants (Minimal, Standard, Observable, Research) and the read-only
   `resut-mcp` exist. Studio needs neither; essential job events exist in every build.
 
@@ -48,6 +49,13 @@ build the app with Xcode. There is no app download, updater or signing key.
 | S5 | Studio release pipeline and Sparkle self-update | | `retired` (user, 2026-12-18: source only) |
 | S6 | Qualification and source release: the single final UI-test and accessibility pass, clean source build, hardware/OS matrix, notices, docs, CI (G9, G10) | S2, S4 | `done` (2026-12-18) |
 | S7 | P1 capability controls (editing, multi-reference, LoRA) | Engine advertises them; approved P0 | `blocked` (Engine) |
+| S8 | Everyday use: prompt history, size presets, dragging the image out | S6 | `done` (2026-12-19) |
+| S9 | Model manager: disk use, supported models, download by link, precision, removal | S8; Engine E4 | `done` (2026-12-19) |
+| S10 | Interface redesign | S9 | `done` (2026-12-19) |
+| S11 | QHD presets, pixel cap and Z-Image quality note | S10; Engine P4 | `done` |
+| S12 | New image models and local FLUX 3 import | S11, Engine N4 | `done` |
+| S13 | Cached models just work | S12, Engine E5 | `done` (2026-12-20) |
+| S14 | Model information | S13 | `done` (2026-12-20) |
 
 Each milestone is implemented by a Codex **implementation** session on its own branch
 and closed by a Claude review before merge (AGENTS.md). The implementer makes the
@@ -69,8 +77,8 @@ reads the Engine's private store.
    a trust problem.
 2. **Check.** Before submitting any work, Studio runs `resut --version --json` (build
    identity) and `resut capabilities --json`, and checks them against its declared range.
-   The range is Engine SemVer `>=0.1.0, <0.2.0`, CLI revision 1 and discovery revision 1
-   (ADR 0004). If either is out of range, Studio reports the Engine as incompatible and
+   The range is Engine SemVer `>=0.3.0, <0.4.0`, CLI revision 1 and discovery revision 1
+   (ADR 0001). If either is out of range, Studio reports the Engine as incompatible and
    names both versions (UI-002). Builds with `dirty: true` are accepted for development
    but marked as such.
 3. **Start and stop.** Only an explicit user action runs `resut start --json` or
@@ -84,10 +92,11 @@ reads the Engine's private store.
    a disconnect never cancels admitted work (ADR 0003).
 5. **Environment.** CLI children inherit the normal per-user defaults. An advanced
    setting allows only `RESUT_MODEL_STORE_ROOT`, `RESUT_DATA_ROOT`, `RESUT_RUNTIME_ROOT`
-   and `RESUT_MEMORY_BUDGET_BYTES` (absolute paths or an integer). Studio applies them
+   and `RESUT_MEMORY_BUDGET_BYTES` (absolute paths or an integer). Studio also sets
+   `HF_HUB_CACHE` to match its cache scan. Studio applies these settings
    identically to every invocation, so all calls reach the same daemon. Development
-   needs this setting to use the verified store on the reference Mac. It is also the
-   documented path to 2048 for users who choose a larger budget.
+   needs this setting to use the verified store on the reference Mac. Users can
+   choose a custom memory budget here.
 6. **Artifacts.** Studio takes the artifact ID from the result. It exports the image with
    `resut artifact export ID --directory <Studio session dir> --json` into
    `~/Library/Application Support/de.brampf.resut.studio/session/` and shows that copy
@@ -100,45 +109,20 @@ reads the Engine's private store.
    The user can stop and start the daemon to use the selected build.
    See [ADR 0006](docs/adr/0006-source-engine-builds.md).
 
-## Decision: 2048 capability versus budget
+## Decision: geometry and memory limits
 
-**Recommendation.** Capabilities keep the model's registered limits (256–2048). Studio
-handles `resource_refused` as a normal outcome. The Engine adds a read-only admission
-preflight (E1) so that clients can ask before submitting. Do not make `width`/`height`
-in capabilities depend on the budget.
+Capabilities advertise each model’s width and height ranges and can include
+a hard `max_image_area` in pixels. Engine P4 advertises 256–2560 in increments
+of 16 for Klein and Z-Image, with a 4,194,304-pixel cap. Studio uses live
+geometry for presets, custom sizes and history restoration. Older Engine
+responses can omit the cap.
 
-Why capabilities should not report "the largest admissible size":
-
-- **Per-dimension limits cannot express the real constraint.** Admission depends on
-  pixel area (ADR 0012/0015: activation allowance per image location). One `max` per
-  axis would either still allow refused combinations or hide sizes that fit, for example
-  2048×1024.
-- **Admissibility changes between jobs.** It depends on whether the other model stays
-  resident, on macOS memory pressure and on the daemon's start-time budget (ADR 0015
-  re-plans at FIFO dispatch). A discovery document that changes with residency is not a
-  stable capability, and clients would cache stale values.
-- **Clients must handle refusal anyway.** Pressure or residency can refuse any size at
-  any time (NFR-004, ADR 0012). The refusal arrives before queueing and allocation, so it
-  is immediate and cheap. Handling it costs Studio nothing extra.
-- **The model limits are true and tested.** 2048 succeeds on the reference Mac with a
-  56 GiB (FLUX) or 61 GiB (Z-Image) budget. Lowering the advertised maximum would make the
-  interface wrong for users who choose that budget.
-
-What Studio does (S2):
-
-- Studio offers every size the capabilities allow. When a job is refused, it shows that
-  the size needs more memory than the Engine's current budget, names the budget setting
-  and keeps the user's other settings.
-- Studio never reimplements the Engine's memory estimator, because it is private and
-  changes between builds.
-- Once E1 exists, Studio checks the selected size when it changes and marks sizes the
-  Engine would refuse before the user clicks Generate.
-- Studio does not change the budget itself. The advanced environment setting is the
-  user's explicit choice.
-
-The open Engine item is answered as **"clients handle the refusal, and the Engine helps
-with E1"**. No Engine change is required for Studio S1/S2. E1 improves the experience
-and is additive.
+The Engine also reports `admissible_max_square`, an estimate for the selected
+precision under its current memory plan. Studio uses it as an advisory and
+handles `resource_refused` as a normal outcome. At the default 48 GiB budget,
+P4 reports 2048 for Klein BF16 and 2000 for Z-Image BF16. The Engine checks
+the actual rectangle and memory plan at submission, and re-plans at FIFO
+dispatch. E1 remains an optional preflight improvement.
 
 ## Proposed Engine follow-ups (not edited here; for the Engine plan)
 
@@ -183,7 +167,7 @@ does not depend on Engine internals for any of them.
   core framework target without UI code, plus its unit-test target. Tests use a mock CLI executable built
   as a separate test-helper target, which replays the vendored Engine fixtures. It uses no
   Python and no shell scripts (ARC-002: builds without sibling checkouts).
-- **Contract pinning:** copy `schemas/v1` and `schemas/fixtures` from Engine `af6d603`
+- **Contract pinning:** copy `schemas/v1` and `schemas/fixtures` from the pinned Engine revision
   into `tests/fixtures/engine/v1/`, with a `SOURCE.md` recording the Engine commit and the
   SHA-256 of each file. Tests decode every labelled fixture with Studio's Codable types
   and compare against `valid`. Studio rejects non-object JSON and unknown revisions.
@@ -316,8 +300,8 @@ does not depend on Engine internals for any of them.
     the session.
   - Errors: map every structured error code and exit code (ADR 0001) to an actionable
     message. Retry is offered only when `retryable` is true, and never automatically
-    after a broken submission acknowledgement. Implement the 2048 handling described
-    above. If E1 has landed, add the preflight indicator.
+    after a broken submission acknowledgement. Implement the 2048 memory-refusal
+    handling for the S2 Engine baseline. If E1 has landed, add the preflight indicator.
   - Daemon interplay: Studio reflects jobs and daemon state changed by other CLI clients
     and recovers from a daemon restart (orphaned job shown as `interrupted`).
   - Accessibility (UI-007): standard controls, labels, focus order and a keyboard-only
@@ -542,7 +526,7 @@ does not depend on Engine internals for any of them.
 - **Final review (2026-12-18):** approved. The complete UI suite, core suite, real-Engine
   checks, Studio replacement and the second-account build passed. See the
   [final review result](docs/validation/S6-qualification.md#final-review-result).
-- **Open for publication:** U3 and U4. Publish from a newly created repository, because
+- **Open for publication:** U4. Publish from a newly created repository, because
   GitHub still serves the commits replaced on 2026-12-18 by ID (earlier screenshots held
   a device identifier). Hosted CI runs only once the repository is public (user decision,
   2026-12-18); a completed, passing run on the release commit comes before the tag.
@@ -557,6 +541,237 @@ does not depend on Engine internals for any of them.
 - **Outcome:** controls appear only for models that advertise the capability, through the
   same CLI-first path (UI-008). Planned when the Engine schedules MOD-008.
 
+## S8 — Everyday use
+
+- **Status:** done (2026-12-19) · **Role:** Codex implementation session ·
+  **Branch:** `m/s8-everyday-use` · **Candidate:** `923ec8a`
+- **Outcome:** requested by the user on 2026-12-19 (UI-011 to UI-013):
+  - **prompt history:** recent prompts with the settings used, stored on this Mac only.
+    Choosing one fills the form and starts nothing. Single entries and the whole history
+    can be deleted. It holds text and settings, no images;
+  - **size presets:** aspect ratio and size, limited to what the selected model accepts.
+    Custom width and height stay available;
+  - **drag-out:** dragging the generated image to the desktop or another app creates the
+    same verified PNG that Save writes. Save stays;
+  - **precision:** show the converted model's precision in plain language. The
+    provenance view retains the Engine's exact values.
+- **Acceptance:** core tests for storage and presets, a mock run, and a reviewer check of
+  dragging, keyboard use and labels.
+- **Candidate checks:**
+  - **Contract tier:** all 36 pinned schema and fixture digests matched.
+  - **CPU and mock tier:** 36 passed, one real-Engine opt-in skipped, zero failures.
+    The README test command hit the sandbox macro loader restriction. With the
+    documented in-process macro flags, the test build completed and the sandbox
+    denied access to `com.apple.testmanagerd.control`. Ran the resulting bundle
+    with the [direct XCTest fallback](docs/validation/S6-qualification.md#checks-run).
+  - **Build tier:** Debug, Release and UI `build-for-testing` passed using the
+    documented in-process macro flags.
+- **Known limits:** UI tests were compiled and await execution in a logged-in review
+  session with the isolated mock profile. Review the running form at minimum
+  width, keyboard navigation, accessible labels, and PNG drag to Finder and
+  another app, including the dropped file's digest. No real Engine or GPU check
+  was run for S8.
+- **Design:** [prompt history, size presets and PNG drag-out](docs/adr/0007-everyday-use.md).
+- **Stop:** no gallery or image database, no model management (S9), no Engine change.
+- **Final review (2026-12-19):** approved. Core suite 37 tests, one opt-in skip, zero
+  failures outside the sandbox. A test program ran the drag file writer on a background
+  queue: the file matched the artifact byte for byte, and a tampered artifact produced no
+  file. In a separate copy with the mock Engine, generation stored one owner-only history
+  entry and the popover listed it. The reviewer changed the initial size to 512×512 so it
+  matches a preset.
+- **Open:** a real drop in Finder. The journey for presets and history passed with S9.
+
+## S9 — Model manager
+
+- **Status:** done (approved 2026-12-19) · **Role:** Codex implementation session ·
+  **Branch:** `m/s9-models` · **Candidate:** `1bbf5b9`
+- **Outcome** The owner requested one window for the Engine store and local
+  Hugging Face cache on 2026-12-19. S9 introduced download by link, progress,
+  precision choices and removal with a size and sharing warning. S13 and
+  S14 define the current catalog, cache behavior and actions.
+- **Engine first (E4):** complete at `fe3db74`, with offline installation added
+  by the release revision `5915b77`. Studio uses offline planning, local
+  installation, resumable model operations, multiple installed precisions and
+  targeted removal through the public Engine CLI.
+- **Design:** [model management](docs/adr/0008-model-management.md).
+- **Review of `62aede7` (2026-12-19):** The reviewer accepted the structure,
+  cache scan, Trash safety, Engine stop consent and CLI use. All builds and
+  39 enabled core and mock tests passed outside the sandbox. A live run with
+  a cloned store and real cache verified disk sizes and install from cache
+  with stop and restart. The reviewer found that hashing at first inventory
+  could exceed the client timeout and requested the follow-up wording,
+  cache classification and volume display changes.
+- **Review of `589aa57`:** The reviewer accepted the follow-up in the real Engine
+  and cache. The remaining request was to use the Engine’s new `--offline` option
+  for staged-only installation, show the initial inventory as pending or unknown
+  until the Engine reports it, and simplify the shared free-space label.
+- **Candidate checks:**
+  - **Contract tier:** all 42 vendored schemas and fixtures match the Engine
+    release tree and pinned digests. The conformance fixtures passed.
+  - **CPU and mock tier:** 43 passed, one real-Engine opt-in skipped, zero failures.
+    Verified offline installation using only staged files after a deferred
+    publication, and mapped `download_required` to a new link check when
+    local files disappear. The follow-up also checks size-step retention and
+    the closest available area after a ratio change.
+    The README test command hit the sandbox macro loader restriction. With the
+    documented in-process flags, the test build completed and the sandbox denied
+    `com.apple.testmanagerd.control`. Ran the resulting bundle with the
+    [direct XCTest fallback](docs/validation/S6-qualification.md#checks-run).
+  - **Build tier:** Debug and UI `build-for-testing` passed using the
+    documented in-process macro flags. Release passed on `f002eeb`.
+- **UI check:** The reviewer ran the suite for `d9e857d` outside the sandbox.
+  Five of six journeys passed, including Models. The preset and history journey
+  failed at the first width assertion, with 257 instead of 1152. The focused
+  rerun on `98680a7` waited ten seconds for both dimensions and failed. The
+  recording showed the nested submenu closing while its parent stayed open and
+  the preset action did not run. The reviewer confirmed that both separate
+  pop-up pickers on `f002eeb` worked in the running app. On `896c2b4`, four of
+  six UI journeys passed. The main-window labels and preset/history journeys
+  could not find a pop-up button named Aspect ratio, while Model and Precision
+  were discoverable. The candidate uses the same labeling pattern for all four
+  pickers. Both journeys passed on it, with the same build's names confirmed through
+  the accessibility tree. The other four passed on `896c2b4`. The only app change after
+  that is the labeling of the two pickers, so they were not repeated.
+- **Review:** approved. Outside the sandbox, core and mock tests passed on `f002eeb`, and
+  the Release and UI builds on the candidate.
+- **Live run after the merge:** with the Engine release revision `5915b77` on the reference
+  Mac, Studio installed 8-bit and 4-bit Klein offline, stopping and restarting the Engine
+  after consent. It then generated 768×512 images with Klein in 4-bit, 8-bit and BF16 and
+  with Z-Image-Turbo in BF16. The Engine's job records show the chosen precision each time.
+- **Not exercised live:** a transfer started from Studio with the real Engine, and moving a
+  real cache entry to the Trash. The mock journey covers transfer and store removal, core
+  tests cover the Trash rules.
+- **Known facts:** the Engine runs two pinned models, so most links are unsupported.
+  Nothing is downloaded before an explicit click (NFR-005, MOD-007). The Hugging Face
+  cache is shared with other apps, and its repositories can share files through a common
+  `blobs` folder, so removal must not break another entry.
+
+## S10 — Interface redesign
+
+- **Status:** done (2026-12-19) · **Branch:** `m/s10-redesign`
+- **Outcome:** requested by the user on 2026-12-19 before the first public release:
+  a native macOS 27 main window, Models and Settings.
+- **Design:** [DESIGN.md](DESIGN.md) and its selected runnable reference.
+- **Candidate:** `cb63ee3` includes the final Models, Settings and prompt
+  polish, with retained screenshots in the existing UI journeys.
+  [Mock launch and eye rendering commands](docs/validation/S10-main-window.md)
+  cover the main window and auxiliary windows.
+- **Reference Mac review:** the reviewer opened all scenes on `39360ae`
+  and accepted the main window, eye, launch/cancel/history behavior and
+  consent flow. They reported 48 passing tests and passing Release and UI
+  builds. The [review observations](docs/validation/S10-main-window.md#models-comparison-and-installed-sizes)
+  record the load-inclusive timings and installed sizes used in Models.
+- **Candidate checks (CPU and build tiers):** 48 core and mock tests passed,
+  with one opt-in real-Engine test skipped. Test service access was denied by
+  the sandbox, so the documented direct XCTest fallback ran the core bundle.
+  Release and UI `build-for-testing` passed with no new Swift warnings.
+- **Visual check (offscreen, part 2):** the eye was rendered at 0, 0.5 and 1
+  in light and dark appearance and compared with the reference SVG geometry
+  and colors. The reference filter parameters were checked separately.
+- **Review:** approved at `fc95273` (Claude, 2026-12-19). 48 core and mock
+  tests passed, with the real-Engine test skipped, and all six UI journeys
+  passed on that commit on the reference Mac. The reviewer compared the main
+  window, popovers, model menu, Details, Models and Settings with the design.
+  The [interface runs](docs/validation/S10-main-window.md#interface-run-on-fc95273)
+  list the defects found and fixed on the way.
+- **Merged follow-up:** the reviewer confirmed Create starts the Engine and
+  both models generate in BF16 on `5436ac2` with Engine `5915b77`.
+  [Real-Engine observations](docs/validation/S10-main-window.md#real-engine-follow-up-on-5436ac2).
+  Branch `m/s10-first-check` adds first-inventory feedback and retry, and
+  shows decimal memory sizes in Performance. Approved at `9072ea5` (Claude,
+  2026-12-19): 51 core and mock tests and all six UI journeys passed on the
+  reference Mac, with the real-Engine test skipped. The reviewer also checked
+  cancelling and repeating the first model check in the running app.
+- **Known limits:** VoiceOver, sharing, dragging an image to Finder by hand
+  and input methods that use Return were not tested. The public CLI reports
+  a waiting count without an individual image position.
+- **Release gate:** repeat the release checks on the merged commit.
+
+## S11 — QHD sizes
+
+- **Status:** done · **Role:** Codex implementation session · **Branch:** `m/s11-qhd`
+  · **Candidate:** `b16dbd8`.
+- **Scope:** honor Engine P4’s optional pixel cap in request validation and
+  history restoration. Offer landscape and portrait QHD where geometry allows,
+  keep memory advisory, and show Z-Image Turbo’s orientation-specific quality
+  caption. Pin the updated Engine contract and provide five mock review scenes
+  (UI-001, UI-003, UI-004, UI-011).
+- **Checks:** 55 core and mock tests passed through direct XCTest, with one
+  real-Engine opt-in skipped. All 42 fixture and schema files matched the Engine
+  pin and recorded hashes. The arm64 Release build and the UI build-for-testing
+  passed. The mock CLI reported the expected capabilities for all five scenes
+  and separately refused excessive area and memory before queueing.
+- **Limits:** no spoken VoiceOver, larger text, increased contrast or Reduce
+  Motion pass. QHD presets need a running Engine, because Studio has no live limits
+  while it is stopped. See [S11 validation](docs/validation/S11-qhd.md).
+- **Review:** no blocking findings at `b16dbd8` (Claude, 2026-12-19). The core suite
+  passed with the normal test runner and all five mock scenes matched the
+  design. A second review found no blocking findings and the approved real-Engine
+  run passed, including one QHD image per model. The final
+  interface run passed: 6 UI tests and one QHD image created, shown and restored
+  from history in the app. Merged into `release/0.1.0` as `ec43b97`
+  (2026-12-19): 55 core and mock tests passed with the real-Engine test skipped,
+  and the arm64 Release build passed. The merged tree equals the reviewed branch,
+  so the UI suite was not repeated.
+
+## S12 — New image models
+
+- **Status** `done` · **Role** Codex implementation · **Branch** `m/s12-new-models`
+- **Review** Claude accepted the code and scenes after `21d12ea` and
+  `5f79e5d` followed the initial candidate `b56f2f7`, `663e18e` and `1a1014d`.
+- **Scope** Engine-driven catalog, per-model settings and history, FLUX 3
+  generation, gated local installation, clear refusals, long jobs and mock
+  scenes (UI-001, UI-003, UI-004, UI-011, UI-012, UI-014–016).
+- **Checks** Direct XCTest passed 68 tests with two real-Engine opt-ins
+  skipped. Release and UI build-for-testing passed. The reviewer checked
+  all eight scenes. A headless mock check covered both Models startup
+  orders after the fix.
+
+## Studio 0.3.0 release preparation
+
+- **Status** `done`, tagged `v0.3.0` on 2026-12-29. Initial candidate
+  `ec41dda`, followed by S13 and S14. The initial 0.1.0 work was never
+  published separately. See the [release notes](docs/validation/S12-release-notes.md).
+- **Compatibility** Engine 0.3.x, revision 1. All three models use the same
+  advertised size grid and area cap. FLUX 3 reports 8,192 rendered tokens.
+- **Checks** All 42 contract files match `8d5232b`. Direct XCTest passed
+  69 tests with two live opt-ins skipped. Release and UI build-for-testing
+  passed. The real FLUX 3 import and image, the FLUX.2 and Z-Image journey
+  and all nine UI tests passed. See the [S12 record](docs/validation/S12-new-models.md).
+
+## S13 — Cached models just work
+
+- **Status** `done` · **Role** Codex implementation · **Branch** `m/s13-cache-models`
+  over `7d181d3`, merged into `release/0.3.0`.
+- **Decision** On 2026-12-20 the owner requested direct use of verified
+  Hugging Face snapshots. [ADR 0009](docs/adr/0009-cached-models.md) supersedes
+  the affected S9 and S12 model setup rules. Engine E5 keeps revision 1.
+- **Checks** All 42 contract files match the Engine pin. Direct XCTest passed
+  78 Core and mock tests with two live opt-ins skipped. Release and UI
+  build-for-testing passed. See [S13 validation](docs/validation/S13-cached-models.md)
+  for scene commands and results.
+- **Review** Claude accepted `fb0892e` after corrections A–G. The live check
+  with all three cached models and all 14 UI journeys passed.
+- **Approval** On 2026-12-20 the owner approved the merge into 0.3.0 and the
+  amended UI-014, UI-015, NFR-005 and REL-013.
+
+## S14 — Model information
+
+- **Status** `done` · **Role** Codex implementation · **Branch** `m/s14-model-info`
+  over `059b369`, merged into `release/0.3.0`.
+- **Scope** The owner approved the 2026-12-20 amendments to UI-014, UI-016
+  and NFR-005 for 0.3.0. Models lists the Engine catalog, shows information
+  for verified pins and live size estimates, and puts smaller versions in
+  the row menu. Storage retains the whole-cache total and location.
+- **Checks** 82 Core and mock tests passed with two live opt-ins skipped.
+  Release and UI build-for-testing passed. The mock inputs for four
+  [review scenes](docs/validation/S14-model-info.md) were checked headlessly.
+- **Review** Claude reviewed `de63ee5` with screenshots in light and dark,
+  stopped and smaller-Mac scenes and the model menu. Fixes for a clipped
+  license link, number formatting, wording and a redundant heading passed.
+  84 Core and mock tests (two live opt-ins skipped) and all 15 UI journeys
+  passed. A manual VoiceOver session was not part of this review.
+
 ## Decisions for the user
 
 Only product and identity choices. Each has a recommendation. Everything technical is
@@ -567,13 +782,15 @@ decided above.
 | U0 | Approve this plan and the 2048 answer ("clients handle refusal; the Engine adds a preflight") | **Approved 2026-12-14** ("Resume Studio"); the 2048 answer is refined by the Engine's `admissible_max_square` (see Plan status) | S1 start |
 | U1 | Signing intent: Apple Developer ID or unsigned (OD-13) | **Closed 2026-12-18:** source only, no Developer ID. | None |
 | U2 | Authorize generating signing keys | **Closed 2026-12-18:** no keys; nothing is signed or updated in the app. | None |
-| U3 | Final icon and legal name review (OD-01) | Decide the final icon and name review before the first public release. | Publication |
-| U4 | When to make repositories public and publish v0.1.0 | Keep everything private until S6 passes. Then decide release by release. | Publication |
-| U5 | Model setup inside Studio (import/convert UI), or CLI only | CLI only for P0. Studio shows the model state and a copyable `resut model import` command. Import moves 28–50 GiB and is a rare expert step. | None (scope) |
+| U3 | Final icon and legal name review (OD-01) | **Decided 2026-12-18:** keep the name Resut after a web, app store and TMview search, without formal trademark clearance. The icon is the papercut eyelid in `tools/app-icon.swift`. | Publication |
+| U4 | When to make repositories public and publish v0.3.0 | Keep private until the user approves publication. | Publication |
+| U5 | Model setup inside Studio (import/convert UI), or CLI only | **Closed 2026-12-19:** S9 model setup in Studio approved before first public release. | None |
 | U6 | Approve the proposed Engine follow-ups and their order | E3 approved and done 2026-12-14. E2 approved and planned 2026-12-14 (plain Ed25519, fixture-only test keys; production key at G10); retired 2026-12-18. E1 remains deferred. | S2 preflight, S3 |
 | U7 | Release Studio as source only, like the Engine, or as an app download | **Decided 2026-12-18: source only.** | None |
 
 ## Next action
 
-All P0 milestones are done. Publication (U3, U4) waits for the user. The hosted CI run
-follows publication and precedes the tag.
+On 2026-12-29 the owner authorized the `v0.3.0` tag for Studio 0.3.0 with
+S13 and S14. It precedes publication because hosted checks run only while
+the repository is public. The tag rests on local checks. The owner still
+decides on publication (U4).

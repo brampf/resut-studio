@@ -253,6 +253,15 @@
             }
           ]
         },
+        "supported_models": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "$ref": "#/$defs/PinnedModel"
+          }
+        },
         "supported_revisions": {
           "type": [
             "array",
@@ -293,6 +302,50 @@
       "type": "string",
       "enum": [
         "incompatible_version"
+      ]
+    },
+    "InstalledPrecision": {
+      "type": "object",
+      "properties": {
+        "admissible_max_square": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Count"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "precision": {
+          "$ref": "#/$defs/DType"
+        },
+        "profile": {
+          "$ref": "#/$defs/Profile"
+        },
+        "source": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ModelSource"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "state": {
+          "$ref": "#/$defs/ModelState"
+        },
+        "store_bytes": {
+          "$ref": "#/$defs/Count"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "precision",
+        "profile",
+        "state",
+        "store_bytes"
       ]
     },
     "InterfaceRevision": {
@@ -355,6 +408,16 @@
             }
           ]
         },
+        "cache_bytes": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Count"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "guidance": {
           "anyOf": [
             {
@@ -368,6 +431,36 @@
         "height": {
           "$ref": "#/$defs/DimensionLimit"
         },
+        "installed_precisions": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "$ref": "#/$defs/InstalledPrecision"
+          }
+        },
+        "max_image_area": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Positive"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "max_prompt_tokens": {
+          "description": "Maximum rendered prompt tokens, including the model's chat delimiters.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Positive"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "model": {
           "$ref": "#/$defs/ModelId"
         },
@@ -376,6 +469,26 @@
           "items": {
             "$ref": "#/$defs/Identifier"
           }
+        },
+        "original_bytes": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Count"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "partial_bytes": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Count"
+            },
+            {
+              "type": "null"
+            }
+          ]
         },
         "precision": {
           "type": "array",
@@ -403,6 +516,16 @@
         },
         "steps": {
           "$ref": "#/$defs/PositiveRange"
+        },
+        "store_bytes": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Count"
+            },
+            {
+              "type": "null"
+            }
+          ]
         },
         "tasks": {
           "type": "array",
@@ -435,6 +558,13 @@
       "minLength": 3,
       "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]*/[A-Za-z0-9][A-Za-z0-9_.-]*$"
     },
+    "ModelSource": {
+      "type": "string",
+      "enum": [
+        "engine_store",
+        "hugging_face_cache"
+      ]
+    },
     "ModelState": {
       "type": "string",
       "enum": [
@@ -460,6 +590,22 @@
       "required": [
         "min",
         "max"
+      ]
+    },
+    "PinnedModel": {
+      "type": "object",
+      "properties": {
+        "model": {
+          "$ref": "#/$defs/ModelId"
+        },
+        "revision": {
+          "$ref": "#/$defs/GitHash"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "model",
+        "revision"
       ]
     },
     "Positive": {

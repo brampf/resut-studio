@@ -349,6 +349,15 @@
             }
           ]
         },
+        "supported_models": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "$ref": "#/$defs/PinnedModel"
+          }
+        },
         "supported_revisions": {
           "type": [
             "array",
@@ -884,6 +893,22 @@
         }
       ]
     },
+    "PinnedModel": {
+      "type": "object",
+      "properties": {
+        "model": {
+          "$ref": "#/$defs/ModelId"
+        },
+        "revision": {
+          "$ref": "#/$defs/GitHash"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "model",
+        "revision"
+      ]
+    },
     "Positive": {
       "type": "integer",
       "maximum": 9007199254740991,
@@ -899,7 +924,7 @@
     },
     "Prompt": {
       "type": "string",
-      "maxLength": 16384,
+      "maxLength": 65536,
       "minLength": 0,
       "pattern": "^[^\\x00]*$"
     },

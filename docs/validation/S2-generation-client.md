@@ -46,7 +46,7 @@ starts running, starts a new epoch with the same roots, checks the durable
 ```sh
 mkdir -p build/tmp
 s2_root="$(mktemp -d "$(pwd -P)/build/s2.XXXXXX")"
-engine_cli="$(cd ../worktrees/engine-main-66a060d && pwd -P)/build/target/release/resut"
+engine_cli="$(cd ../resut-engine && pwd -P)/build/target/release/resut"
 engine_store="$(cd ../resut-engine && pwd -P)/build/g6a-model-store"
 : "${RESUT_GPU_LOCK:?set to the existing shared GPU lock file}"
 test -f "$RESUT_GPU_LOCK" && lockf -k "$RESUT_GPU_LOCK" env \
