@@ -145,7 +145,7 @@ struct PromptBar: View {
     private var tooLarge: Bool {
         guard let model = studio.selectedModel, let width = Int(studio.settings.width), let height = Int(studio.settings.height),
               model.allowsSize(width: width, height: height) else { return false }
-        return model.exceedsAdmissibleSquare(width: width, height: height, precision: studio.selectedPrecision)
+        return model.exceedsAdmissibleSquare(width: width, height: height)
     }
 
     private func smallerSize(_ requestedWidth: String, _ requestedHeight: String) -> SizePreset? {
@@ -153,8 +153,7 @@ struct PromptBar: View {
         let ratio = presets.first { Double($0.width) == width && Double($0.height) == height }?.ratio
         return presets.filter { candidate in
             Double(candidate.width) * Double(candidate.height) < width * height &&
-                studio.selectedModel?.exceedsAdmissibleSquare(width: candidate.width, height: candidate.height,
-                                                              precision: studio.selectedPrecision) == false &&
+                studio.selectedModel?.exceedsAdmissibleSquare(width: candidate.width, height: candidate.height) == false &&
                 (ratio == nil || candidate.ratio == ratio)
         }.max { Double($0.width) * Double($0.height) < Double($1.width) * Double($1.height) }
     }
@@ -194,7 +193,7 @@ struct PromptBar: View {
     private var modelLabel: String {
         if studio.initialModelCheck == .checking { return "Checking models…" }
         guard let model = studio.selectedModel else { return "Models" }
-        return [model.name, studio.selectedPrecision.map(InstalledPrecision.label)].compactMap { $0 }.joined(separator: " · ")
+        return model.name
     }
 
     private var sizeButton: some View {
@@ -411,28 +410,14 @@ struct ModelChoices: View {
 
     var body: some View {
         ForEach(studio.availableModels.filter(\.canGenerate)) { model in
-            if model.selectablePrecisions.count == 1, let conversion = model.conversion() {
-                choice(model, conversion, label: model.name)
-            } else {
-                Section(model.name) {
-                    ForEach(model.selectablePrecisions) { conversion in
-                        choice(model, conversion, label: InstalledPrecision.label(conversion.precision))
-                    }
+            Toggle(model.name, isOn: Binding(
+                get: { model.id == studio.selectedModel?.id },
+                set: { selected in
+                    if selected { studio.modelID = model.id }
                 }
-            }
+            ))
+            .help(model.highlights)
         }
-    }
-
-    private func choice(_ model: ModelCapability, _ conversion: InstalledPrecision, label: String) -> some View {
-        Toggle(label, isOn: Binding(
-            get: { model.id == studio.selectedModel?.id && conversion.precision == studio.selectedPrecision },
-            set: { selected in
-                guard selected else { return }
-                studio.modelID = model.id
-                studio.selectedPrecision = conversion.precision
-            }
-        ))
-        .help(model.highlights)
     }
 }
 

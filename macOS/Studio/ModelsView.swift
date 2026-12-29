@@ -11,14 +11,13 @@ struct ModelsView: View {
     #endif
 
     private enum PlanSheet: Identifiable {
-        case link, download(CatalogModel), smaller(StoreModel)
+        case link, download(CatalogModel)
 
         var id: String { title }
         var title: String {
             switch self {
             case .link: "Add from Link"
             case .download(let model): "Download \(model.name)"
-            case .smaller(let row): "Create a smaller version of \(row.catalog.name)"
             }
         }
         var isLink: Bool {
@@ -33,6 +32,10 @@ struct ModelsView: View {
 
         var title: String {
             switch self {
+            case .store(let model, .precision("bf16"), _, _, _, _):
+                "Remove \(model.catalog.name) from the Resut store?"
+            case .store(let model, .precision(let precision), _, _, _, _):
+                "Remove the \(InstalledPrecision.label(precision)) version of \(model.catalog.name)?"
             case .store(let model, _, let part, _, _, _): "Remove \(part) from \(model.catalog.name)?"
             case .cache(let repository): "Move \(repository.model) to the Trash?"
             }
@@ -127,7 +130,6 @@ struct ModelsView: View {
             guard !presentedReview, snapshot != nil, let row = manager.inventory?.first else { return }
             presentedReview = true
             switch studio.reviewScene {
-            case "models-smaller": showPlan(.smaller(row), model: row.catalog, precision: "u8")
             case "models-plan", "models-repair-plan": showPlan(.download(row.catalog), model: row.catalog)
             case "models-link", "models-qwen-link":
                 manager.choose(nil)
@@ -181,7 +183,7 @@ struct ModelsView: View {
     private func modelSection(_ row: StoreModel) -> some View {
         let model = row.catalog
         let cached = manager.cache?.repositories.first { $0.model.caseInsensitiveCompare(model.model) == .orderedSame }
-        let versions = (row.installedPrecisions ?? []).filter { $0.source == .store && $0.usable }
+        let versions = row.privateVersions
         return Section {
             VStack(alignment: .leading, spacing: 5) {
                 HStack(alignment: .firstTextBaseline) {
@@ -194,7 +196,7 @@ struct ModelsView: View {
                     } else if !manager.legacyEngine && manager.operation?.model != row.model {
                         availability(row)
                     }
-                    if row.totalBytes > 0 || cached != nil || !row.smallerVersions.isEmpty {
+                    if row.totalBytes > 0 || cached != nil {
                         modelMenu(row, cached: cached)
                     }
                 }
@@ -244,17 +246,24 @@ struct ModelsView: View {
                     } else if !manager.refreshing {
                         refreshButton(model)
                     }
-                } else if row.fullQuality == nil && row.availability != .unknown {
+                } else if !row.ready && row.availability != .unknown {
                     if model.requiresLocalSnapshot { publisherInstructions(model) }
                     else { downloadRow(row) }
                 }
                 ForEach(versions) { version in
                     HStack {
-                        Text(InstalledPrecision.label(version.precision))
+                        if version.precision != "bf16" {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(InstalledPrecision.label(version.precision))
+                                Text("Studio no longer uses this version.").font(.caption).foregroundStyle(.secondary)
+                            }
+                        } else {
+                            Text("Model files")
+                        }
                         Spacer()
                         Text("Resut store · \(ModelStorageText.bytes(version.storeBytes))").foregroundStyle(.secondary)
                         Button("Remove…") { confirmRemoval(row, version) }
-                        .accessibilityLabel("Remove \(model.name) \(InstalledPrecision.label(version.precision))")
+                        .accessibilityLabel(version.precision == "bf16" ? "Remove \(model.name) from Resut" : "Remove \(model.name) \(InstalledPrecision.label(version.precision))")
                         .disabled(changesBlocked)
                     }
                 }
@@ -302,10 +311,8 @@ struct ModelsView: View {
                         .help(info.speed())
                     }
                 }
-                if let live, let version = studio.preferredVersion(for: live),
-                   let preset = SizePreset.largestFitting(live, precision: version.precision) {
-                    let variant = live.selectablePrecisions.count > 1 ? " · \(InstalledPrecision.label(version.precision))" : ""
-                    fact("On this Mac", "Up to \(preset.name) (\(preset.width) × \(preset.height))\(variant)")
+                if let live, let preset = SizePreset.largestFitting(live) {
+                    fact("On this Mac", "Up to \(preset.name) (\(preset.width) × \(preset.height))")
                         .help("Estimated from the running Engine’s memory budget. The Engine checks each request.")
                 }
                 if let limit = model.promptLimit(reportedTokens: live?.maxPromptTokens) {
@@ -386,7 +393,7 @@ struct ModelsView: View {
 
     @ViewBuilder
     private func storage(_ row: StoreModel) -> some View {
-        let cache = row.fullQuality?.source == .cache
+        let cache = row.bf16?.source == .cache
         let originals = row.originalBytes ?? 0
         let partial = row.partialBytes ?? 0
         VStack(alignment: .leading, spacing: 2) {
@@ -411,9 +418,8 @@ struct ModelsView: View {
         let incomplete = row.availability == .incomplete
         let resume = (row.partialBytes ?? 0) > 0 || manager.resumePlan?.catalog == model
         return HStack {
-            if row.ready { Text("Full quality unavailable") }
             if !incomplete && !resume, let bytes = model.snapshotBytes {
-                Text("Full download · \(ModelStorageText.bytes(bytes))").foregroundStyle(.secondary)
+                Text("Download · \(ModelStorageText.bytes(bytes))").foregroundStyle(.secondary)
             }
             Spacer()
             Button(incomplete ? "Download Missing Files…" : resume ? "Resume…" : "Download…") { showPlan(.download(model), model: model) }
@@ -450,7 +456,7 @@ struct ModelsView: View {
     }
 
     private func confirmRemoval(_ row: StoreModel, _ version: InstalledPrecision) {
-        removal = .store(row, .precision(version.precision), InstalledPrecision.label(version.precision),
+        removal = .store(row, .precision(version.precision), version.precision == "bf16" ? "the model" : InstalledPrecision.label(version.precision),
                          version.storeBytes, row.removalNotice, restart: needsRestart)
     }
 
@@ -481,17 +487,11 @@ struct ModelsView: View {
 
     @ViewBuilder
     private func modelActions(_ stored: StoreModel, cached: HuggingFaceCache.Repository?) -> some View {
-        if let first = stored.smallerVersions.first {
-            Button("Create smaller version…") {
-                showPlan(.smaller(stored), model: stored.catalog, precision: first)
-            }
-            if stored.totalBytes > 0 || cached != nil { Divider() }
-        }
         Group {
             if let size = stored.originalBytes, size > 0 {
                 Button("Remove Originals…") {
                     removal = .store(stored, .originals, "originals", size,
-                                     "Creating another version may require the originals again.", restart: needsRestart)
+                                     "Only the originals in the Resut store will be removed.", restart: needsRestart)
                 }
             }
             if let size = stored.partialBytes, size > 0 {
@@ -511,8 +511,8 @@ struct ModelsView: View {
         .disabled(studio.generating)
     }
 
-    private func showPlan(_ sheet: PlanSheet, model: CatalogModel, precision: String = "bf16") {
-        manager.choose(model, precision: precision)
+    private func showPlan(_ sheet: PlanSheet, model: CatalogModel) {
+        manager.choose(model)
         planSheet = sheet
         Task { await manager.prepare(using: studio) }
     }
@@ -529,16 +529,6 @@ struct ModelsView: View {
                     Button("Check Link") { Task { await manager.prepare(using: studio) } }
                         .disabled(changesBlocked || manager.source.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 }
-            }
-            if case .smaller(let row) = item {
-                Picker("Version", selection: Binding(get: { manager.precision }, set: { precision in
-                    manager.choose(row.catalog, precision: precision)
-                    Task { await manager.prepare(using: studio) }
-                })) {
-                    ForEach(row.smallerVersions, id: \.self) { Text(InstalledPrecision.label($0)).tag($0) }
-                }
-                .pickerStyle(.segmented)
-                .disabled(manager.planning)
             }
             if let error = manager.error { Text(error).foregroundStyle(.secondary).help(manager.errorDetail ?? error) }
             if let message = manager.message { Text(message).foregroundStyle(.secondary) }
@@ -579,14 +569,12 @@ struct ModelsView: View {
                     .keyboardShortcut(.cancelAction)
                 if let plan = manager.plan, manager.blockingDiagnostic(for: plan) == nil,
                    !plan.localOnly, !plan.alreadyReady(in: manager.inventory ?? []) {
-                    let restart = needsRestart && plan.createsSmallerVersion
-                    Button(plan.createsSmallerVersion ? (plan.transferBytes > 0 ? "Download and Create" : "Create") :
-                            plan.transferBytes > 0 ? "Download" : "Finish Download") {
+                    Button(plan.transferBytes > 0 ? "Download" : "Finish Download") {
                         planSheet = nil
-                        manager.begin(.download(plan), using: studio, consent: restart)
+                        manager.begin(.download(plan), using: studio)
                     }
                     .keyboardShortcut(.defaultAction)
-                    .disabled(changesBlocked || !plan.hasSpace || (restart && blocksRestart && plan.transferBytes == 0))
+                    .disabled(changesBlocked || !plan.hasSpace)
                 }
             }
         }
@@ -597,34 +585,19 @@ struct ModelsView: View {
     private func planSummary(_ plan: ModelDownloadPlan, showModel: Bool) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             if showModel { LabeledContent("Model", value: plan.catalog.name) }
-            if plan.createsSmallerVersion {
-                let version = InstalledPrecision.label(manager.precision)
-                Text("The \(version) version uses less memory but may reduce image quality.")
-                LabeledContent("Version size", value: ModelStorageText.bytes(plan.conversionBytesNeeded))
-            } else {
-                Text("The files go into the shared Hugging Face cache.")
+            Text("The files go into the shared Hugging Face cache.")
+            LabeledContent("License", value: plan.licenseLabel)
+            LabeledContent("Download", value: ModelStorageText.bytes(plan.transferBytes))
+            if plan.cacheBytes > 0 { LabeledContent("From cache", value: ModelStorageText.bytes(plan.cacheBytes)) }
+            if plan.stagedBytes > 0 { LabeledContent("Already downloaded", value: ModelStorageText.bytes(plan.stagedBytes)) }
+            if let page = plan.catalog.modelPage {
+                Link("Review terms on Hugging Face", destination: page)
+                    .help("Revision \(plan.revision)")
+                    .accessibilityHint("Revision \(plan.revision)")
             }
-            if !plan.createsSmallerVersion || plan.transferBytes > 0 {
-                LabeledContent("License", value: plan.licenseLabel)
-                LabeledContent("Download", value: ModelStorageText.bytes(plan.transferBytes))
-                if plan.cacheBytes > 0 { LabeledContent("From cache", value: ModelStorageText.bytes(plan.cacheBytes)) }
-                if plan.stagedBytes > 0 { LabeledContent("Already downloaded", value: ModelStorageText.bytes(plan.stagedBytes)) }
-                if let page = plan.catalog.modelPage {
-                    Link("Review terms on Hugging Face", destination: page)
-                        .help("Revision \(plan.revision)")
-                        .accessibilityHint("Revision \(plan.revision)")
-                }
-            }
-            if plan.requiredFreeBytes != plan.conversionBytesNeeded || !plan.createsSmallerVersion {
-                LabeledContent("Space needed", value: ModelStorageText.bytes(plan.requiredFreeBytes))
-            }
+            LabeledContent("Space needed", value: ModelStorageText.bytes(plan.requiredFreeBytes))
             LabeledContent("Free space", value: ModelStorageText.bytes(plan.freeBytes))
             if !plan.hasSpace { Text("Free more space and check again.").foregroundStyle(.orange) }
-            if needsRestart && plan.createsSmallerVersion {
-                Text(blocksRestart && plan.transferBytes == 0 ? "Wait for the Engine to finish before continuing." :
-                     "Studio will stop the Engine when it’s idle and restart it after creating the smaller version.")
-                    .foregroundStyle(.secondary)
-            }
         }
     }
 

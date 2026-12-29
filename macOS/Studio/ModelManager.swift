@@ -24,7 +24,6 @@ final class ModelManager {
     var source = "" {
         didSet { if source != oldValue { invalidatePlan() } }
     }
-    private(set) var precision = "bf16"
     private(set) var plan: ModelDownloadPlan?
     private(set) var resumePlan: ModelDownloadPlan?
     private(set) var awaitingStop: Change?
@@ -83,9 +82,8 @@ final class ModelManager {
         return issue
     }
 
-    func choose(_ model: CatalogModel?, precision: String = "bf16") {
+    func choose(_ model: CatalogModel?) {
         source = model?.model ?? ""
-        self.precision = precision
         invalidatePlan()
     }
 
@@ -176,11 +174,11 @@ final class ModelManager {
     // shared availability changes or the user explicitly refreshes Models.
     func recheck(using studio: StudioModel) async {
         let before = inventory?.map(\.availability)
-        let sources = inventory?.map { $0.fullQuality?.source }
+        let sources = inventory?.map { $0.bf16?.source }
         checkStore(using: studio)
         await waitForInventory()
         guard windowVisible, inventoryCheck == .idle,
-              before != inventory?.map(\.availability) || sources != inventory?.map({ $0.fullQuality?.source }) else { return }
+              before != inventory?.map(\.availability) || sources != inventory?.map({ $0.bf16?.source }) else { return }
         await refresh(using: studio, check: false)
     }
 
@@ -238,7 +236,6 @@ final class ModelManager {
 
     func prepare(using studio: StudioModel) async {
         guard !locksConfiguration, let client = studio.client else { return }
-        let requested = [precision]
         let input = source.trimmingCharacters(in: .whitespacesAndNewlines)
         invalidatePlan()
         planning = true
@@ -247,13 +244,13 @@ final class ModelManager {
         checkCancellation = cancellation
         defer { planning = false; checkCancellation = nil; planProgress = nil }
         do {
-            let prepared = try await client.modelDownloadPlan(source: input, precisions: requested, cancellation: cancellation) { [weak self] event in
+            let prepared = try await client.modelDownloadPlan(source: input, cancellation: cancellation) { [weak self] event in
                 await self?.receivePlan(event)
             }
             guard !cancellation.isRequested else { throw CancellationError() }
             // Files may have arrived after the window opened. Recheck a local
             // BF16 plan before offering to finish an interrupted download.
-            if !prepared.createsSmallerVersion, prepared.transferBytes == 0,
+            if prepared.transferBytes == 0,
                !prepared.alreadyReady(in: inventory ?? []) {
                 await recheck(using: studio)
             }
@@ -359,29 +356,19 @@ final class ModelManager {
             checkingIdle = false
         }
 
-        func download(_ plan: ModelDownloadPlan, offline: Bool = false) async throws {
-            guard let cancellation, !cancellation.isRequested else { throw CancellationError() }
-            activity = plan.createsSmallerVersion ? "Preparing smaller version…" : "Preparing download…"
-            try await client.downloadModel(plan, offline: offline, cancellation: cancellation) { [weak self] event in
-                await self?.receive(event)
-            }
-        }
-
         do {
             switch change {
             case .download(let plan):
-                if consent && (resolvingStop || plan.transferBytes == 0) { try await stopIfNeeded() }
-                do {
-                    try await download(plan, offline: resolvingStop)
-                } catch where consent && !maintenance && Self.structured(error)?.context.resource == "daemon_running" {
-                    // A transfer can run while the Engine serves images. Publish the verified
-                    // download offline once the user-authorized stop is safe.
-                    try await stopIfNeeded()
-                    try await download(plan, offline: true)
+                // Continue offline if the Engine requested a stop and the user authorized it.
+                if resolvingStop { try await stopIfNeeded() }
+                guard let cancellation, !cancellation.isRequested else { throw CancellationError() }
+                activity = "Preparing download…"
+                try await client.downloadModel(plan, offline: resolvingStop, cancellation: cancellation) { [weak self] event in
+                    await self?.receive(event)
                 }
                 resumePlan = nil
                 self.plan = nil
-                message = plan.createsSmallerVersion ? "Smaller version created." : "Download completed."
+                message = "Download completed."
             case .remove(let model, let removal):
                 if consent { try await stopIfNeeded() }
                 activity = "Removing model files…"
@@ -389,7 +376,7 @@ final class ModelManager {
                     await self?.receive(event)
                 }
                 removedFiles = true
-                message = "Resut files removed. Checking available versions…"
+                message = "Resut files removed. Checking availability…"
             }
         } catch {
             errorDetail = Self.structured(error)?.message ?? error.localizedDescription

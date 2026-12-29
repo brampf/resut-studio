@@ -8,7 +8,6 @@ public struct Preferences {
 
     private static let revision = 2
     private static let key = "studioPreferences"
-    private static let precisionKey = "modelPrecisions"
     private let defaults: UserDefaults
 
     public init(defaults: UserDefaults = .standard) {
@@ -36,15 +35,6 @@ public struct Preferences {
         if !engine.cliPath.isEmpty { _ = try engine.selectionURL() }
         _ = try engine.environment()
         try store(normalized(engine))
-    }
-
-    public func modelPrecisions() -> [String: String] {
-        guard let data = defaults.data(forKey: Self.precisionKey) else { return [:] }
-        return (try? JSONDecoder().decode([String: String].self, from: data)) ?? [:]
-    }
-
-    public func saveModelPrecisions(_ values: [String: String]) {
-        if let data = try? JSONEncoder().encode(values) { defaults.set(data, forKey: Self.precisionKey) }
     }
 
     private func normalized(_ engine: EngineConfiguration) -> EngineConfiguration {

@@ -1,5 +1,8 @@
 # 0009 Use verified cached models directly
 
+[ADR 0011](0011-full-models-only.md) supersedes this ADR’s guidance on
+creating and selecting smaller versions and recalling their history.
+
 The owner’s 2026-12-20 decision for S13 supersedes the acquisition,
 readiness and ownership rules of [ADR 0008](0008-model-management.md)
 and the S12 local import flow. UI-014–016, NFR-005 and REL-013 apply.

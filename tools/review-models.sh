@@ -2,7 +2,7 @@
 # Launch only the UI Testing build with a fresh mock CLI and isolated review profile.
 set -eu
 cd "$(dirname "$0")/.."
-scene=${1:?Supply a Models scene from docs/validation/S14-model-info.md or S13-cached-models.md}
+scene=${1:?Supply a review scene from PLAN.md or the validation records}
 appearance=${2:-light}
 frame=${3:-default}
 case "$scene" in
@@ -11,8 +11,9 @@ case "$scene" in
   models-info|models-info-stopped|models-info-small|models-info-menu|\
   models-cache|models-missing|models-terms|models-link|models-incomplete|models-conflict|\
   models-repair-plan|models-unreadable|models-checking|models-verifying|\
-  models-owned|models-mixed|models-packed|models-smaller|models-plan|models-downloading|\
-  models-resume|models-legacy|models-legacy-main|models-loading|models-unloading|models-trash|models-remove|disappearing|flux3-picker) ;;
+  models-owned|models-mixed|models-packed|models-leftovers|models-plan|models-downloading|\
+  models-resume|models-legacy|models-legacy-main|models-loading|models-unloading|models-trash|models-remove|disappearing|flux3-picker|\
+  full-model-picker|history-reduced) ;;
   *) echo "Unknown review scene" >&2; exit 2 ;;
 esac
 case "$appearance" in light|dark) ;; *) exit 2 ;; esac
@@ -29,7 +30,28 @@ cp -R tests/fixtures/engine/v1/fixtures "$profile/data/fixtures"
 cp "$products/ResutStudioMockCLI" "$profile/mock-engine/resut"
 cp "$profile/mock-engine/resut" "$profile/mock-engine/resutd"
 : > "$profile/mock-engine/mlx.metallib"
-printf '%s\n' "$scene" > "$profile/data/scenario"
+case "$scene" in
+  full-model-picker|history-reduced) printf '%s\n' models-mixed > "$profile/data/scenario" ;;
+  *) printf '%s\n' "$scene" > "$profile/data/scenario" ;;
+esac
+if [ "$scene" = history-reduced ]; then
+  cat > "$profile/prompt-history.json" <<'JSON'
+{
+  "revision": 2,
+  "entries": [{
+    "id": "21A81325-2A13-41D6-B994-182713676B70",
+    "prompt": "A red fox sitting in fresh snow at sunrise, soft light",
+    "modelID": "black-forest-labs/FLUX.2-klein-4B@e7b7dc27f91deacad38e78976d1f2b499d76a294",
+    "width": 768,
+    "height": 512,
+    "steps": 4,
+    "seed": "000000000000002a",
+    "lockSeed": false,
+    "precision": "u8"
+  }]
+}
+JSON
+fi
 case "$scene" in
   models-qwen|models-info|models-info-small|models-info-menu) : > "$profile/data/running" ;;
 esac

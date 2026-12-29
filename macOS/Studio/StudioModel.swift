@@ -11,7 +11,6 @@ final class StudioModel {
     private let preferences: Preferences
     let models = ModelManager()
     private var reviewRoot: URL?
-    private var preferredPrecisions: [String: String] = [:]
     private var modelMaintenance = false
     private var session: Session?
     private var historyStore: PromptHistory?
@@ -90,6 +89,16 @@ final class StudioModel {
     }
 
     func populateReviewScene() async {
+        if reviewScene == "full-model-picker" || reviewScene == "history-reduced" {
+            await models.waitForInventory()
+            if reviewScene == "full-model-picker" {
+                prompt = "A red fox sitting in fresh snow at sunrise, soft light"
+                reviewModelPicker = true
+            } else if let entry = history.first {
+                await selectHistory(entry.id)
+            }
+            return
+        }
         if reviewScene == "models-checking" {
             prompt = "A red fox sitting in fresh snow at sunrise, soft light"
             return
@@ -246,23 +255,6 @@ final class StudioModel {
         models.checkStore(using: self)
     }
 
-    func preferredVersion(for model: ModelCapability) -> InstalledPrecision? {
-        model.conversion(precision: preferredPrecisions[model.id]) ?? model.conversion()
-    }
-
-    var selectedPrecision: String? {
-        get {
-            guard let model = selectedModel else { return nil }
-            return preferredVersion(for: model)?.precision
-        }
-        set {
-            guard let model = selectedModel, let newValue,
-                  model.selectablePrecisions.contains(where: { $0.precision == newValue }) else { return }
-            modelNotice = nil
-            preferredPrecisions[model.id] = newValue
-            preferences.saveModelPrecisions(preferredPrecisions)
-        }
-    }
     private var hasPrompt: Bool { !prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
 
     var canGenerate: Bool {
@@ -298,7 +290,6 @@ final class StudioModel {
         preferences = Preferences()
         #endif
         do {
-            preferredPrecisions = preferences.modelPrecisions()
             let root: URL
             if let reviewProfile {
                 root = URL(fileURLWithPath: reviewProfile, isDirectory: true)
@@ -578,7 +569,6 @@ final class StudioModel {
         let inputGuidance = settings.guidance
         let locked = settings.lockSeed
         let inputSeed = locked ? settings.seed.lowercased() : GenerationRequest.randomSeed()
-        let precision = selectedPrecision
         let launch = GenerationLaunch()
         modelNotice = nil
         sizeNotice = nil
@@ -624,7 +614,7 @@ final class StudioModel {
                 model: serving, prompt: inputPrompt, width: integer(inputWidth, label: "width"),
                 height: integer(inputHeight, label: "height"), seed: inputSeed,
                 steps: serving.steps == nil || serving.fixedSteps != nil || inputSteps.isEmpty ? nil : integer(inputSteps, label: "step count"),
-                guidance: serving.guidance == nil || inputGuidance.isEmpty ? nil : decimal(inputGuidance), precision: precision
+                guidance: serving.guidance == nil || inputGuidance.isEmpty ? nil : decimal(inputGuidance)
             )
             let reproduction = try client.reproduction(of: request)
             if !cancelling { message = "Submitting…" }
@@ -757,7 +747,9 @@ final class StudioModel {
             if let job = restored?.job {
                 result = job.result
                 measurements = job.outcome?.measurements
-                reproduction = try client.reproduction(of: job.request)
+                if job.request.parameters.precision == "bf16" {
+                    reproduction = try client.reproduction(of: job.request)
+                }
             }
             guard let restoredOutput = restored?.output else {
                 historyImageState = .pruned
@@ -792,7 +784,10 @@ final class StudioModel {
     }
 
     func useDisplayedSettings() {
-        if let selectedHistory { restore(selectedHistory) }
+        if let selectedHistory {
+            restore(selectedHistory)
+            if let precision = selectedHistory.precision, precision != "bf16" { return }
+        }
         guard let effective else { return }
         prompt = displayedPrompt
         let id = "\(effective.model)@\(effective.revision)"
@@ -801,7 +796,6 @@ final class StudioModel {
             return
         }
         modelID = id
-        if let displayedPrecision { selectedPrecision = displayedPrecision }
         var values = settings
         values.width = String(effective.width)
         values.height = String(effective.height)
@@ -914,15 +908,16 @@ final class StudioModel {
             return
         }
         modelID = restored.model.id
-        if let precision = restored.precision { selectedPrecision = precision }
         settings = restored.settings
-        showRestorationChanges(restored.skipped, model: restored.model)
+        showRestorationChanges(restored.skipped, model: restored.model, notice: restored.notice)
     }
 
-    private func showRestorationChanges(_ changed: [String], model: ModelCapability) {
+    private func showRestorationChanges(_ changed: [String], model: ModelCapability, notice: String? = nil) {
         sizeNotice = changed.contains("size") ? "Adjusted the size to \(settings.width) × \(settings.height) for \(model.name)." : nil
         let skipped = changed.filter { $0 != "size" }
-        historyRestoreNotice = skipped.isEmpty ? nil : "Could not restore: \(skipped.joined(separator: ", "))."
+        let changes = skipped.isEmpty ? nil : "Could not restore \(skipped.joined(separator: ", "))."
+        let messages = [notice, changes].compactMap { $0 }
+        historyRestoreNotice = messages.isEmpty ? nil : messages.joined(separator: " ")
     }
 
     func deleteHistoryEntry(_ id: PromptHistoryEntry.ID) {
@@ -954,11 +949,9 @@ final class StudioModel {
     private func publishModels(_ latest: ModelInventoryUpdates.Snapshot) {
         let (live, rows) = latest
         let wasStopped = capabilities == nil
-        let previousID = modelID
-        let previous = selectedPrecision
         capabilities = live
         models.receive(rows)
-        let selection = ModelSelection(previousID: modelID, previousPrecision: previous, models: availableModels)
+        let selection = ModelSelection(previousID: modelID, models: availableModels)
         if let model = selectedModel, wasStopped, live != nil {
             var values = settings
             let changed = values.reconcile(with: model, live: true)
@@ -966,9 +959,6 @@ final class StudioModel {
             if !changed.isEmpty { showRestorationChanges(changed, model: model) }
         }
         modelID = selection.id
-        if selection.id == previousID, let precision = selection.precision, precision != selectedPrecision {
-            selectedPrecision = precision
-        }
         if let notice = selection.notice { modelNotice = notice }
     }
 

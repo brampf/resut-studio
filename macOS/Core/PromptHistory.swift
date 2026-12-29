@@ -36,13 +36,18 @@ public struct PromptHistoryEntry: Codable, Identifiable, Sendable {
     }
 
     public func restoredSettings(in models: [ModelCapability], live: Bool)
-        -> (model: ModelCapability, settings: ModelSettings, precision: String?, skipped: [String])? {
+        -> (model: ModelCapability, settings: ModelSettings, notice: String?, skipped: [String])? {
         guard let model = models.first(where: { $0.id == modelID && $0.canGenerate }) else { return nil }
         var values = ModelSettings(self)
-        var skipped = values.reconcile(with: model, live: live)
-        let selected = precision.flatMap { model.conversion(precision: $0)?.precision }
-        if precision != nil && selected == nil { skipped.append("precision") }
-        return (model, values, selected, skipped)
+        let notice: String?
+        if let precision, precision != "bf16" {
+            values.lockSeed = true
+            notice = "This image used the \(InstalledPrecision.label(precision)) version. Studio now uses the full model, so the result can differ."
+        } else {
+            notice = nil
+        }
+        let skipped = values.reconcile(with: model, live: live)
+        return (model, values, notice, skipped)
     }
 
     public var modelName: String {
