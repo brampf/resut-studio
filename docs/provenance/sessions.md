@@ -439,3 +439,12 @@ ff78a129a73905fcdea3cdbb5ff1d76ed58841dff2a9f058402dc2fafd420f4f  version JSON
   third-party target source or research corpus read. No exposure reported.
 - Verification used isolated mock data. See [PLAN](../../PLAN.md#s16--full-models-only)
   for results and review scenes.
+
+## 2026-12-29 · S16 review follow-up
+
+- Continued in the IMPLEMENTATION role. Used Claude’s findings on `c9507c0`,
+  the owner’s E7 and Benchmark decision as relayed by Claude, and the
+  revision 1 leftover row supplied in the review. Added a synthetic mock
+  scenario for stopped and running inventory and private removal.
+- No new Engine implementation or third-party source, research corpus or
+  research handoff. No exposure reported.

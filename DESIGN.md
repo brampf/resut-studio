@@ -212,8 +212,8 @@ The owner approved BF16-only Studio generation on 2026-12-29. Use one flat
 list of ready model names and show the selected name in the prompt bar.
 Models displays each private version’s size and **Remove…**. Label reduced
 versions **8-bit** or **4-bit** and explain that Studio no longer uses them.
-If BF16 is missing, show **Not downloaded** and the normal download or
+If the full model is missing, show **Not downloaded** and the normal download or
 publisher setup alongside any private files. **On this Mac** shows the
 BF16 size estimate. History details show the recorded precision. When
 recalling a reduced-precision entry, restore the seed and show a notice
-above the prompt that using BF16 can give a different image.
+above the prompt that using the full model can give a different image.

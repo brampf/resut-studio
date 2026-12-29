@@ -309,6 +309,14 @@ private struct MockCLI {
                 let versions = scenario == "models-owned" ? "bf16,u8,u4" : "u8"
                 try versions.write(to: store.appending(path: "installed"), atomically: true, encoding: .utf8)
             }
+            if scenario == "models-leftovers" {
+                try publishSnapshot(zImage, zRevision)
+                for (model, precision) in [(klein, "u8"), (zImage, "u4")] {
+                    let store = try privateStore(model)
+                    try files.createDirectory(at: store, withIntermediateDirectories: true)
+                    try precision.write(to: store.appending(path: "installed"), atomically: true, encoding: .utf8)
+                }
+            }
             try Data().write(to: state("seeded"))
         } else if scenario == "disappearing", try cached(klein, kleinRevision) {
             try files.removeItem(at: asset(klein, kleinRevision))
@@ -416,23 +424,27 @@ private struct MockCLI {
     private func storeModel(_ name: String, _ revision: String) throws -> Object {
         let store = try privateStore(name)
         let owned = try installedPrecisions(name)
+        let residency = name == klein && ["models-loading", "models-unloading"].contains(scenario)
+            ? String(scenario.dropFirst("models-".count)) : "available"
         var versions = owned.map { precision in
-            ["precision": precision, "profile": precision == "bf16" ? "reference" : "optimized",
-             "state": "available", "source": "engine_store", "store_bytes": precision == "u4" ? 48 : 64] as Object
+            let leftover = scenario == "models-leftovers" && precision != "bf16"
+            return ["precision": precision, "profile": precision == "bf16" ? "reference" : "optimized",
+                    "state": leftover ? "error" : residency, "source": "engine_store",
+                    "store_bytes": leftover ? 128 : (precision == "u4" ? 48 : 64)] as Object
         }
         let shared = try !owned.contains("bf16") && cached(name, revision)
         if shared {
-            versions.append(["precision": "bf16", "profile": "reference", "state": "available",
+            versions.append(["precision": "bf16", "profile": "reference", "state": residency,
                              "source": "hugging_face_cache", "store_bytes": 0])
         }
         let conflict = try conflictingFileExists()
         let broken = (name == qwen && scenario == "models-qwen-incomplete") || name == klein && (conflict || ["models-incomplete", "models-repair-plan", "models-unreadable"].contains(scenario))
-        let residency = name == klein && ["models-loading", "models-unloading"].contains(scenario)
-            ? String(scenario.dropFirst("models-".count)) : "available"
-        for index in versions.indices { versions[index]["state"] = residency }
+        let modelState = if versions.isEmpty { broken ? "error" : "absent" }
+            else if versions.allSatisfy({ $0["state"] as? String == "error" }) { "error" }
+            else { residency }
         let partial = files.fileExists(atPath: store.appending(path: "staged-complete").path) ? 32 :
             files.fileExists(atPath: store.appending(path: "partial").path) ? 16 : 0
-        var row: Object = ["model": name, "revision": revision, "state": versions.isEmpty ? (broken ? "error" : "absent") : residency,
+        var row: Object = ["model": name, "revision": revision, "state": modelState,
                            "store_bytes": versions.reduce(0) { $0 + ($1["store_bytes"] as? Int ?? 0) },
                            "referenced": false, "installed_precisions": versions, "original_bytes": 0, "partial_bytes": partial]
         if name == qwen { row["license"] = qwenLicense }
@@ -746,14 +758,14 @@ private struct MockCLI {
                 var model = native
                 for (key, field) in row where key != "referenced" { model[key] = field }
                 var versions = try require(row["installed_precisions"] as? [Object])
-                for i in versions.indices {
+                for i in versions.indices where versions[i]["state"] as? String != "error" {
                     let bf16 = versions[i]["precision"] as? String == "bf16"
                     versions[i]["admissible_max_square"] = bf16 ? 2000 : 2048
                     if scenario == "models-info-small", row["model"] as? String == flux {
                         versions[i]["admissible_max_square"] = 1024
                     }
                 }
-                model["admissible_max_square"] = versions.first?["admissible_max_square"]
+                model["admissible_max_square"] = versions.first { $0["admissible_max_square"] != nil }?["admissible_max_square"]
                 model["installed_precisions"] = versions
                 model["profiles"] = Array(Set(versions.compactMap { $0["profile"] as? String })).sorted()
                 model["precision"] = versions.compactMap { $0["precision"] as? String }

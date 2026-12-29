@@ -253,6 +253,8 @@ public struct StoreModel: Codable, Identifiable, Sendable {
 
     public var availability: Availability {
         if ready { return .ready }
+        // Later Engines report legacy versions as errors. They remain removable,
+        // and a row containing only those versions needs the normal setup flow.
         if let installedPrecisions, !installedPrecisions.isEmpty,
            installedPrecisions.allSatisfy({ $0.precision != "bf16" }) { return .missing }
         switch state {
@@ -273,7 +275,7 @@ public struct StoreModel: Codable, Identifiable, Sendable {
     public var afterRemoval: String {
         if bf16?.source == .cache { return "\(catalog.name) is still ready from the shared Hugging Face cache." }
         if ready { return "\(catalog.name) is still ready in the Resut store." }
-        return "\(catalog.name) is no longer ready. Check its files in Models."
+        return "See Models to set up \(catalog.name)."
     }
 }
 

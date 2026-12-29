@@ -32,6 +32,10 @@ struct ModelsView: View {
 
         var title: String {
             switch self {
+            case .store(let model, .precision("bf16"), _, _, _, _):
+                "Remove \(model.catalog.name) from the Resut store?"
+            case .store(let model, .precision(let precision), _, _, _, _):
+                "Remove the \(InstalledPrecision.label(precision)) version of \(model.catalog.name)?"
             case .store(let model, _, let part, _, _, _): "Remove \(part) from \(model.catalog.name)?"
             case .cache(let repository): "Move \(repository.model) to the Trash?"
             }

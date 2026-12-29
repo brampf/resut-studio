@@ -600,7 +600,9 @@ final class ContractTests: XCTestCase {
             XCTAssertEqual(restored.settings.seed, "000000000000002a")
             XCTAssertTrue(restored.settings.lockSeed)
             XCTAssertTrue(restored.skipped.isEmpty)
-            XCTAssertTrue(try XCTUnwrap(restored.notice).contains("Studio will use BF16, so the image can differ."))
+            let label = precision == "u8" ? "8-bit" : "4-bit"
+            XCTAssertEqual(restored.notice,
+                           "This image used the \(label) version. Studio now uses the full model, so the result can differ.")
             let recalled = try GenerationRequest(model: restored.model, prompt: entry.prompt,
                                                  width: XCTUnwrap(Int(restored.settings.width)),
                                                  height: XCTUnwrap(Int(restored.settings.height)), seed: restored.settings.seed)

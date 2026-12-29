@@ -14,5 +14,12 @@ that the image can differ when its settings are recalled in BF16.
 
 Macs with little memory lose the lower-memory option in Studio. For
 FLUX.2 klein, the reference memory figures are about 14.1 GB in BF16,
-10.6 GB in 8-bit and 8.8 GB in 4-bit. The Engine CLI still offers those
-versions. Studio keeps decoding the existing Engine contract.
+10.6 GB in 8-bit and 8.8 GB in 4-bit. On 2026-12-29 the owner also
+approved removing reduced-precision generation and creation from the
+Engine (E7) and Benchmark. Engine 0.3 and 0.4 can still create these
+versions. Later Engines only list and remove them.
+
+Later Engines report the private leftovers with state `error` in
+`model list`, `model inspect` and `capabilities`. Studio keeps them
+visible for removal and bases readiness and repair on the full model.
+The Engine contract stays at revision 1.

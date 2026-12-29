@@ -11,7 +11,7 @@ case "$scene" in
   models-info|models-info-stopped|models-info-small|models-info-menu|\
   models-cache|models-missing|models-terms|models-link|models-incomplete|models-conflict|\
   models-repair-plan|models-unreadable|models-checking|models-verifying|\
-  models-owned|models-mixed|models-packed|models-plan|models-downloading|\
+  models-owned|models-mixed|models-packed|models-leftovers|models-plan|models-downloading|\
   models-resume|models-legacy|models-legacy-main|models-loading|models-unloading|models-trash|models-remove|disappearing|flux3-picker|\
   full-model-picker|history-reduced) ;;
   *) echo "Unknown review scene" >&2; exit 2 ;;

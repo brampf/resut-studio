@@ -604,20 +604,40 @@ final class StudioJourneys: XCTestCase {
         XCTAssertEqual(parameters["precision"] as? String, "bf16")
     }
 
-    func testReducedOnlyModelOffersDownloadAndKeepsPrivateRemoval() throws {
-        try launch(scenario: "models-packed", connected: true, review: true)
+    func testLaterEngineLeftoversOfferRemovalWithoutDiagnostics() throws {
+        try launch(scenario: "models-leftovers", connected: true, review: true)
         let models = modelsWindow
         let remove = models.buttons["Remove FLUX.2 klein 8-bit"]
+        let removeZImage = models.buttons["Remove Z-Image Turbo 4-bit"]
         let download = models.buttons["Download FLUX.2 klein"]
-        try wait("The missing BF16 model offers both download and private cleanup") {
-            remove.exists && remove.isEnabled && download.exists && download.isEnabled &&
-                self.staticText(in: models, containing: "Studio no longer uses this version.").exists
+        let missing = models.staticTexts["Not downloaded"].firstMatch
+        let ready = models.descendants(matching: .any)["Z-Image Turbo ready"].firstMatch
+        try wait("Stopped inventory shows downloads and private cleanup") {
+            remove.exists && remove.isEnabled && removeZImage.exists && removeZImage.isEnabled &&
+                download.exists && download.isEnabled && missing.exists && ready.exists
         }
-        remove.click()
+        let size = ByteCountFormatter.string(fromByteCount: 128, countStyle: .file)
+        XCTAssertTrue(staticText(in: models, containing: "Resut store · \(size)").exists)
+
+        try engineCommand("Start Engine")
+        try wait("Live inventory shows the same availability and cleanup, plus an estimate") {
+            remove.exists && remove.isEnabled && removeZImage.exists && removeZImage.isEnabled &&
+                download.exists && download.isEnabled && missing.exists && ready.exists &&
+                self.modelFact("On this Mac").exists
+        }
+        XCTAssertFalse(models.buttons["Download Z-Image Turbo"].exists)
+        XCTAssertFalse(staticText(in: models, containing: "Can’t be read").exists)
+        XCTAssertFalse(staticText(in: models, containing: "Refresh to check").exists)
+        try control(remove, in: models).click()
         let panel = panel(containingButton: "Remove")
         try wait("Private removal asks for confirmation") { panel.buttons["Remove"].isHittable }
+        XCTAssertTrue(staticText(in: panel, containing: "Remove the 8-bit version of FLUX.2 klein?").exists)
         panel.buttons["Remove"].click()
-        try wait("The model still needs downloading after cleanup") { !remove.exists && download.isEnabled }
+        try wait("The model still needs downloading after cleanup") { !remove.exists && download.exists && download.isEnabled }
+        let log = try String(contentsOf: mockData.appending(path: "commands"), encoding: .utf8)
+        XCTAssertTrue(log.contains("model list"))
+        XCTAssertTrue(log.contains("capabilities --json"))
+        XCTAssertFalse(log.contains("model inspect"))
     }
 
     func testPrivateRemovalKeepsSharedSnapshot() throws {
@@ -826,6 +846,9 @@ final class StudioJourneys: XCTestCase {
         try files.createDirectory(at: mockData, withIntermediateDirectories: false)
         let resources = try XCTUnwrap(Bundle(for: Self.self).resourceURL)
         try files.copyItem(at: resources.appending(path: "fixtures"), to: mockData.appending(path: "fixtures"))
+        if value == "models-leftovers" {
+            try Data().write(to: mockData.appending(path: "record-commands"))
+        }
         if value == "models-qwen" || value == "qwen-ready" {
             try Data().write(to: mockData.appending(path: "running"))
         }

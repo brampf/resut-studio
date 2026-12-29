@@ -24,7 +24,7 @@ The user decisions at the end only block the milestones named there.
   residency. S11 also honors the optional hard pixel cap. Studio marks otherwise
   valid sizes above the admissible square area as a memory advisory and handles
   `resource_refused` as a normal outcome. E1 stays an optional improvement.
-- A model store can hold multiple installed precisions after E4: BF16
+- E4 allowed a store to hold multiple precisions in Engine 0.3 and 0.4: BF16
   (`reference`/`bf16`), 8-bit (`optimized`/`u8`) and 4-bit (`optimized`/`u4`).
   S16 uses the profile and limits supplied for BF16 and lists private files
   for removal. Choosing a store stays the advanced environment setting.
@@ -814,23 +814,27 @@ does not depend on Engine internals for any of them.
   · **Candidate** `c9507c0`.
 - **Decision** The owner approved the UI-014 and UI-015 amendments on
   2026-12-29 (“Ja, entfernen”). [ADR 0011](docs/adr/0011-full-models-only.md)
-  records BF16-only generation and the memory tradeoff. The Engine still
-  supports smaller versions.
+  records BF16-only generation, the memory tradeoff and the owner’s
+  follow-up decision for the Engine (E7) and Benchmark. Engine 0.3 and
+  0.4 can still create smaller versions. Later Engines only list and remove them.
 - **Acceptance** Mixed and reduced-only mock inventory, explicit BF16
   requests with its memory limits, targeted private removal, history
-  recall and legacy saved choices. Download, resume, shared-cache protection
-  and required stop consent follow the existing flows.
+  recall and legacy saved choices. Later Engine error-state leftovers keep
+  their removal actions without triggering cache diagnostics. Download,
+  resume, shared-cache protection and required stop consent follow the
+  existing flows.
 - **Checks** Contract tier, all 44 retained fixture and schema digests
-  matched. CPU tier, direct XCTest reported 96 tests, 94 passed, two
+  matched. CPU tier, direct XCTest reported 97 tests, 95 passed, two
   real-Engine opt-ins skipped, zero failures. Build tier, both schemes
   passed `build-for-testing` with Xcode 27.3 (27C47), arm64 and `-jobs 6`.
   The ordinary `xcodebuild test` hit the sandboxed macro loader. With the
   [S4 in-process flags](docs/validation/S4-source-engine.md#commands), it
   built but the sandbox denied `com.apple.testmanagerd.control`. Ran the
   Core bundle via the [direct XCTest route](docs/validation/S6-qualification.md#checks-run).
-- **Review limits** UI journeys compiled. UI automation, screenshot
-  inspection, GPU and live Engine checks remain open for review. The
-  implementation checks used isolated mock data.
+- **Review** Claude passed code review, unit tests and screenshots on
+  `c9507c0` and requested the E7 follow-up and wording fixes. The updated
+  UI journeys compiled. UI automation and screenshots of the follow-up
+  were outside the implementation run, which used isolated mock data.
 
 ### S16 DEBUG review scenes
 
@@ -841,6 +845,7 @@ Use `dark` in place of `light` for the other appearance.
 ```sh
 sh tools/review-models.sh full-model-picker light
 sh tools/review-models.sh models-packed light
+sh tools/review-models.sh models-leftovers light
 sh tools/review-models.sh models-owned light
 sh tools/review-models.sh models-info light
 sh tools/review-models.sh models-remove light
@@ -848,8 +853,9 @@ sh tools/review-models.sh history-reduced light
 ```
 
 These open the flat picker, a reduced-only model with setup and removal,
-all three private versions, the live size estimate, the targeted removal
-alert and an older history entry with the recall notice and Details.
+later Engine leftovers with and without a ready full model, all three
+private versions, the live size estimate, the targeted removal alert and
+an older history entry with the recall notice and Details.
 
 ## Decisions for the user
 

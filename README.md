@@ -77,7 +77,7 @@ OS and hardware coverage are listed in the
 Open **Manage Models…** or press Command-Shift-M. **Ready** means you can
 choose the model in the prompt bar right away. The Engine verifies the exact
 revision and reads complete snapshots directly from the shared Hugging Face
-cache. No second copy is needed. Studio also uses existing BF16 versions in the private Resut store.
+cache. No second copy is needed. Studio also uses existing full models in the private Resut store.
 
 Models lists the Engine’s supported models. Each entry gives a prompt
 limit, image-use summary and license link for the tested release. Read
@@ -111,7 +111,7 @@ memory or unloading it leaves it **Ready**. If the selected model
 disappears during creation, Studio waits until the job ends before changing
 the selection and telling you what changed.
 
-- **Not downloaded** means BF16 isn’t available on this Mac, including when you have only an 8-bit or 4-bit copy.
+- **Not downloaded** means you need the full model, even if you have an older 8-bit or 4-bit copy.
 - For **Incomplete**, choose **Download Missing Files…** if offered. The
   plan shows how much remains. If a file conflicts with the required version,
   the Engine cannot replace it. Review **Move to Trash…** and its warning
@@ -154,8 +154,8 @@ the selection and telling you what changed.
 Models shows shared sizes by supported model. **Settings → Storage**
 shows the cache location and the size of the whole shared cache across apps.
 **Remove…** deletes a private version. Models lists existing 8-bit and
-4-bit versions with their sizes so you can reclaim their space. The Engine
-CLI still offers these lower-memory versions.
+4-bit versions with their sizes so you can reclaim their space. Engine 0.3
+and 0.4 can still create these versions. Later Engines only list and remove them.
 The **More** menu also offers removal of private originals, partial downloads or
 all Resut files for that model. When a change needs a restart, Studio asks
 first, checks the Engine is idle and restarts it afterward. Studio checks
@@ -224,9 +224,9 @@ Studio shows the saved preview when available. Delete a selected entry
 or choose **History → Clear History…**. Prompts and small previews stay
 in a private file in the app’s Application Support folder. Details keeps
 the recorded precision of older images. Recalling an 8-bit or 4-bit entry
-restores its settings and seed for BF16 and warns that the image can differ.
+restores its settings and seed for the full model and warns that the image can differ.
 
-For BF16 images, in **Details → Reproduce**, choose **Copy Command** or **Copy Request**.
+For images made with the full model, in **Details → Reproduce**, choose **Copy Command** or **Copy Request**.
 Review the command before running it with the same Engine build and model
 revision. It includes the selected executable, submitted request and
 explicit environment overrides. To check a built executable from a terminal:

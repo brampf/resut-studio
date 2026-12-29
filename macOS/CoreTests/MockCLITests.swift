@@ -914,7 +914,7 @@ final class MockCLITests: XCTestCase {
         try await client.removeModel(model, removal: .precision("u8"))
         let empty = try await client.models()
         XCTAssertEqual(empty.first?.availability, .missing)
-        XCTAssertTrue(try XCTUnwrap(empty.first).afterRemoval.contains("no longer ready"))
+        XCTAssertTrue(try XCTUnwrap(empty.first).afterRemoval.contains("set up"))
     }
 
     func testLocalBF16DownloadPlanRequiresRecheckOnCacheLoss() async throws {
@@ -931,6 +931,52 @@ final class MockCLITests: XCTestCase {
             try await client.downloadModel(plan, cancellation: .init()) { _ in }
             XCTFail("A local plan must never turn into an implicit download.")
         } catch EngineFailure.modelFilesChanged {}
+    }
+
+    func testErrorStateLeftoversStayRemovableInStoppedAndLiveInventory() async throws {
+        let harness = try Harness("models-leftovers")
+        defer { harness.remove() }
+        let client = harness.client
+        let klein = legacyModels[0]
+        let zImage = legacyModels[1]
+
+        func check(_ row: StoreModel, precision: String, availability: StoreModel.Availability) throws {
+            XCTAssertEqual(row.availability, availability)
+            XCTAssertEqual(row.totalBytes, 128)
+            XCTAssertEqual(row.privateVersions.count, 1)
+            let leftover = try XCTUnwrap(row.privateVersions.first)
+            XCTAssertEqual(leftover.source, .store)
+            XCTAssertEqual(leftover.profile, "optimized")
+            XCTAssertEqual(leftover.precision, precision)
+            XCTAssertEqual(leftover.state, "error")
+            XCTAssertEqual(leftover.storeBytes, 128)
+            XCTAssertFalse(leftover.usable)
+        }
+
+        for running in [false, true] {
+            if running { _ = try await client.start() }
+            let inventory = try await client.modelInventory()
+            XCTAssertEqual(inventory.status.state, running ? .ready : .stopped)
+            let missing = try XCTUnwrap(inventory.rows.first { $0.catalog == klein })
+            let ready = try XCTUnwrap(inventory.rows.first { $0.catalog == zImage })
+            XCTAssertEqual(missing.state, "error")
+            try check(missing, precision: "u8", availability: .missing)
+            try check(ready, precision: "u4", availability: .ready)
+            XCTAssertEqual(ready.bf16?.source, .cache)
+            XCTAssertFalse(inventory.rows.contains { $0.availability == .incomplete })
+            let models = inventory.capabilities?.models ?? inventory.rows.map(ModelCapability.whileStopped)
+            XCTAssertEqual(models.filter(\.canGenerate).map(\.id), [zImage.id])
+            try check(await client.inspectModel(klein), precision: "u8", availability: .missing)
+            try check(await client.inspectModel(zImage), precision: "u4", availability: .ready)
+        }
+
+        _ = try await client.stop()
+        try await client.removeModel(klein, removal: .precision("u8"))
+        try await client.removeModel(zImage, removal: .precision("u4"))
+        let cleaned = try await client.models()
+        XCTAssertEqual(cleaned.first { $0.catalog == klein }?.availability, .missing)
+        XCTAssertEqual(cleaned.first { $0.catalog == zImage }?.bf16?.source, .cache)
+        XCTAssertTrue(cleaned.allSatisfy { $0.privateVersions.isEmpty && $0.totalBytes == 0 })
     }
 
     func testSavedU8PreferenceKeepsTheModelWithBF16AndFallsBackWithoutIt() async throws {

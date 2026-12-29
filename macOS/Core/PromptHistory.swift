@@ -42,7 +42,7 @@ public struct PromptHistoryEntry: Codable, Identifiable, Sendable {
         let notice: String?
         if let precision, precision != "bf16" {
             values.lockSeed = true
-            notice = "This image used the \(InstalledPrecision.label(precision)) version. Studio will use BF16, so the image can differ."
+            notice = "This image used the \(InstalledPrecision.label(precision)) version. Studio now uses the full model, so the result can differ."
         } else {
             notice = nil
         }
