@@ -10,7 +10,7 @@ to finish its first-launch setup. Studio needs no developer account or
 package downloads. Build the Engine separately. Studio can use verified
 models directly from your Hugging Face cache.
 
-Once 0.3.0 is published, use these commands to clone the tagged source.
+Clone the tagged source.
 
 ```sh
 git clone --branch v0.3.0 https://github.com/brampf/resut-studio.git
