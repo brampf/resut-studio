@@ -26,8 +26,8 @@ model. A visible Models window also refreshes cache accounting when
 availability changes. A full refresh asks for pinned inspection details
 on error rows. Only the Engine decides whether a pin is usable.
 
-The precision states `available`, `loading`, `resident` and `unloading` all
-mean **Ready**. Only an actual inventory check can show verification.
+For BF16, the states `available`, `loading`, `resident` and `unloading`
+all mean **Ready**. Only an actual inventory check can show verification.
 During creation, keep the current picker data and retain the latest
 inventory reply, including the creation preflight. Use the live preflight
 for the exact request. Publish the retained reply after success, failure
@@ -35,12 +35,10 @@ or cancellation and check again for subsequent changes.
 An absent model shows **Not downloaded**.
 An error without a usable version warrants repair or an access check.
 Cache size, staging bytes, a matching folder and a zero-transfer plan
-cannot establish readiness. A packed version can be the only ready version.
-Use its own profile, precision and memory advisory. Keep the prior selection
-when possible. If it disappears, announce another ready version of the
-same pin, the first available model or the need to choose a model.
-A pending Create still checks the exact requested pin and precision.
-History keeps its existing keys and restoration rules.
+cannot establish readiness. [ADR 0011](0011-full-models-only.md) limits
+readiness and generation to BF16. Keep the prior selection when possible.
+If it disappears, announce the first ready model or offer Models.
+A pending Create still checks the exact requested pin and BF16 profile.
 
 Older 0.3.0 replies may lack all ownership signals. Keep decoding existing
 generation capabilities. Show a rebuild and restart message and disable
@@ -75,12 +73,11 @@ with a validated full revision and `--exclude "variants/*"`. The user
 runs it independently. [Validation](../validation/S13-cached-models.md)
 records the command and file-list checks.
 
-8-bit and 4-bit versions are optional private files. Their size comes
-from the chosen plan. Explain lower memory use and possible quality loss.
-Show license and transfer details only when downloading for these versions.
-Keep the download revision in the terms link’s help. ADR 0008’s
-cancellation, resume, idle check, stop consent and restart rules continue to apply. A shared download can finish
-with the daemon running. Private publication may require a restart.
+Show existing private 8-bit and 4-bit files for removal under
+[ADR 0011](0011-full-models-only.md). Keep the download revision in the
+terms link’s help. ADR 0008’s cancellation, resume, idle check, stop
+consent and restart rules continue to apply. A shared download can
+finish with the daemon running. Private publication may require a restart.
 
 Count private `store_bytes` plus `partial_bytes` once. Originals and
 private versions are already included in the store total. Display the

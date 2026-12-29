@@ -1,9 +1,7 @@
 # Resut Studio
 
 Resut Studio is a native macOS app for generating images locally with Resut Engine.
-[Studio 0.4.0](docs/validation/S15-release-notes.md) is available as source only.
-Qwen-Image-2.1 requires Engine 0.4.0. Qwen-Image-2.1 Turbo needs a build
-that lists it in Models. Studio also works with Engine 0.3.x and its three models.
+[Studio 0.5.0](docs/validation/0.5.0-release-notes.md) is available as source only.
 Studio shows job progress and provenance and saves verified PNGs.
 
 ## Build and test
@@ -16,7 +14,7 @@ models directly from your Hugging Face cache.
 Clone the tagged source.
 
 ```sh
-git clone --branch v0.4.0 https://github.com/brampf/resut-studio.git
+git clone --branch v0.5.0 https://github.com/brampf/resut-studio.git
 cd resut-studio
 ```
 
@@ -42,12 +40,13 @@ Studio** shows the version.
 
 The test command runs the contract, core and mock CLI suite on CPU by default.
 Run it, and the separate [UI test command](docs/validation/S6-qualification.md#reviewer-checks),
-in a logged-in macOS session. Xcode's test service is unavailable in a terminal opened with `su`. Hosted CI uses the core scheme and runs while the repository is public.
+in a logged-in macOS session. Xcode's test service is unavailable in a terminal
+opened with `su`.
 
 ## Get and choose the Engine
 
-Build Resut Engine with the
-[official Engine instructions](https://github.com/brampf/resut-engine).
+Clone and build [Resut Engine v0.5.0](https://github.com/brampf/resut-engine/tree/v0.5.0#clone-and-build)
+separately. The Engine build requires a Git clone.
 Leave `resut`, `resutd` and `mlx.metallib` together in the build directory.
 In Studio, click **Choose Engine…** on the first-run screen or **Change…**
 in **Settings → Engine → Location**. Pick the `resut` executable, typically
@@ -55,18 +54,19 @@ in the Engine checkout’s `build/target/release` directory. Put any custom
 model store or cache location in **Settings → Storage**. **Engine → Advanced**
 holds overrides for the data folder, runtime folder and memory limit.
 
-Studio accepts Engine 0.3.x and 0.4.x with CLI and discovery revision 1.
-Use Engine 0.4.0 for Qwen. Engine 0.3.x offers FLUX.2 klein, Z-Image Turbo
-and FLUX 3 Image Klein without Qwen.
-Use a build with direct cache support (Engine `bb9fe9f` or compatible).
-Earlier 0.3.0 builds can still generate with existing versions. Models asks
-you to rebuild the Engine before managing shared files. If no model is
-available, click **Open Settings…** under **Update the Engine**. Select the new
-`resut` and restart the Engine if an older daemon is running.
-Settings shows the version and build, with the exact identity in its help text. If a build is missing, moved or incompatible, follow the message in
-Studio and choose a complete, supported build. Until 1.0, breaking public
-changes bump the minor version and document migration, and compatible fixes
-bump the patch version.
+Studio supports Engine `>=0.3.0, <0.6.0` with CLI and discovery revision 1.
+The Engine's catalog determines which models Studio offers.
+
+| Engine | Models |
+| --- | --- |
+| 0.3.x | FLUX.2 klein, Z-Image Turbo and FLUX 3 Image Klein |
+| 0.4.x | The 0.3.x catalog plus Qwen-Image-2.1 (base) |
+| 0.5.x | The 0.4.x catalog plus Qwen-Image-2.1 Turbo, the recommended Qwen model |
+
+Direct cache management requires Engine `bb9fe9f` or later. Earlier 0.3.0
+builds can generate with existing full models and show an update message
+in Models. Settings shows the selected version and build, with the exact
+identity in its help text.
 
 FLUX.2 Klein 4B and Z-Image-Turbo were exercised with BF16 on the reference
 Mac. Available models and their BF16 size limits come from the running Engine.
@@ -84,7 +84,7 @@ Models lists the Engine’s supported models. Each entry gives a prompt
 limit, image-use summary and license link for the tested release. Read
 the license before using images commercially. When the Engine is running,
 **On this Mac** shows the largest Studio preset within its reported memory
-budget and image limits for your chosen version. The estimate can change.
+budget and image limits for the full model. The estimate can change.
 The Engine checks the actual request when you create an image.
 
 - **FLUX.2 klein** was fastest in our tests. Its QHD scenes held together
@@ -94,10 +94,11 @@ The Engine checks the actual request when you create an image.
 - **FLUX 3 Image Klein** took about ten times as long. Try it for lettering
   and detailed scenes. Describe the whole scene, including where things
   belong. The prompt limit includes formatting.
-- **Qwen-Image-2.1 Turbo** is the recommended Qwen model. In tests it did
+- **Qwen-Image-2.1 Turbo** requires Engine 0.5.0 or later. In tests it did
   well on lettering (including Chinese), portraits and hands. On the
   reference Mac it took 14 s at 640 × 640, 36–37 s at 1024 × 1024 and
-  about 2 min 54 s at 2048 × 2048.
+  about 2 min 54 s at 2048 × 2048. Engine 0.5.0 keeps follow-up images
+  as fast as the first with the same model and settings.
 - **Qwen-Image-2.1** is the slower 40-step model. At the two larger square
   sizes it took 2 min 52 s and 14 min 13 s. Both Qwen models are for
   **research and evaluation only**. If a direction or placement is wrong,
@@ -165,7 +166,9 @@ Models shows shared sizes by supported model. **Settings → Storage**
 shows the cache location and the size of the whole shared cache across apps.
 **Remove…** deletes a private version. Models lists existing 8-bit and
 4-bit versions with their sizes so you can reclaim their space. Engine 0.3
-and 0.4 can still create these versions. Later Engines only list and remove them.
+and 0.4 can still create these versions through the CLI. Engine 0.5.0
+retired their creation and use. Studio 0.5.0 generates with full models (BF16)
+across all supported Engine versions.
 The **More** menu also offers removal of private originals, partial downloads or
 all Resut files for that model. When a change needs a restart, Studio asks
 first, checks the Engine is idle and restarts it afterward. Studio checks
@@ -185,11 +188,6 @@ disappears. Saved history remains available.
    line. Create starts a stopped Engine and checks its available models
    before submitting. You can write a prompt while Studio verifies the models
    for the first time. **Settings → Engine** also offers Start and Stop.
-   Studio remembers the exact model revision you choose or recall from history.
-   When the first ready models appear after launch, Studio restores that choice
-   if it is ready and you have yet to start a prompt. Otherwise, Studio selects
-   the first ready model and keeps your saved choice for the next launch. The
-   fallback stays selected while it remains ready.
 2. Open **Aspect ratio and size** for presets, custom pixels or the swap
    control. Compatible Engine builds offer **QHD** at 2560 × 1440 and
    1440 × 2560. Studio blocks sizes above the model’s advertised pixel
@@ -207,10 +205,16 @@ disappears. Saved history remains available.
    settings and reported performance, with memory in the same decimal units
    as Models. **Technical Details** holds exact measurements and Engine information.
 
+Studio remembers the exact model revision you select or recall from history.
+When ready models first appear after launch, Studio restores that choice if
+it is ready and you have yet to edit the prompt. Otherwise, it selects the
+first ready model and keeps your saved choice for the next launch. The
+fallback stays selected while it remains ready.
+
 Studio normally starts at 1024 × 1024 when supported. It remembers size,
-step and guidance settings, and seed options for each model revision.
-The model menu lists ready models by name. Models with fixed steps show the count in More
-Options. Switching models leaves the prompt alone.
+steps, guidance and seed options for each model revision. Switching models
+preserves your prompt. More Options shows the count for models with fixed
+steps.
 
 Qwen Turbo uses 8 fixed steps and base uses 40. Both omit guidance. Each side
 must be 256–2560 pixels in multiples of 32, with at most 4,194,304 pixels
@@ -230,8 +234,7 @@ Like FLUX.2 and Z-Image, FLUX 3 accepts sides from 256 to 2560 pixels in
 steps of 16, up to 4,194,304 pixels total. Start the Engine to see the
 full range of presets, including QHD.
 FLUX 3 uses 16 steps, no guidance, BF16 storage and FP32 arithmetic.
-Only the last eight hexadecimal seed digits affect the noise. Studio
-shows elapsed time and keeps Cancel available.
+Only the last eight hexadecimal seed digits affect the noise.
 
 The sidebar searches up to 200 finished images, grouped by date. Select
 one to see its image and restore the prompt and settings. If the Engine
