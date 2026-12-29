@@ -811,7 +811,7 @@ does not depend on Engine internals for any of them.
 ## S16 — Full models only
 
 - **Status** `review` · **Role** Codex implementation · **Branch** `m/S16-cached-models-only`
-  · **Candidate** `c9507c0`.
+  · **Candidate** `b2c0b7a`.
 - **Decision** The owner approved the UI-014 and UI-015 amendments on
   2026-12-29 (“Ja, entfernen”). [ADR 0011](docs/adr/0011-full-models-only.md)
   records BF16-only generation, the memory tradeoff and the owner’s
