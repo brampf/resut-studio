@@ -42,7 +42,11 @@ struct WindowLayout {
         }
 
         let baseline = measure("ready")
-        studio.modelID = studio.availableModels.first { $0.model == CatalogModel.qwenTurbo }?.id
+        guard let qwenID = studio.availableModels.first(where: { $0.model == CatalogModel.qwenTurbo })?.id,
+              let firstModelID = studio.availableModels.first?.id else {
+            fatalError("Expected the mock model catalog to include Qwen Turbo.")
+        }
+        studio.chooseModel(qwenID)
         precondition(studio.sizeNotice != nil && studio.settings.height == "736")
         precondition(measure("adjustment") == baseline)
         studio.settings.height = "720"
@@ -51,10 +55,9 @@ struct WindowLayout {
         studio.settings.height = "736"
         precondition(measure("terms") == baseline)
         // A saved, zero-padded input produces an adjustment longer than the viewport.
-        let qwenID = studio.modelID
         studio.settings.height = String(repeating: "0", count: 1600) + "720"
-        studio.modelID = studio.availableModels.first?.id
-        studio.modelID = qwenID
+        studio.chooseModel(firstModelID)
+        studio.chooseModel(qwenID)
         let wrapping = NSHostingController(rootView: PromptBar(studio: studio))
         let full = wrapping.sizeThatFits(in: CGSize(width: 490, height: 10000))
         precondition(full.width <= 490 && full.height > 560 && measure("long adjustment") == baseline)
@@ -75,7 +78,10 @@ struct WindowLayout {
         try "models-cache".write(to: scenario, atomically: true, encoding: .utf8)
         await studio.models.recheck(using: studio)
         precondition(studio.modelNotice != nil && measure("model unavailable") == baseline)
-        studio.modelID = studio.availableModels.first { $0.model == CatalogModel.flux3 }?.id
+        guard let fluxID = studio.availableModels.first(where: { $0.model == CatalogModel.flux3 })?.id else {
+            fatalError("Expected the mock model catalog to include FLUX 3.")
+        }
+        studio.chooseModel(fluxID)
         precondition(studio.selectedModel?.promptHint != nil && measure("prompt hint") == baseline)
         try "flux3-prompt".write(to: scenario, atomically: true, encoding: .utf8)
         await studio.generate()

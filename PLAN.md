@@ -933,7 +933,8 @@ done
 ## Studio 0.5.0 release
 
 - **Status** `review` · **Branch** `release/0.5.0` · **Code candidate**
-  `478a3da`. The branch head includes the release documentation.
+  `478a3da`. The branch also includes the release documentation and the
+  test-only review follow-up.
 - **Authorization** On 2026-12-29 the owner authorized the source-only
   Studio 0.5.0 release with Engine 0.5.0, merge to `main` and tag `v0.5.0`.
   Claude reviewed the changes since `v0.4.0` and owns the final checks,
@@ -941,19 +942,21 @@ done
 - **Contract tier** All 21 public revision-1 schemas match the Engine
   0.5.0 candidate byte for byte. All 44 recorded schema and fixture
   hashes passed.
-- **CPU tier** Direct XCTest reported 108 tests. All 37 core and 69 mock
-  tests passed. Both real-Engine opt-ins skipped, with zero failures.
-  The ordinary `xcodebuild test` hit the macro loader failure. After the
-  [in-process build](docs/validation/S4-source-engine.md#commands),
-  `test-without-building` was denied access to
-  `com.apple.testmanagerd.control`. See the
-  [direct XCTest route](docs/validation/S6-qualification.md#checks-run).
-- **Build tier** Both schemes passed `build-for-testing` with Xcode 27.3
-  (27C47), arm64, `-jobs 5` and the in-process flags.
-- **Layout tier** The tracked probe failed to compile because it assigns
-  to the now-private `modelID` setter. An isolated copy using `chooseModel`
-  passed all 11 states at both window sizes. The tracked probe still
-  needs that test-only repair.
+- **Review follow-up** The cached-model check requires base Qwen on
+  Engine 0.4.x and 0.5.x, and Qwen Turbo on 0.5.x. The tracked window
+  layout probe selects models through `chooseModel`.
+- **CPU tier** On the test-only follow-up, direct XCTest reported 108 tests.
+  All 37 core and 69 mock tests passed. Both real-Engine opt-ins skipped,
+  with zero failures.
+  The original candidate’s ordinary `xcodebuild test` hit the macro loader
+  failure. After the [in-process build](docs/validation/S4-source-engine.md#commands),
+  `test-without-building` was denied access to `com.apple.testmanagerd.control`.
+  See the [direct XCTest route](docs/validation/S6-qualification.md#checks-run).
+- **Build tier** Both schemes passed `build-for-testing` again on the
+  test-only follow-up with Xcode 27.3 (27C47), arm64, `-jobs 5` and the
+  in-process flags. Products are under `build/DerivedData`.
+- **Layout tier** The repaired `tools/check-window-layout.sh` probe passed
+  all 11 mock states at both window sizes (1180 × 760 and 780 × 560).
 - **Documentation checks** All repository-local links and anchors in the
   changed Markdown resolved. Public dependency and publisher links
   returned HTTP 200. Private Engine links returned HTTP 404 without
