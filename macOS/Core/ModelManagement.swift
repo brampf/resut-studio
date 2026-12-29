@@ -111,6 +111,10 @@ public enum ModelInformation: String, Sendable {
         public func time(locale: Locale = .autoupdatingCurrent) -> String {
             studioDuration(.seconds(seconds), locale: locale)
         }
+
+        fileprivate func measurement(locale: Locale) -> String {
+            "\(size) in \(time(locale: locale))"
+        }
     }
 
     // Reference observations only. Add larger measured sizes here.
@@ -145,12 +149,20 @@ public enum ModelInformation: String, Sendable {
         }
     }
 
+    public func speedAccessibilityText(locale: Locale = .autoupdatingCurrent) -> String {
+        let examples = representativeTimings
+        let lines = examples.map { $0.measurement(locale: locale) }
+        return (["Speed in tests"] + lines + [speed(locale: locale, excluding: examples)]).joined(separator: "\n")
+    }
+
     public func speed(locale: Locale = .autoupdatingCurrent) -> String {
+        speed(locale: locale, excluding: [])
+    }
+
+    private func speed(locale: Locale, excluding shown: [Timing]) -> String {
         switch self {
         case .qwen:
-            let times = Self.qwenTimings.map {
-                "\($0.size) in \($0.time(locale: locale))"
-            }
+            let times = Self.qwenTimings.filter { !shown.contains($0) }.map { $0.measurement(locale: locale) }
             return (["Measured on a reference Mac. Times vary by Mac and prompt."] + times).joined(separator: "\n")
         case .klein:
             return "Faster than Z-Image Turbo and FLUX 3"

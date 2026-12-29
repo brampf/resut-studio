@@ -31,10 +31,9 @@ struct PromptBar: View {
                             .accessibilityLabel("Read the Qwen Research License Agreement")
                     }
                     .font(.callout)
-                    .fixedSize(horizontal: false, vertical: true)
                     .help(model.license ?? ModelInformation.qwen.licenseTitle)
                 } else if let notice = studio.selectedModel?.license {
-                    Text(notice).font(.caption).fixedSize(horizontal: false, vertical: true)
+                    Text(notice).font(.caption)
                 }
                 if let hint = studio.selectedModel?.promptHint, !studio.generating {
                     Text(hint).font(.caption).foregroundStyle(.secondary)
@@ -69,7 +68,7 @@ struct PromptBar: View {
                     }
                 }
                 if let notice = studio.sizeNotice {
-                    Text(notice).font(.callout).fixedSize(horizontal: false, vertical: true)
+                    Text(notice).font(.callout)
                 }
                 if let notice = studio.modelNotice {
                     Text(notice).font(.callout.weight(.medium))
@@ -171,7 +170,9 @@ struct PromptBar: View {
         Menu { modelItems } label: {
             Label {
                 Text(modelLabel).lineLimit(1).truncationMode(.tail)
-            } icon: { Image(systemName: "cube") }
+            } icon: {
+                Image(menuSymbol: "cube", title: "Model").accessibilityHidden(true)
+            }
             .foregroundStyle(promptControlColor)
         }
         .menuStyle(.borderlessButton)
@@ -353,6 +354,7 @@ struct PromptBar: View {
                     .accessibilityLabel("Guidance")
             }
             Toggle("Keep the same seed", isOn: $studio.settings.lockSeed)
+                .accessibilityLabel("Keep the same seed")
             if studio.settings.lockSeed {
                 TextField("Seed", text: $studio.settings.seed).accessibilityLabel("Seed")
                 if studio.selectedModel?.model.lowercased() == CatalogModel.flux3 {

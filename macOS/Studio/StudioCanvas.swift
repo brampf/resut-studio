@@ -9,9 +9,7 @@ struct StudioCanvas: View {
 
     var body: some View {
         Group {
-            if studio.showingCreation {
-                working
-            } else if let image = studio.image, let output = studio.output {
+            if !studio.showingCreation, let image = studio.image, let output = studio.output {
                 Image(nsImage: image)
                     .resizable().scaledToFit()
                     .clipShape(.rect(cornerRadius: 12))
@@ -28,6 +26,24 @@ struct StudioCanvas: View {
                         Button("Save PNG…") { Task { await studio.save() } }
                         StudioShareLink(studio: studio)
                     }
+            } else {
+                ViewThatFits(in: .vertical) {
+                    status
+                    ScrollView { status.frame(maxWidth: .infinity) }
+                }
+            }
+        }
+        .multilineTextAlignment(.center)
+        .padding(.horizontal, 22)
+        .padding(.vertical, 12)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(.background)
+    }
+
+    private var status: some View {
+        Group {
+            if studio.showingCreation {
+                working
             } else if let selected = studio.selectedHistory {
                 VStack(spacing: 10) {
                     if let data = selected.preview, let image = NSImage(data: data) {
@@ -93,11 +109,6 @@ struct StudioCanvas: View {
                 }
             }
         }
-        .multilineTextAlignment(.center)
-        .padding(.horizontal, 22)
-        .padding(.vertical, 12)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(.background)
     }
 
     private var modelCheck: some View {

@@ -14,6 +14,8 @@ Build Studio and the Engine separately.
 - Size controls, saved settings and history follow the selected model’s
   pixel increments. Studio explains size adjustments and checks the
   current limits again before submitting.
+- Notices wrap inside the main window without changing its size.
+  VoiceOver identifies the model picker and each model’s actions menu by name.
 - Long jobs show completed steps and an estimate during drawing.
   Studio identifies model switches and PNG output. Cancellation stays
   visible while the Engine responds.

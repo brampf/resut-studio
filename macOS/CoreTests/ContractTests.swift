@@ -166,6 +166,12 @@ final class ContractTests: XCTestCase {
         let measurements = ModelInformation.qwenTimings
         XCTAssertEqual(examples.last.map { $0.width * $0.height }, measurements.map { $0.width * $0.height }.max())
         let detail = ModelInformation.qwen.speed(locale: german).components(separatedBy: "\n").dropFirst()
+        let spoken = ModelInformation.qwen.speedAccessibilityText(locale: german).components(separatedBy: "\n")
+        XCTAssertEqual(spoken.first, "Speed in tests")
+        XCTAssertEqual(Array(spoken.dropFirst().prefix(3)), examples.map { "\($0.size) in \($0.time(locale: german))" })
+        XCTAssertEqual(spoken.count, 10)
+        XCTAssertTrue(spoken.contains("Measured on a reference Mac. Times vary by Mac and prompt."))
+        for line in detail { XCTAssertEqual(spoken.filter { $0 == line }.count, 1, line) }
         XCTAssertTrue(detail.contains("1920 × 1088 in 5 min 59 s"))
         XCTAssertTrue(detail.contains("1440 × 2560 in 12 min 1 s"))
         XCTAssertTrue(detail.contains("2560 × 1440 in 12 min 3 s"))

@@ -5,6 +5,7 @@ struct ModelsView: View {
     @Bindable var studio: StudioModel
     @State private var planSheet: PlanSheet?
     @State private var removal: Removal?
+    @State private var expandedDiagnostics: [StoreModel.ID: Bool] = [:]
     #if DEBUG
     @State private var presentedReview = false
     #endif
@@ -212,7 +213,12 @@ struct ModelsView: View {
                     if let diagnostic = manager.diagnostics[row.id] {
                         if model.information == .qwen, diagnostic.repair == .downloadMissing {
                             // Inspection includes the full license and command already shown in this row.
-                            DisclosureGroup("Missing files in the shared cache") {
+                            let expanded = Binding(
+                                get: { expandedDiagnostics[row.id] ?? false },
+                                set: { expandedDiagnostics[row.id] = $0 }
+                            )
+                            DisclosureRow(isExpanded: expanded, label: Text("Missing files in the shared cache"))
+                            if expanded.wrappedValue {
                                 Text(diagnostic.message).textSelection(.enabled).font(.callout)
                                     .fixedSize(horizontal: false, vertical: true)
                             }
@@ -264,7 +270,7 @@ struct ModelsView: View {
             let summary = Text(model.highlights).fixedSize(horizontal: false, vertical: true)
             if info == .qwen {
                 let hint = "If Qwen gets a direction or pose wrong, try a different seed."
-                summary.help(hint).accessibilityHint(hint)
+                summary.help(hint).accessibilityLabel("\(model.highlights) \(hint)")
             } else {
                 summary
             }
@@ -276,6 +282,7 @@ struct ModelsView: View {
                     } else {
                         GridRow(alignment: .firstTextBaseline) {
                             Text("Speed in tests").foregroundStyle(.secondary)
+                                .accessibilityHidden(true)
                             Grid(alignment: .trailing, horizontalSpacing: 16, verticalSpacing: 2) {
                                 ForEach(samples, id: \.self) { sample in
                                     GridRow {
@@ -286,11 +293,13 @@ struct ModelsView: View {
                             }
                             .monospacedDigit()
                             .fixedSize()
+                            // GridRow modifiers apply to both cells. Give the grid one
+                            // text representation, including the measurements off screen.
+                            .accessibilityRepresentation {
+                                Text(verbatim: info.speedAccessibilityText())
+                            }
                         }
                         .help(info.speed())
-                        .accessibilityElement(children: .ignore)
-                        .accessibilityLabel("Speed in tests")
-                        .accessibilityValue(info.speed())
                     }
                 }
                 if let live, let version = studio.preferredVersion(for: live),
@@ -450,7 +459,10 @@ struct ModelsView: View {
         return Menu {
             modelActions(row, cached: cached)
         } label: {
-            Label(title, systemImage: "ellipsis.circle").labelStyle(.iconOnly)
+            Label { Text(title) } icon: {
+                Image(menuSymbol: "ellipsis.circle", title: title).accessibilityHidden(true)
+            }
+            .labelStyle(.iconOnly)
         }
         .menuStyle(.borderlessButton)
         .fixedSize()

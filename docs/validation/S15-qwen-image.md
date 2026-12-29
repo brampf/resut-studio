@@ -190,6 +190,54 @@ studio_build -scheme 'Resut Studio UI Tests' build-for-testing
   build-for-testing passed. The UI target compiled 15 existing journeys.
   Debug, Release and UI Testing bundles all report 0.4.0.
 
+## Qwen UI journeys
+
+- `testQwenSetupAndInformation` checks the four models, live QHD estimate,
+  terms, token limit, visible and spoken timings, seed tip and local-only
+  setup. It checks the exact pinned command, restores the pasteboard and
+  opens the incomplete snapshot diagnostic. It captures the card, missing
+  setup and link result.
+- `testQwenCreationAndCancellation` checks the 1280 × 720 adjustment to
+  1280 × 736, terms, swap, QHD, typed correction, fixed steps, history,
+  restored settings and Command-period cancellation. It checks frame
+  stability and captures the correction, options, image and progress.
+
+**First desktop run.** Both new journeys failed. A zero-width sizing
+probe wrapped vertically fixed text almost one character per line.
+The adjustment raised the hosted detail minimum from 741 to 1410 points.
+The detail now wraps and scrolls inside its viewport. The timing grid
+now exposes one static text with all eight readings, and menu icons no
+longer supply unrelated names.
+
+**Second desktop run.** All 15 older journeys passed. The reviewer
+confirmed the window frame, timings and menu names. Setup stopped at the
+unresponsive missing-files disclosure. Creation clicked the text beside
+the unnamed seed switch. With the switch labelled and targeted directly,
+the reviewer completed creation in 96 seconds.
+
+Models now uses the full-width Settings disclosure row and keeps its
+expanded state by model revision across refreshes. The seed toggle has
+an explicit name and the journey targets the switch. Conditions are
+checked before starting XCTest polling. The expanded card fit offscreen
+in light and dark, so the full diagnostic containment check remains.
+
+**Final desktop run.** All 17 journeys passed on 2026-12-29 in 181
+seconds. The reviewer checked the screenshots, and the review scenes
+kept the main window at its normal height. On the same source, all 35
+contract and 58 mock tests, the Release build and the live four-model
+check against Engine `62eb088` passed. VoiceOver listening and a
+systematic accessibility audit were not done. The journeys check names,
+values and keyboard cancellation. The [offscreen regression](../../tests/WindowLayout.swift)
+passed in 11 states at both window sizes. Run `sh tools/check-window-layout.sh`
+after the Debug build for testing. The sandbox run used the S4 flags above.
+
+```sh
+sh tools/check-window-layout.sh \
+  -Xfrontend -in-process-plugin-server-path -Xfrontend "$studio_sdk_plugins/libSwiftInProcPluginServer.dylib" \
+  -Xfrontend -plugin-path -Xfrontend "$studio_sdk_plugins/plugins" \
+  -Xfrontend -plugin-path -Xfrontend "$studio_toolchain_plugins/plugins"
+```
+
 ## Opt-in shared-cache check
 
 The follow-up to `952e8b0` built for testing and passed all 93 offline

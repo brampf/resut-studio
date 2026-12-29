@@ -36,7 +36,7 @@ private struct MockCLI {
         self.root = root
         scenario = try String(contentsOf: root.appending(path: "scenario"), encoding: .utf8)
             .trimmingCharacters(in: .whitespacesAndNewlines)
-        png = (["review-result", "flux3-result"].contains(scenario) ? try? Data(contentsOf: root.appending(path: "review.png")) : nil)
+        png = (["review-result", "flux3-result", "qwen-ready"].contains(scenario) ? try? Data(contentsOf: root.appending(path: "review.png")) : nil)
             ?? Data(base64Encoded: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGPwmG4PAAJJAR+AOmYmAAAAAElFTkSuQmCC")!
     }
 
@@ -604,6 +604,8 @@ private struct MockCLI {
                 guard exists("cancelled") else { return 5 }
             } else if step < total {
                 switch scenario {
+                // Show the first estimate immediately, then keep the slow job cancellable.
+                case "qwen-slow" where step < 2: break
                 case "qwen-slow", "flux3-slow":
                     for _ in 0..<(isQwen ? 300 : 85) {
                         if exists("cancelled") { break }
