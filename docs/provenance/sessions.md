@@ -524,7 +524,7 @@ e2ac3623f39a29df52c96f9725ad7bb293fe451a196b32625e2882fa51a1e17e  schemas/README
 ## 2026-12-29 · Studio 0.5.0 release review follow-up
 
 - Role IMPLEMENTATION, branch `release/0.5.0` from `4ffb337`. Used Claude’s
-  two test findings as relayed by the owner, the repository instructions,
+  two review findings, the repository instructions,
   README, PLAN, release notes, Studio model selection code, the mock CLI,
   the two affected tests and the S4, S6 and S15 verification procedures.
 - No new Engine inputs or research handoff. No Engine executable, Engine

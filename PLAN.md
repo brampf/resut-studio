@@ -2,7 +2,7 @@
 
 Requirements: [docs/requirements/Resut_Studio_Requirements.md](docs/requirements/Resut_Studio_Requirements.md).
 Roles and review flow: [AGENTS.md](AGENTS.md). Engine interface baseline:
-`brampf/resut-engine` 0.5.0 release candidate, with CLI, IPC and discovery
+`brampf/resut-engine` 0.5.0, with CLI, IPC and discovery
 revision 1 and unchanged [public contract hashes](tests/fixtures/engine/v1/SOURCE.md)
 from the 0.4.0 baseline at `6d1c2ea`.
 S11 used P4 at `bf39ec3` with its public `schemas/v1` and
@@ -932,8 +932,8 @@ done
 
 ## Studio 0.5.0 release
 
-- **Status** `review` · **Branch** `release/0.5.0` · **Code candidate**
-  `478a3da`. The branch also includes the release documentation and the
+- **Status** `done`, merged on 2026-12-29 through `release/0.5.0` into
+  `main` and tagged `v0.5.0`. **Code candidate** `478a3da`. The branch also includes the release documentation and the
   test-only review follow-up.
 - **Authorization** On 2026-12-29 the owner authorized the source-only
   Studio 0.5.0 release with Engine 0.5.0, merge to `main` and tag `v0.5.0`.
@@ -961,8 +961,8 @@ done
   changed Markdown resolved. Public dependency and publisher links
   returned HTTP 200. Private Engine links returned HTTP 404 without
   credentials. The 0.5.0 README anchors exist in the Engine checkout.
-- **Pending** Claude’s ordinary Xcode test action, UI scheme build,
-  five-model generation against Engine 0.5.0 and screenshots.
+- **Release checks** Claude’s [final checks](docs/validation/0.5.0-release-notes.md#release-verification)
+  passed on `843dcc5`, including all five models with Engine 0.5.0.
   UI automation and VoiceOver listening did not run for this version.
 
 ## Decisions for the user
@@ -983,7 +983,4 @@ decided above.
 
 ## Next action
 
-Claude runs the pending [0.5.0 release checks](docs/validation/0.5.0-release-notes.md#release-verification)
-and records the results. After they pass, Claude merges `release/0.5.0`
-to `main` and tags `v0.5.0` for the joint Engine and Studio release.
-Publication remains with the owner (U4).
+No milestone is open. Publication remains with the owner (U4).
