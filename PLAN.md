@@ -730,8 +730,9 @@ does not depend on Engine internals for any of them.
 
 ## Studio 0.3.0 release preparation
 
-- **Status** `done` on local `release/0.3.0`, candidate `ec41dda`. The initial 0.1.0 work was never published separately. The
-  planned first source release is 0.3.0. See the [draft notes](docs/validation/S12-release-notes.md).
+- **Status** `done`, tagged `v0.3.0` on 2026-12-29. Initial candidate
+  `ec41dda`, followed by S13 and S14. The initial 0.1.0 work was never
+  published separately. See the [release notes](docs/validation/S12-release-notes.md).
 - **Compatibility** Engine 0.3.x, revision 1. All three models use the same
   advertised size grid and area cap. FLUX 3 reports 8,192 rendered tokens.
 - **Checks** All 42 contract files match `8d5232b`. Direct XCTest passed
@@ -774,8 +775,8 @@ does not depend on Engine internals for any of them.
 
 ## S15 — Qwen-Image-2.1
 
-- **Status** `done`, merged on 2026-12-29 into local `release/0.4.0`
-  (`4f3c04f`), candidate `ecb3d70`. Not pushed, tagged or published.
+- **Status** `done`, merged on 2026-12-29 through `release/0.4.0`
+  (`4f3c04f`) into `main` and tagged `v0.4.0`. Candidate `ecb3d70`.
   Claude coordinates, commits and reviews the source-only Studio 0.4.0
   candidate. See the [release notes](docs/validation/S15-release-notes.md).
 - **Compatibility** Qwen requires Engine 0.4.0. Engine 0.3.x remains
@@ -824,5 +825,7 @@ decided above.
 
 ## Next action
 
-Studio 0.4.0 is complete on local `release/0.4.0`. Publication
-remains with the owner (U4).
+On 2026-12-29 the owner authorized the `v0.3.0` and `v0.4.0` tags. They
+precede publication because hosted checks run only while the repository
+is public. The tags rest on local checks. Publication remains with the
+owner (U4).

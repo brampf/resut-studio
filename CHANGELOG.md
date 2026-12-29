@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.4.0 (unreleased candidate)
+## 0.4.0 (2026-12-29)
 
 [Release notes](docs/validation/S15-release-notes.md) · Source only.
 Build Studio and the Engine separately.
@@ -20,9 +20,9 @@ Build Studio and the Engine separately.
   Studio identifies model switches and PNG output. Cancellation stays
   visible while the Engine responds.
 
-## 0.3.0 (unreleased)
+## 0.3.0 (2026-12-29)
 
-First planned source release. Build Studio with Xcode 27 on Apple Silicon
+First tagged version, source only. Build Studio with Xcode 27 on Apple Silicon
 and macOS 27 or later. There are no binaries or updater.
 
 - Requires Resut Engine `>=0.3.0, <0.4.0` with CLI and discovery revision 1.

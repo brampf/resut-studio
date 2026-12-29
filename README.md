@@ -1,9 +1,8 @@
 # Resut Studio
 
 Resut Studio is a native macOS app for generating images locally with Resut Engine.
-The [Studio 0.4.0 release candidate](docs/validation/S15-release-notes.md)
-is available as source only. Qwen-Image-2.1 requires Engine 0.4.0.
-Studio also works with Engine 0.3.x and its three models.
+[Studio 0.4.0](docs/validation/S15-release-notes.md) is available as source only.
+Qwen-Image-2.1 requires Engine 0.4.0. Studio also works with Engine 0.3.x and its three models.
 Studio shows job progress and provenance and saves verified PNGs.
 
 ## Build and test
@@ -13,8 +12,7 @@ to finish its first-launch setup. Studio needs no developer account or
 package downloads. Build the Engine separately. Studio can use verified
 models directly from your Hugging Face cache.
 
-For this candidate, build from the current checkout. Once 0.4.0 is published,
-you can clone the tagged source instead.
+Clone the tagged source.
 
 ```sh
 git clone --branch v0.4.0 https://github.com/brampf/resut-studio.git

@@ -1,6 +1,6 @@
 # Resut Studio 0.4.0 release notes
 
-**Unreleased candidate · Source only**
+**2026-12-29 · Source only.** Tagged `v0.4.0`.
 
 Resut Studio generates images locally on Apple Silicon. Version 0.4.0
 adds Qwen-Image-2.1, size controls that follow each model’s limits and
@@ -50,5 +50,5 @@ additional time. Press **Cancel** or Command-period and wait for
 confirmation.
 
 See the [Studio checks and limitations](S15-qwen-image.md),
-[Engine candidate notes](https://github.com/brampf/resut-engine/blob/6d1c2ea/docs/validation/0.4.0-release-notes.md)
+[Engine release notes](https://github.com/brampf/resut-engine/blob/v0.4.0/docs/validation/0.4.0-release-notes.md)
 and [changelog](../../CHANGELOG.md).
