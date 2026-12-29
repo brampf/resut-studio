@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.4.0 (unreleased candidate)
+
+[Release notes](docs/validation/S15-release-notes.md) · Source only.
+Build Studio and the Engine separately.
+
+- Qwen-Image-2.1 requires Engine 0.4.0. Studio still works with the
+  three models in Engine 0.3.x. CLI and discovery stay at revision 1.
+- Qwen is for research and evaluation only. The prompt bar and Models
+  link to its terms. Models shows three reference times. Hover over the
+  timings or use VoiceOver for all eight measurements. Copy Command
+  gives you the Hugging Face command for the complete pinned revision.
+- Size controls, saved settings and history follow the selected model’s
+  pixel increments. Studio explains size adjustments and checks the
+  current limits again before submitting.
+- Notices wrap inside the main window without changing its size.
+  VoiceOver identifies the model picker and each model’s actions menu by name.
+- Long jobs show completed steps and an estimate during drawing.
+  Studio identifies model switches and PNG output. Cancellation stays
+  visible while the Engine responds.
+
 ## 0.3.0 (unreleased)
 
 First planned source release. Build Studio with Xcode 27 on Apple Silicon

@@ -15,7 +15,8 @@ final class MockCLITests: XCTestCase {
         _ = try await harness.client.start()
         for scene in ["size-qhd", "flux3-picker", "default"] {
             try harness.scenario(scene)
-            let live = try await harness.client.discover().models
+            let capabilities = try await harness.client.discover()
+            let live = capabilities.models
             let rows = try await harness.client.models()
             let catalog = rows.map(\.catalog)
             XCTAssertEqual(catalog.map(\.id), live.map(\.id))
@@ -25,6 +26,7 @@ final class MockCLITests: XCTestCase {
                 XCTAssertEqual(catalog, legacyModels)
                 XCTAssertTrue(live.allSatisfy { $0.maxPromptTokens == nil })
             case "flux3-picker":
+                XCTAssertEqual(capabilities.engine.engineVersion, "0.3.0+mock.1")
                 XCTAssertEqual(catalog.map(\.name), ["FLUX.2 klein", "Z-Image Turbo", "FLUX 3 Image Klein"])
                 XCTAssertEqual(live.filter(\.canGenerate).count, 3)
                 XCTAssertFalse(try XCTUnwrap(catalog.last).supportsSmallerVersions)
@@ -110,6 +112,270 @@ final class MockCLITests: XCTestCase {
         let rows = inventory.rows
         XCTAssertFalse(inventory.reportsOwnership)
         XCTAssertTrue(rows.allSatisfy { $0.cacheBytes == nil })
+    }
+
+    func testQwenMissingAndIncompleteUseOnlyTheAuthorizedLocalCommand() async throws {
+        for scene in ["models-qwen-missing", "models-qwen-incomplete"] {
+            let harness = try Harness(scene)
+            defer { harness.remove() }
+            let rows = try await harness.client.models()
+            let row = try XCTUnwrap(rows.first)
+            XCTAssertEqual(row.availability, scene == "models-qwen-missing" ? .missing : .incomplete)
+            XCTAssertFalse(row.ready)
+            XCTAssertTrue(row.smallerVersions.isEmpty)
+            let catalog = row.catalog
+            XCTAssertEqual(catalog.name, "Qwen-Image-2.1")
+            XCTAssertEqual(catalog.information, .qwen)
+            XCTAssertTrue(try XCTUnwrap(row.license).contains("Research and evaluation use only."))
+            let command = try XCTUnwrap(catalog.localDownloadCommand)
+            XCTAssertEqual(command.split(separator: " ").filter { $0.hasPrefix("--") }, ["--revision"])
+            XCTAssertEqual(command,
+                "hf download Qwen/Qwen-Image-2.1 --revision d26bb61231c349cf6b7896fa83353113880e1ba3")
+            let unknown = CatalogModel(model: catalog.model, revision: String(repeating: "a", count: 40))
+            XCTAssertTrue(unknown.requiresLocalSnapshot)
+            XCTAssertNil(unknown.information)
+            XCTAssertNil(unknown.localDownloadCommand)
+            if row.availability == .incomplete {
+                do {
+                    _ = try await harness.client.inspectModel(catalog)
+                    XCTFail("Expected a missing file diagnostic")
+                } catch EngineFailure.command(let failure) {
+                    let downloads = failure.message.components(separatedBy: "\n").filter { $0.hasPrefix("hf download ") }
+                    XCTAssertEqual(downloads, [command])
+                    let cache = HuggingFaceCache(root: harness.configuration.huggingFaceCache)
+                    let repair = await cache.repair(for: catalog, failure: failure)
+                    XCTAssertEqual(repair, .downloadMissing)
+                }
+            }
+            let plan = try await harness.client.modelDownloadPlan(source: try XCTUnwrap(catalog.modelPage).absoluteString,
+                                                                  precisions: ["bf16"])
+            XCTAssertTrue(plan.localOnly)
+            XCTAssertFalse(plan.supported)
+            do {
+                try await harness.client.downloadModel(plan, cancellation: .init()) { _ in }
+                XCTFail("Studio must never acquire Qwen")
+            } catch EngineFailure.input {}
+        }
+    }
+
+    func testQwenStoppedAndLiveGridsSwitchingAndSavedRecipes() async throws {
+        let harness = try Harness("qwen-ready")
+        defer { harness.remove() }
+        let stopped = try await harness.client.models().map(ModelCapability.whileStopped)
+        let qwen = try XCTUnwrap(stopped.last?.inventoryRow)
+        XCTAssertEqual(try XCTUnwrap(qwen.cacheBytes), qwen.catalog.snapshotBytes)
+        let capabilities = try await harness.client.prepareGeneration(GenerationLaunch())
+        XCTAssertEqual(capabilities.engine.engineVersion, "0.4.0")
+        XCTAssertEqual(capabilities.models.map(\.width.multipleOf), [16, 16, 16, 32])
+        for (models, live) in [(stopped, false), (capabilities.models, true)] {
+            let model = try XCTUnwrap(models.last)
+            XCTAssertTrue(model.isQwen)
+            XCTAssertEqual(model.fixedSteps, 40)
+            XCTAssertNil(model.guidance)
+            XCTAssertEqual(model.inventoryRow.catalog.promptLimit(reportedTokens: model.maxPromptTokens,
+                locale: Locale(identifier: "en_US")), "8,191 tokens")
+            XCTAssertEqual(model.inventoryRow.catalog.promptLimit(reportedTokens: 8205,
+                locale: Locale(identifier: "de_DE")), "8.191 tokens")
+            let sizes = SizePreset.choices(for: model)
+            XCTAssertEqual(sizes.filter { $0.ratio == "16:9" }.map(\.id),
+                           ["640x352", "1280x736", "1536x864", "1920x1088", "2560x1440"])
+            XCTAssertEqual(SizePreset.selectingRatio("9:16", from: sizes, width: 1280, height: 736)?.id, "736x1280")
+            for size in sizes {
+                XCTAssertTrue(model.allowsSize(width: size.width, height: size.height))
+                XCTAssertTrue(model.allowsSize(width: size.height, height: size.width))
+                XCTAssertEqual(size.width % 32, 0)
+                XCTAssertEqual(size.height % 32, 0)
+            }
+            let prefs = Preferences(defaults: MemoryDefaults())
+            var previous = ModelSettings()
+            previous.width = "1280"
+            previous.height = "720"
+            previous.guidance = "4"
+            let selected = prefs.selection(for: model, live: live, from: previous)
+            XCTAssertEqual([selected.settings.width, selected.settings.height], ["1280", "736"])
+            XCTAssertTrue(try XCTUnwrap(selected.notice).contains("1280 × 736"))
+            XCTAssertEqual(selected.settings.guidance, "")
+            XCTAssertEqual(selected.settings.steps, "40")
+            previous.width = "1920"
+            previous.height = "1080"
+            prefs.saveSettings(previous, for: model.id)
+            let saved = prefs.selection(for: model, live: live)
+            XCTAssertEqual([saved.settings.width, saved.settings.height], ["1920", "1088"])
+            XCTAssertNotNil(saved.notice)
+            prefs.saveSettings(saved.settings, for: model.id)
+            let again = prefs.selection(for: model, live: live, from: selected.settings)
+            XCTAssertEqual(again.settings, saved.settings)
+            XCTAssertTrue(try XCTUnwrap(again.notice).contains("saved size"))
+            let request = try GenerationRequest(model: model, prompt: "A still life", width: 1280, height: 736,
+                                                seed: "000000000000002a")
+            let old = try request.withWireSize(width: 720, height: 1280)
+            let entry = PromptHistoryEntry(request: old, lockSeed: true)
+            let restored = try XCTUnwrap(entry.restoredSettings(in: models, live: live))
+            XCTAssertEqual(restored.skipped, ["size"])
+            XCTAssertEqual([restored.settings.width, restored.settings.height], ["736", "1280"])
+            XCTAssertEqual(restored.settings.seed, request.seed)
+            XCTAssertTrue(restored.settings.lockSeed)
+            for pair in [(2560, 2560), (2560, 1632), (2032, 2064), (257, 259)] {
+                let fitted = try XCTUnwrap(model.fittedSize(width: pair.0, height: pair.1))
+                XCTAssertTrue(model.allowsSize(width: fitted.width, height: fitted.height))
+            }
+        }
+    }
+
+    func testQwenGenerationAndVariationRespectTheFinalGridAndFixedParameters() async throws {
+        let harness = try Harness("qwen-ready")
+        defer { harness.remove() }
+        let client = harness.client
+        let live = try await client.prepareGeneration(GenerationLaunch())
+        XCTAssertEqual(live.engine.engineVersion, "0.4.0")
+        let model = try XCTUnwrap(live.models.last)
+        XCTAssertEqual(model.schedulers, ["qwen_image_euler"])
+        XCTAssertEqual(model.selectablePrecisions.map(\.precision), ["bf16"])
+        XCTAssertEqual(model.inventoryRow.license, model.license)
+        XCTAssertNotNil(model.license)
+        func make(_ width: Int, _ height: Int, steps: Int? = nil, guidance: Double? = nil) throws -> GenerationRequest {
+            try GenerationRequest(model: model, prompt: "A still life", width: width, height: height,
+                                  seed: "000000000000002a", steps: steps, guidance: guidance)
+        }
+        for pair in [(1280, 720), (1920, 1080), (272, 256), (256, 2592), (2048, 2080)] {
+            XCTAssertThrowsError(try make(pair.0, pair.1))
+        }
+        XCTAssertThrowsError(try make(256, 256, steps: 39))
+        XCTAssertThrowsError(try make(256, 256, guidance: 0))
+        let request = try make(1280, 736)
+        XCTAssertEqual(request.profile, "reference")
+        XCTAssertEqual(request.parameters.steps, 40)
+        XCTAssertEqual(request.parameters.precision, "bf16")
+        XCTAssertFalse(try client.reproduction(of: request).requestJSON.contains("guidance"))
+        do {
+            _ = try await client.generate(request.withWireSize(width: 1280, height: 720)) { _ in XCTFail("Submitted") }
+            XCTFail("Expected final grid check")
+        } catch EngineFailure.input(let message) { XCTAssertTrue(message.contains("32")) }
+        let recorder = EventRecorder()
+        let result = try await client.generate(request) { await recorder.record($0) }
+        let events = await recorder.events
+        XCTAssertEqual(events.compactMap { $0.event.drawingSteps?.completed }, Array(0...40))
+        let stages = events.filter { $0.event.type == .progress }
+        XCTAssertEqual(stages.prefix(2).map(\.event.stage), ["model_load", "text_encoder"])
+        XCTAssertTrue(stages.filter { $0.event.progress?.kind == .steps }.allSatisfy { $0.event.stage == "denoiser" })
+        XCTAssertEqual(stages.last?.event.generationStage, .finishing)
+        var estimate = StepEstimate()
+        for event in stages {
+            estimate.update(event)
+            if event.event.drawingSteps?.completed == 2 { XCTAssertEqual(estimate.label, "About 19 min left") }
+            if event.event.drawingSteps == nil { XCTAssertNil(estimate.label) }
+        }
+        XCTAssertEqual(result.outcome.effectiveSettings?.scheduler, "qwen_image_euler")
+        let entry = PromptHistoryEntry(request: request, lockSeed: false, jobID: result.jobId)
+        let values = try XCTUnwrap(entry.restoredSettings(in: live.models, live: true)).settings
+        XCTAssertFalse(values.lockSeed)
+        let variation = try GenerationRequest(model: model, prompt: entry.prompt, width: XCTUnwrap(Int(values.width)),
+            height: XCTUnwrap(Int(values.height)), seed: "000000000000002b")
+        XCTAssertEqual(variation.parameters.steps, 40)
+        XCTAssertNil(variation.parameters.guidance)
+        _ = try await client.generate(variation) { _ in }
+        XCTAssertEqual(try harness.attempts(), 2)
+    }
+
+    func testRecordedModelSwitchThroughSuccessfulResult() async throws {
+        let harness = try Harness("models-switch-replay")
+        defer { harness.remove() }
+        let live = try await harness.client.prepareGeneration(GenerationLaunch())
+        let model = try XCTUnwrap(live.models.first { $0.inventoryRow.catalog.information == .zImage })
+        let request = try GenerationRequest(model: model, prompt: "A pear", width: 256, height: 256,
+                                            seed: "000000000000002a", steps: 9)
+        let recorder = EventRecorder()
+        let result = try await harness.client.generate(request) { await recorder.record($0) }
+        let events = await recorder.events
+        XCTAssertEqual(events.map(\.sequence), Array(0...17))
+        XCTAssertEqual(events.compactMap { $0.event.transition?.to }, [.running, .succeeded])
+        let stages = events.filter { $0.event.type == .progress }
+        XCTAssertEqual(stages.filter { $0.event.progress?.kind == .indeterminate }.map(\.event.generationStage.rawValue),
+                       ["Switching model…", "Loading model…", "Reading prompt…", "Finishing image…"])
+        XCTAssertEqual(stages.compactMap { $0.event.drawingSteps?.completed }, Array(0...9))
+        XCTAssertEqual(stages.last?.event.stage, "png")
+        XCTAssertNil(stages.last?.event.drawingSteps)
+        XCTAssertEqual(events.last?.event.result?.outcome.state, .succeeded)
+        let effective = try XCTUnwrap(result.outcome.effectiveSettings)
+        XCTAssertEqual(effective.model, model.model)
+        XCTAssertEqual(effective.steps, 9)
+        XCTAssertEqual(effective.scheduler, "z_image_euler")
+        XCTAssertEqual(result.outcome.outputs?.first?.image?.width, 256)
+    }
+
+    func testMockProgressForColdStartSwitchesAndWarmReuse() async throws {
+        let harness = try Harness("qwen-ready")
+        defer { harness.remove() }
+        let live = try await harness.client.prepareGeneration(GenerationLaunch())
+        let qwen = try XCTUnwrap(live.models.last)
+        for (index, model) in (live.models + [qwen]).enumerated() {
+            let request = try GenerationRequest(model: model, prompt: "A pear", width: 256, height: 256,
+                                                seed: "000000000000002a")
+            let recorder = EventRecorder()
+            _ = try await harness.client.generate(request) { await recorder.record($0) }
+            let events = await recorder.events
+            let stages = events.filter { $0.event.type == .progress }
+            let setup = index == 0 ? ["model_load"] : index == live.models.count ? [] : ["model_unload", "model_load"]
+            let total = [4, 9, 16, 40, 40][index]
+            XCTAssertEqual(stages.compactMap(\.event.stage),
+                           setup + ["text_encoder"] + Array(repeating: "denoiser", count: total + 1) + ["png"])
+            XCTAssertEqual(stages.compactMap { $0.event.drawingSteps?.completed }, Array(0...total))
+            XCTAssertTrue(stages.filter { $0.event.stage != "denoiser" }.allSatisfy { $0.event.progress?.kind == .indeterminate })
+        }
+    }
+
+    func testRecordedQwenCancellationAndDrawingEstimate() async throws {
+        let harness = try Harness("qwen-cancel-replay")
+        defer { harness.remove() }
+        let client = harness.client
+        let live = try await client.prepareGeneration(GenerationLaunch())
+        let model = try XCTUnwrap(live.models.last)
+        let request = try GenerationRequest(model: model, prompt: "A pear", width: 1024, height: 1024, seed: "000000000000002a")
+        let recorder = EventRecorder()
+        let result = try await client.generate(request) { await recorder.record($0) }
+        let events = await recorder.events
+        XCTAssertEqual(events.map(\.sequence), Array(0...7))
+        XCTAssertEqual(events.compactMap { $0.event.transition?.to }, [.running, .cancelling, .cancelled])
+        XCTAssertEqual(result.outcome.state, .cancelled)
+        XCTAssertEqual(result.outcome.error?.message, "job was cancelled")
+        let progress = events.filter { $0.event.type == .progress }
+        XCTAssertEqual(progress.map(\.event.stage), ["text_encoder", "denoiser", "denoiser"])
+        XCTAssertEqual(progress.map(\.event.generationStage.rawValue), ["Reading prompt…", "Creating image…", "Creating image…"])
+        XCTAssertEqual(progress.compactMap { $0.event.drawingSteps?.completed }, [0, 1])
+
+        var estimate = StepEstimate()
+        for event in progress {
+            estimate.update(event)
+            XCTAssertNil(estimate.label)
+        }
+        // The real job stopped after one step. Simulate just the next step
+        // using the recorded stage and interval, without editing the replay.
+        let first = try XCTUnwrap(progress.last)
+        let zero = try XCTUnwrap(progress.first { $0.event.drawingSteps?.completed == 0 })
+        let interval = first.timestampUnixMs - zero.timestampUnixMs
+        let second = JobEvent.Event(type: .progress, transition: nil, stage: first.event.stage,
+                                    progress: .init(kind: .steps, completed: 2, total: first.event.progress?.total), result: nil)
+        estimate.update(JobEvent(eventRevision: 1, jobId: first.jobId, sequence: first.sequence + 1,
+                                 timestampUnixMs: first.timestampUnixMs + interval, event: second))
+        XCTAssertEqual(estimate.label, "About 5 min left")
+        for event in events where event.sequence > first.sequence {
+            estimate.update(event)
+            XCTAssertNil(estimate.label)
+        }
+    }
+
+    func testQwenSlowRunCanCancelDuringSteps() async throws {
+        let harness = try Harness("qwen-slow")
+        defer { harness.remove() }
+        let client = harness.client
+        let live = try await client.prepareGeneration(GenerationLaunch())
+        let model = try XCTUnwrap(live.models.last)
+        let request = try GenerationRequest(model: model, prompt: "A pear", width: 1024, height: 1024, seed: "000000000000002a")
+        let result = try await client.generate(request) { event in
+            if event.event.progress?.completed == 0 { _ = try await client.cancel(event.jobId) }
+        }
+        XCTAssertEqual(result.outcome.state, .cancelled)
+        XCTAssertEqual(try harness.attempts(), 1)
     }
 
     func testFlux3RequestPreservesLongTextAndSeedAndExportsResult() async throws {
@@ -444,6 +710,12 @@ final class MockCLITests: XCTestCase {
         let overCap = try harness.request(zImage).withWireSize(width: 2560, height: 2560)
         do {
             _ = try await client.generate(overCap) { _ in XCTFail("Unexpected generation event") }
+            XCTFail("Expected Studio to block this size")
+        } catch EngineFailure.input {
+            XCTAssertFalse(FileManager.default.fileExists(atPath: harness.data.appending(path: "attempts").path))
+        }
+        do {
+            _ = try await runCopiedInvocation(client.reproduction(of: overCap).invocation, temporaryDirectory: harness.root)
             XCTFail("Expected a pixel-cap refusal")
         } catch EngineFailure.command(let error) {
             XCTAssertEqual(error.code, .invalidInput)
@@ -774,7 +1046,7 @@ final class MockCLITests: XCTestCase {
         let preview = try await harness.client.exportPNG(result)
         let bytes = try preview.verifiedBytes()
         let initialIdentity = try await harness.client.version()
-        XCTAssertEqual(initialIdentity.displayName, "0.3.0+mock.1 · Standard · aaaaaaaa")
+        XCTAssertEqual(initialIdentity.displayName, "0.4.0+mock.1 · Standard · aaaaaaaa")
         XCTAssertFalse(harness.client.buildChanged)
 
         let next = harness.root.appending(path: "next build")
@@ -796,7 +1068,7 @@ final class MockCLITests: XCTestCase {
         guard case .selected(let rebuilt, let identity) = inspected else {
             return XCTFail("Expected to reconnect after rebuilding at the same path.")
         }
-        XCTAssertEqual(identity.displayName, "0.3.0+mock.1 · Standard · cccccccc · Dirty build")
+        XCTAssertEqual(identity.displayName, "0.4.0+mock.1 · Standard · cccccccc · Dirty build")
         let refreshed = try await rebuilt.discover()
         XCTAssertEqual(refreshed.engine.gitCommit, identity.gitCommit)
 
@@ -833,7 +1105,7 @@ final class MockCLITests: XCTestCase {
         let other = try await client.status()
         XCTAssertTrue(other.hasWork)
         let differing = selection.presentation(daemon: other)
-        XCTAssertEqual(differing.status, "Running build · Ready · 0.3.0+mock.1 · Standard · eeeeeeee")
+        XCTAssertEqual(differing.status, "Running build · Ready · 0.4.0+mock.1 · Standard · eeeeeeee")
         XCTAssertEqual(differing.selectedBuild, identity.displayName)
         XCTAssertTrue(differing.hint?.contains("stop the Engine, then start it again") == true)
         let capabilities = try await client.discover()
@@ -925,7 +1197,7 @@ final class MockCLITests: XCTestCase {
         defer { harness.remove() }
         let client = harness.client
         let version = try await client.version()
-        XCTAssertEqual(version.engineVersion, "0.3.0+mock.1")
+        XCTAssertEqual(version.engineVersion, "0.4.0+mock.1")
         XCTAssertTrue(version.dirty)
         let idle = try await client.status()
         XCTAssertEqual(idle.state, .stopped)
@@ -994,10 +1266,11 @@ final class MockCLITests: XCTestCase {
             let recorder = EventRecorder()
             let result = try await client.generate(request) { await recorder.record($0) }
             let events = await recorder.events
-            XCTAssertEqual(events.map(\.sequence), [0, 1, 2, 3, 4, 5])
-            XCTAssertEqual(events.map(\.event.type), [.queued, .transition, .progress, .progress, .transition, .result])
+            XCTAssertEqual(events.map(\.sequence), Array(0..<UInt64(events.count)))
+            XCTAssertEqual(events.prefix(2).map(\.event.type), [.queued, .transition])
+            XCTAssertEqual(events.suffix(2).map(\.event.type), [.transition, .result])
             XCTAssertEqual(events[1].event.transition?.to, .running)
-            XCTAssertEqual(events[3].event.progress?.total, 4)
+            XCTAssertEqual(events.compactMap { $0.event.drawingSteps?.completed }, Array(0...4))
             XCTAssertEqual(result.outcome.state, .succeeded)
             let status = try await client.jobStatus(result.jobId)
             XCTAssertEqual(status.state, .succeeded)
@@ -1094,7 +1367,7 @@ final class MockCLITests: XCTestCase {
         let result = try await harness.client.generate(request) { await recorder.record($0) }
         XCTAssertEqual(result.outcome.state, .succeeded)
         let events = await recorder.events
-        XCTAssertEqual(events.map(\.sequence), [0, 1, 2, 3, 5])
+        XCTAssertEqual(events.map(\.sequence), [0, 1, 2, 3, 4, 6])
         XCTAssertEqual(Set(events.map(\.jobId)), [result.jobId])
     }
 
@@ -1171,7 +1444,7 @@ final class MockCLITests: XCTestCase {
         let events = EventRecorder()
         let result = try await harness.client.generate(request) { await events.record($0) }
         let sequences = await events.events.map(\.sequence)
-        XCTAssertEqual(sequences, [0, 1, 2, 3, 5])
+        XCTAssertEqual(sequences, [0, 1, 2, 3, 4, 6])
         XCTAssertEqual(result.outcome.state, .succeeded)
         XCTAssertEqual(try harness.attempts(), 1)
     }
@@ -1218,7 +1491,7 @@ final class MockCLITests: XCTestCase {
         async let result = client.generate(request) { event in
             XCTAssertFalse(Thread.isMainThread)
             await events.record(event)
-            if event.sequence == 4 {
+            if event.event.drawingSteps?.completed == 1 {
                 await MainActor.run { heartbeat.fulfill() }
             }
         }
@@ -1231,8 +1504,8 @@ final class MockCLITests: XCTestCase {
         XCTAssertFalse(liveEvents.contains { $0.event.type == .result })
 
         let complete = try await result
-        let progress = await events.events.filter { $0.sequence >= 4 }.compactMap { $0.event.progress?.completed }
-        XCTAssertEqual(progress, [1, 2, 3, 4])
+        let progress = await events.events.compactMap { $0.event.drawingSteps?.completed }
+        XCTAssertEqual(progress, [0, 1, 2, 3, 4])
         let observations = try XCTUnwrap(complete.outcome.measurements?.map(\.observation))
         XCTAssertEqual(observations.map(\.availability), [.estimated, .unavailable])
         XCTAssertEqual(observations.first?.value, 4096)

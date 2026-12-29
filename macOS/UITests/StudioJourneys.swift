@@ -222,6 +222,249 @@ final class StudioJourneys: XCTestCase {
         app.windows.containing(.button, identifier: "Add from Link").firstMatch
     }
 
+    private let qwen = "Qwen-Image-2.1"
+    private let qwenRevision = "d26bb61231c349cf6b7896fa83353113880e1ba3"
+    private let restriction = "Research and evaluation use only."
+    private let terms = "Read the Qwen Research License Agreement"
+    private var fourModels: [String] { ["FLUX.2 klein", "Z-Image Turbo", "FLUX 3 Image Klein", qwen] }
+
+    func testQwenSetupAndInformation() throws {
+        try launch(scenario: "models-qwen", connected: true, review: true)
+        let models = modelsWindow
+        let actions = try control(modelActions(qwen), in: models)
+        let license = try control(models.links["\(qwen) license, \(terms)"], in: models)
+        for name in fourModels {
+            XCTAssertTrue(modelActions(name).exists, name)
+            XCTAssertEqual(modelActions(name).label, "More actions for \(name)")
+        }
+        let live = modelFact("Up to QHD (2560 × 1440)")
+        XCTAssertTrue(live.exists && live.frame.midY > actions.frame.midY && live.frame.midY < license.frame.midY)
+        XCTAssertTrue(modelFact("\(qwen) ready").exists)
+        XCTAssertTrue(modelFact(restriction).exists)
+        XCTAssertTrue(modelFact("\(8_191.formatted()) tokens").exists)
+        XCTAssertTrue(modelFact("If Qwen gets a direction or pose wrong, try a different seed.").exists)
+        try checkQwenTimings()
+        XCTAssertFalse(models.buttons["Download \(qwen)"].exists)
+        capture(models, named: "Qwen model card")
+        actions.click()
+        try wait("Qwen file actions appear") { self.app.menuItems["Move to Trash…"].exists }
+        XCTAssertFalse(app.menuItems["Create smaller version…"].exists)
+        app.typeKey(.escape, modifierFlags: [])
+        try wait("File actions close") { !self.app.menuItems["Move to Trash…"].exists }
+
+        // Remove only the tiny mock snapshot's readiness marker, leaving its directory for inspection.
+        let snapshot = profile.appending(path: "hub/models--Qwen--Qwen-Image-2.1/snapshots/\(qwenRevision)")
+        try files.removeItem(at: snapshot.appending(path: "tokenizer/tokenizer.json"))
+        try scenario("models-qwen-missing")
+        let refresh = models.buttons["Refresh Models"]
+        try control(refresh, in: models).click()
+        let copy = try control(models.buttons["Copy Command"], in: models)
+        XCTAssertTrue(staticText(in: models, containing: "Not downloaded").exists)
+        XCTAssertFalse(models.buttons["Download \(qwen)"].exists)
+        capture(models, named: "Qwen missing setup")
+        try checkQwenCopy(copy)
+
+        try control(models.buttons["Add from Link"], in: models).click()
+        try wait("Add from Link opens") { self.app.buttons["Check Link"].exists }
+        let sheet = panel(containingButton: "Check Link")
+        let source = try control(sheet.textFields["Hugging Face link or owner/name"], in: sheet)
+        replace(source, with: "Qwen/\(qwen)")
+        try control(sheet.buttons["Check Link"], in: sheet).click()
+        try control(sheet.buttons["Copy Command"], in: sheet)
+        try control(sheet.links["\(qwen) license, \(terms)"], in: sheet)
+        XCTAssertTrue(staticText(in: sheet, containing: "If the terms allow your use").exists)
+        XCTAssertTrue(staticText(in: sheet, containing: "Resut finds the model automatically.").exists)
+        XCTAssertFalse(sheet.buttons.matching(NSPredicate(format: "label CONTAINS 'Download' OR title CONTAINS 'Download'")).firstMatch.exists)
+        capture(sheet, named: "Qwen link result")
+        sheet.buttons["Close"].click()
+        try wait("The link sheet closes") { !sheet.exists }
+
+        try scenario("models-qwen-incomplete")
+        try control(refresh, in: models).click()
+        let disclosure = try control(models.disclosureTriangles["Missing files in the shared cache"], in: models)
+        XCTAssertTrue(staticText(in: models, containing: "Incomplete").exists)
+        XCTAssertFalse(models.buttons["Download missing files for \(qwen)"].exists)
+        let diagnostic = modelFact(".gitattributes: required file is missing.")
+        XCTAssertFalse(diagnostic.exists)
+        disclosure.click()
+        try wait("The missing file and repair instructions are readable") {
+            diagnostic.exists && !diagnostic.frame.isEmpty && models.frame.contains(diagnostic.frame) &&
+                self.modelFact("Review the terms before use.").exists
+        }
+    }
+
+    private func checkQwenTimings() throws {
+        let marker = "256 × 256 in"
+        let rows = modelsWindow.descendants(matching: .any).matching(
+            NSPredicate(format: "label CONTAINS %@ OR value CONTAINS %@", marker, marker))
+        XCTAssertEqual(rows.count, 1)
+        let speed = rows.firstMatch
+        XCTAssertTrue(speed.exists && modelsWindow.frame.contains(speed.frame))
+        XCTAssertEqual(speed.elementType, .staticText)
+        let visible = ["256 × 256", "1024 × 1024", "2048 × 2048"]
+        let readings = [(256, 256, 16), (1280, 736, 160), (1024, 1024, 172), (1536, 1024, 262),
+                        (1920, 1088, 359), (1440, 2560, 721), (2560, 1440, 723), (2048, 2048, 853)]
+        // AppKit exposes a static text's content as its value, or as its label.
+        let text = try XCTUnwrap([speed.label, speed.value as? String].compactMap { $0 }.first { $0.contains(marker) })
+        XCTAssertTrue(text.hasPrefix("Speed in tests"))
+        let context = try XCTUnwrap(text.range(of: "Measured on a reference Mac. Times vary by Mac and prompt."))
+        for (width, height, seconds) in readings {
+            let size = "\(width) × \(height)"
+            let minutes = seconds < 60 ? "" : "\((seconds / 60).formatted()) min "
+            let sample = "\(size) in \(minutes)\((seconds % 60).formatted()) s"
+            XCTAssertEqual(text.components(separatedBy: sample).count, 2, sample)
+            XCTAssertEqual(text[..<context.lowerBound].contains(sample), visible.contains(size), sample)
+        }
+    }
+
+    private func checkQwenCopy(_ button: XCUIElement) throws {
+        let board = NSPasteboard.general
+        let before = board.changeCount
+        // Materialize every representation before Studio takes ownership, including promised data.
+        var saved: [NSPasteboardItem] = []
+        for item in try XCTUnwrap(board.pasteboardItems) {
+            let copy = NSPasteboardItem()
+            for type in item.types {
+                let data = try XCTUnwrap(item.data(forType: type))
+                guard copy.setData(data, forType: type) else { return XCTFail("Could not preserve a pasteboard item.") }
+            }
+            saved.append(copy)
+        }
+        guard before == board.changeCount else { return XCTFail("Pasteboard changed before Copy Command.") }
+        defer {
+            board.clearContents()
+            if !saved.isEmpty { XCTAssertTrue(board.writeObjects(saved)) }
+        }
+        button.click()
+        let command = "hf download Qwen/Qwen-Image-2.1 --revision \(qwenRevision)"
+        try wait("Copy Command writes exactly the pinned one-line command") {
+            board.changeCount != before && board.string(forType: .string) == command
+        }
+    }
+
+    func testQwenCreationAndCancellation() throws {
+        try launch(scenario: "qwen-ready", connected: true)
+        let window = mainWindow
+        let model = window.descendants(matching: .any)["Model"].firstMatch
+        let size = window.buttons["Aspect ratio and size"]
+        let options = window.buttons["More options"]
+        let create = window.buttons["Create"]
+        let width = app.textFields["Width"], height = app.textFields["Height"]
+        let seed = app.textFields["Seed"]
+        let keep = app.switches["Keep the same seed"]
+        let license = window.links[terms]
+        let frame = window.frame
+        func checkFrame(line: UInt = #line) {
+            XCTAssertEqual(window.frame, frame, "The main window moved or resized", line: line)
+        }
+        func dimensions(_ w: Int, _ h: Int) throws {
+            try wait("Size is \(w) × \(h)") {
+                width.exists && height.exists && width.value as? String == String(w) && height.value as? String == String(h)
+            }
+        }
+        func choose(_ name: String) throws {
+            XCTAssertEqual(model.label, "Model")
+            try control(model, in: window).click()
+            try wait("The model menu opens") { self.modelPopup() != nil }
+            let menu = try XCTUnwrap(modelPopup())
+            for entry in fourModels { XCTAssertTrue(menu.menuItems[entry].exists, entry) }
+            try control(menu.menuItems[name], in: menu).click()
+            try wait("The menu closes with \(name) selected") { (model.value as? String)?.contains(name) == true }
+            checkFrame()
+        }
+
+        replace(try control(prompt, in: window), with: "A pear")
+        XCTAssertFalse(license.exists)
+        try control(size, in: window).click()
+        try clickInPopover(app.buttons["16:9"])
+        try clickInPopover(app.buttons["Medium · 1280 × 720"])
+        try dimensions(1280, 720)
+        try dismissPopover(width)
+        try choose(qwen)
+        try control(license, in: window)
+        XCTAssertTrue(staticText(in: window, containing: "Adjusted 1280 × 720 to 1280 × 736 for \(qwen)").exists)
+        XCTAssertTrue(staticText(in: window, containing: restriction).exists)
+        XCTAssertTrue(create.isEnabled)
+        checkFrame()
+        size.click()
+        try dimensions(1280, 736)
+        try clickInPopover(app.buttons["Swap width and height"])
+        try dimensions(736, 1280)
+        try clickInPopover(app.buttons["QHD · 1440 × 2560"])
+        try dimensions(1440, 2560)
+        try clickInPopover(app.buttons["16:9"])
+        try dimensions(2560, 1440)
+        try clickInPopover(app.buttons["Medium · 1280 × 736"])
+        try dimensions(1280, 736)
+        replace(try control(height, in: promptPanel), with: "720")
+        let fix = app.buttons["Use 1280 × 736"]
+        try wait("Invalid height blocks Create and offers correction") { !create.isEnabled && fix.exists && fix.isHittable }
+        checkFrame()
+        capture(promptPanel, named: "Qwen size correction")
+        try clickInPopover(fix)
+        try dimensions(1280, 736)
+        try wait("Correction enables Create") { create.isEnabled && !fix.exists }
+        checkFrame()
+        try dismissPopover(width)
+
+        try control(options, in: window).click()
+        try clickInPopover(keep)
+        try control(seed, in: promptPanel)
+        let originalSeed = try XCTUnwrap(seed.value as? String)
+        XCTAssertEqual(originalSeed.count, 16)
+        XCTAssertTrue(fact("40 (fixed)", in: app).exists)
+        XCTAssertFalse(app.textFields["Steps"].exists)
+        XCTAssertFalse(app.textFields["Guidance"].exists)
+        capture(promptPanel, named: "Qwen fixed options")
+        try dismissPopover(keep)
+        try control(create, in: window).click()
+        let image = window.images["Generated image"]
+        let row = staticText(in: window, containing: "\(qwen) · 1280 × 736")
+        try wait("The image and its history entry appear") { image.exists && row.exists && create.isEnabled }
+        checkFrame()
+        capture(window, named: "Qwen finished image")
+
+        // Change Qwen's saved settings too, so selecting the model alone cannot satisfy restoration.
+        window.buttons["New Image"].click()
+        size.click()
+        try clickInPopover(app.buttons["Swap width and height"])
+        try dimensions(736, 1280)
+        try dismissPopover(width)
+        options.click()
+        try clickInPopover(keep)
+        try wait("The seed is unlocked") { !seed.exists }
+        try dismissPopover(keep)
+        try choose("FLUX.2 klein")
+        try wait("The new image has different settings") { !image.exists && !license.exists && row.isHittable }
+        row.click()
+        try wait("History restores the Qwen image and prompt") {
+            image.exists && license.exists && self.prompt.value as? String == "A pear"
+        }
+        XCTAssertTrue((model.value as? String)?.contains(qwen) == true)
+        checkFrame()
+        size.click()
+        try dimensions(1280, 736)
+        try dismissPopover(width)
+        options.click()
+        try wait("History restores the locked seed") { seed.exists && seed.value as? String == originalSeed }
+        try dismissPopover(keep)
+
+        try scenario("qwen-slow")
+        try control(create, in: window).click()
+        let cancel = window.buttons["Cancel"]
+        let steps = fact("2 of 40 steps complete", in: window)
+        let estimate = staticText(in: window, containing: "About \(19.formatted()) min left")
+        try wait("Drawing shows progress and remaining time") { steps.exists && estimate.exists }
+        checkFrame()
+        try control(cancel, in: window)
+        capture(window, named: "Qwen drawing with remaining time")
+        app.typeKey(".", modifierFlags: .command)
+        try wait("Command-period cancels creation and clears the estimate") {
+            !cancel.exists && !estimate.exists && self.staticText(in: window, containing: "Creation cancelled").exists
+        }
+        checkFrame()
+    }
+
     func testSharedModelsAreReadyWithoutAcquisition() throws {
         try launch(scenario: "models-cache", connected: true, review: true)
         let models = modelsWindow
@@ -489,6 +732,32 @@ final class StudioJourneys: XCTestCase {
         element.value(forKey: "hasKeyboardFocus") as? Bool == true
     }
 
+    @discardableResult
+    private func control(_ element: XCUIElement, in container: XCUIElement, line: UInt = #line) throws -> XCUIElement {
+        try wait("The control at line \(line) is hittable inside its container") {
+            guard element.exists, element.isEnabled, element.isHittable else { return false }
+            let frame = element.frame
+            return !frame.isEmpty && container.frame.contains(frame)
+        }
+        XCTAssertFalse(element.label.isEmpty && element.title.isEmpty, "Missing accessible name", line: line)
+        return element
+    }
+
+    private var promptPanel: XCUIElement {
+        let popover = app.popovers.firstMatch
+        return popover.exists ? popover : mainWindow
+    }
+
+    private func clickInPopover(_ element: XCUIElement, line: UInt = #line) throws {
+        try wait("The popover control at line \(line) appears") { element.exists }
+        try control(element, in: promptPanel, line: line).click()
+    }
+
+    private func dismissPopover(_ element: XCUIElement) throws {
+        app.typeKey(.escape, modifierFlags: [])
+        try wait("The popover closes") { !element.exists }
+    }
+
     private func staticText(in container: XCUIElement, containing text: String) -> XCUIElement {
         container.staticTexts.matching(NSPredicate(format: "label CONTAINS %@ OR value CONTAINS %@", text, text)).firstMatch
     }
@@ -505,7 +774,11 @@ final class StudioJourneys: XCTestCase {
     }
 
     private func modelFact(_ text: String) -> XCUIElement {
-        modelsWindow.descendants(matching: .any)
+        fact(text, in: modelsWindow)
+    }
+
+    private func fact(_ text: String, in container: XCUIElement) -> XCUIElement {
+        container.descendants(matching: .any)
             .matching(NSPredicate(format: "label CONTAINS %@ OR value CONTAINS %@", text, text)).firstMatch
     }
 
@@ -542,7 +815,10 @@ final class StudioJourneys: XCTestCase {
         try files.createDirectory(at: mockData, withIntermediateDirectories: false)
         let resources = try XCTUnwrap(Bundle(for: Self.self).resourceURL)
         try files.copyItem(at: resources.appending(path: "fixtures"), to: mockData.appending(path: "fixtures"))
-        if value == "review-result" {
+        if value == "models-qwen" || value == "qwen-ready" {
+            try Data().write(to: mockData.appending(path: "running"))
+        }
+        if value == "review-result" || value == "qwen-ready" {
             let photo = try Data(contentsOf: resources.appending(path: "pear-1.jpg"))
             let bitmap = try XCTUnwrap(NSBitmapImageRep(data: photo))
             let png = try XCTUnwrap(bitmap.representation(using: .png, properties: [:]))
@@ -611,6 +887,8 @@ final class StudioJourneys: XCTestCase {
     }
 
     private func wait(_ description: String, until condition: @escaping @MainActor () -> Bool) throws {
+        // XCTest's first predicate poll can take a second even when the UI is already ready.
+        if condition() { return }
         let predicate = NSPredicate { _, _ in MainActor.assumeIsolated { condition() } }
         let expectation = XCTNSPredicateExpectation(predicate: predicate, object: nil)
         expectation.expectationDescription = description

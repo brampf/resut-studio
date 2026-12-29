@@ -1493,6 +1493,16 @@
             "$ref": "#/$defs/InstalledPrecision"
           }
         },
+        "license": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Message"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "model": {
           "$ref": "#/$defs/ModelId"
         },

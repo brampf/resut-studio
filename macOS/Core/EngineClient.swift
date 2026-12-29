@@ -454,6 +454,11 @@ public struct EngineClient: Sendable {
                          onReconnect: @Sendable () async -> Void = {},
                          onEvent: @Sendable (JobEvent) async throws -> Void) async throws -> GenerationResult {
         let capabilities = try await discover()
+        // The daemon may have changed between preparing the form and submission.
+        guard let current = capabilities.models.first(where: { $0.model == request.model && $0.revision == request.revision }) else {
+            throw EngineFailure.input("This model is no longer available. Check the selection and try again.")
+        }
+        try current.validateSize(width: request.width, height: request.height)
         let bytes = try Wire.encode(request)
         guard bytes.count <= capabilities.limits.requestBytes else {
             throw EngineFailure.input("Shorten the prompt. The request uses \(bytes.count) bytes and the Engine allows \(capabilities.limits.requestBytes).")

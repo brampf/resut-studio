@@ -102,9 +102,12 @@ public struct ModelSettings: Codable, Equatable, Sendable {
             lockSeed = false
             changed.append("seed")
         }
-        guard live else { return changed }
+        guard live || model.isQwen else { return changed }
         if !model.allowsSize(width: Int(width) ?? 0, height: Int(height) ?? 0) {
-            if let preset = SizePreset.choices(for: model).first {
+            if let pair = model.fittedSize(width: Int(width) ?? 0, height: Int(height) ?? 0) {
+                width = String(pair.width)
+                height = String(pair.height)
+            } else if let preset = SizePreset.choices(for: model).first {
                 width = String(preset.width)
                 height = String(preset.height)
             } else if let x = model.width.nearest(to: 1), let y = model.height.nearest(to: 1) {
@@ -138,10 +141,31 @@ public struct ModelSettings: Codable, Equatable, Sendable {
 
 extension Preferences {
     public func settings(for model: ModelCapability, live: Bool) -> ModelSettings {
+        selection(for: model, live: live).settings
+    }
+
+    /// Keep a revision's saved settings. When crossing grids for the first time,
+    /// carry the current dimensions without inheriting steps, guidance or seed.
+    public func selection(for model: ModelCapability, live: Bool, from previous: ModelSettings? = nil)
+        -> (settings: ModelSettings, notice: String?) {
         let data = defaults.data(forKey: "settings.\(model.id)")
-        var values = data.flatMap { try? JSONDecoder().decode(ModelSettings.self, from: $0) } ?? ModelSettings(firstUse: model)
-        values.reconcile(with: model, live: live)
-        return values
+        let saved = data.flatMap { try? JSONDecoder().decode(ModelSettings.self, from: $0) }
+        var values = saved ?? ModelSettings(firstUse: model)
+        if saved == nil, let previous {
+            values.width = previous.width
+            values.height = previous.height
+        }
+        let original = values
+        let changes = values.reconcile(with: model, live: live)
+        let notice: String?
+        if changes.contains("size") {
+            notice = "Adjusted \(original.width) × \(original.height) to \(values.width) × \(values.height) for \(model.name)."
+        } else if let previous, previous.width != values.width || previous.height != values.height {
+            notice = "Restored \(model.name)’s saved size of \(values.width) × \(values.height)."
+        } else {
+            notice = nil
+        }
+        return (values, notice)
     }
 
     public func saveSettings(_ values: ModelSettings, for modelID: String) {
