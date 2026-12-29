@@ -56,7 +56,7 @@ build the app with Xcode. There is no app download, updater or signing key.
 | S12 | New image models and local FLUX 3 import | S11, Engine N4 | `done` |
 | S13 | Cached models just work | S12, Engine E5 | `done` (2026-12-20) |
 | S14 | Model information | S13 | `done` (2026-12-20) |
-| S15 | Qwen-Image-2.1 and Engine 0.4 compatibility | S14, Engine revision 1 | `in-progress` (0.4.0 candidate prepared for review) |
+| S15 | Qwen-Image-2.1 and Engine 0.4 compatibility | S14, Engine revision 1 | `review` (0.4.0 candidate, checks passed) |
 
 Each milestone is implemented by a Codex **implementation** session on its own branch
 and closed by a Claude review before merge (AGENTS.md). The implementer makes the
@@ -774,7 +774,7 @@ does not depend on Engine internals for any of them.
 
 ## S15 — Qwen-Image-2.1
 
-- **Status** `in-progress` on `m/s15-qwen-image`.
+- **Status** `review` on `m/s15-qwen-image`, candidate `ecb3d70`.
   Claude coordinates, commits and reviews the source-only Studio 0.4.0
   candidate. See the [release notes](docs/validation/S15-release-notes.md).
 - **Compatibility** Qwen requires Engine 0.4.0. Engine 0.3.x remains
@@ -795,10 +795,12 @@ does not depend on Engine internals for any of them.
   The 0.4.0 CLI supplied the final inspection diagnostic and inventory.
   Models includes all eight reference sizes and a seed tip for direction
   or pose errors.
-- **Live check** The four-model shared-cache test passed on `2c9a898`
+- **Live check** The four-model shared-cache test passed on `ecb3d70`
   against the Engine 0.4.0 build from `62eb088`.
-- **Open** Screenshots, one UI and accessibility pass in the running app,
-  and the owner’s publication decision.
+- **UI pass** All 17 journeys passed on `ecb3d70`, including two new Qwen
+  journeys. They found and now guard against a window that grew off
+  screen. VoiceOver listening was not done.
+- **Open** The owner’s merge and publication decision.
 
 ## Decisions for the user
 
