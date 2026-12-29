@@ -57,7 +57,7 @@ build the app with Xcode. There is no app download, updater or signing key.
 | S13 | Cached models just work | S12, Engine E5 | `done` (2026-12-20) |
 | S14 | Model information | S13 | `done` (2026-12-20) |
 | S15 | Qwen-Image-2.1 and Engine 0.4 compatibility | S14, Engine revision 1 | `done` (2026-12-29) |
-| S16 | Full models only | S15 | `review` |
+| S16 | Full models only | S15 | `done` (2026-12-29) |
 
 Each milestone is implemented by a Codex **implementation** session on its own branch
 and closed by a Claude review before merge (AGENTS.md). The implementer makes the
@@ -810,7 +810,7 @@ does not depend on Engine internals for any of them.
 
 ## S16 — Full models only
 
-- **Status** `review` · **Role** Codex implementation · **Branch** `m/S16-cached-models-only`
+- **Status** `done` (2026-12-29) · **Role** Codex implementation · **Branch** `m/S16-cached-models-only`
   · **Candidate** `b2c0b7a`.
 - **Decision** The owner approved the UI-014 and UI-015 amendments on
   2026-12-29 (“Ja, entfernen”). [ADR 0011](docs/adr/0011-full-models-only.md)
@@ -832,9 +832,13 @@ does not depend on Engine internals for any of them.
   built but the sandbox denied `com.apple.testmanagerd.control`. Ran the
   Core bundle via the [direct XCTest route](docs/validation/S6-qualification.md#checks-run).
 - **Review** Claude passed code review, unit tests and screenshots on
-  `c9507c0` and requested the E7 follow-up and wording fixes. The updated
-  UI journeys compiled. UI automation and screenshots of the follow-up
-  were outside the implementation run, which used isolated mock data.
+  `c9507c0` and requested the E7 follow-up and wording fixes. On
+  `b2c0b7a` Claude repeated `xcodebuild test` (95 passed, two real-Engine
+  opt-ins skipped), checked the changed views in dark appearance and
+  accepted the milestone.
+- **UI pass** All 18 journeys passed, including the flat model picker and
+  the removal of files left by earlier Engines. VoiceOver listening and a
+  run against the real E7 Engine were not done.
 
 ### S16 DEBUG review scenes
 
