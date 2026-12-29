@@ -23,12 +23,12 @@ final class ContractTests: XCTestCase {
         plan["supported"] = .boolean(false)
         let refused = try Wire.decode(ModelDownloadPlan.self, from: JSONEncoder().encode(plan))
         XCTAssertTrue(refused.licenseLabel.hasPrefix("Research only"))
-        XCTAssertFalse(refused.matches(refused.precisions))
+        XCTAssertFalse(refused.isBF16Plan)
         plan["model"] = .string(CatalogModel.flux3)
         plan["supported"] = .boolean(true)
         plan["precisions"] = .array([.string("bf16")])
         let conflicting = try Wire.decode(ModelDownloadPlan.self, from: JSONEncoder().encode(plan))
-        XCTAssertFalse(conflicting.matches(["bf16"]))
+        XCTAssertFalse(conflicting.isBF16Plan)
     }
 
     func testInitialInventoryCheckStaysHiddenForQuickSuccess() {
@@ -373,19 +373,20 @@ final class ContractTests: XCTestCase {
         XCTAssertNil(try largest(), "A custom size may fit even if no preset does.")
     }
 
-    func testLargestPresetUsesTheRequestedVersionBudget() throws {
+    func testLargestPresetUsesOnlyTheBF16Budget() throws {
         let data = try fixtureData("capabilities", "installed-precisions")
         let model = try XCTUnwrap(Wire.decode(Capabilities.self, from: data).models.first)
         XCTAssertEqual(SizePreset.largestFitting(model)?.id, "1024x1024")
-        XCTAssertEqual(SizePreset.largestFitting(model, precision: "u8")?.id, "1536x1536")
-        XCTAssertNil(SizePreset.largestFitting(model, precision: "u4"))
         var wire = try XCTUnwrap(JSONSerialization.jsonObject(with: Wire.encode(model)) as? [String: Any])
         var versions = try XCTUnwrap(wire["installed_precisions"] as? [[String: Any]])
         for i in versions.indices { versions[i]["admissible_max_square"] = nil }
         wire["installed_precisions"] = versions
         let primaryOnly = try decodeModel(from: JSONSerialization.data(withJSONObject: wire))
         XCTAssertEqual(SizePreset.largestFitting(primaryOnly)?.id, "1024x1024")
-        XCTAssertNil(SizePreset.largestFitting(primaryOnly, precision: "u8"))
+        wire["precision"] = ["u8", "bf16"]
+        let reducedPrimary = try decodeModel(from: JSONSerialization.data(withJSONObject: wire))
+        XCTAssertNil(SizePreset.largestFitting(reducedPrimary))
+        XCTAssertFalse(reducedPrimary.exceedsAdmissibleSquare(width: 2048, height: 2048))
     }
 
     func testModelInformationIsBoundToTheValidatedPinAndPrefersLiveLimits() throws {
@@ -413,9 +414,9 @@ final class ContractTests: XCTestCase {
         wire["admissible_max_square"] = 2000
         let model = try decodeModel(from: JSONSerialization.data(withJSONObject: wire))
         let seed = "ffffffffffffffff"
-        XCTAssertFalse(model.exceedsAdmissibleSquare(width: 2560, height: 1440, precision: "bf16"))
-        XCTAssertFalse(model.exceedsAdmissibleSquare(width: 2000, height: 2000, precision: "bf16"))
-        XCTAssertTrue(model.exceedsAdmissibleSquare(width: 2016, height: 2016, precision: "bf16"))
+        XCTAssertFalse(model.exceedsAdmissibleSquare(width: 2560, height: 1440))
+        XCTAssertFalse(model.exceedsAdmissibleSquare(width: 2000, height: 2000))
+        XCTAssertTrue(model.exceedsAdmissibleSquare(width: 2016, height: 2016))
         XCTAssertTrue(model.allowsSize(width: 2016, height: 2016))
         XCTAssertNoThrow(try GenerationRequest(model: model, prompt: "Pear", width: 2048, height: 2048, seed: seed))
         XCTAssertThrowsError(try GenerationRequest(model: model, prompt: "Pear", width: 2560, height: 2560, seed: seed)) {
@@ -508,7 +509,7 @@ final class ContractTests: XCTestCase {
         let legacy = try decode()
         XCTAssertNil(legacy.cacheBytes)
         XCTAssertNil(legacy.storeBytes)
-        XCTAssertNil(legacy.conversion()?.source)
+        XCTAssertNil(legacy.bf16?.source)
         model["store_bytes"] = 120
         model["original_bytes"] = 80
         model["partial_bytes"] = 11
@@ -530,10 +531,10 @@ final class ContractTests: XCTestCase {
             XCTAssertEqual(row.ready, usable)
             XCTAssertEqual(row.availability, usable ? .ready : state == "error" ? .incomplete : .missing)
             if usable {
-                XCTAssertNotNil(row.fullQuality)
-                XCTAssertNil(ModelSelection(previousID: live.id, previousPrecision: "bf16", models: [live]).notice)
+                XCTAssertNotNil(row.bf16)
+                XCTAssertNil(ModelSelection(previousID: live.id, models: [live]).notice)
                 _ = try GenerationRequest(model: live, prompt: "Pear", width: 256, height: 256,
-                                          seed: "0000000000000000", precision: "bf16")
+                                          seed: "0000000000000000")
             }
             XCTAssertEqual(live.canGenerate, row.ready)
             XCTAssertEqual(ModelCapability.whileStopped(row).canGenerate, row.ready)
@@ -549,7 +550,7 @@ final class ContractTests: XCTestCase {
         let model = try XCTUnwrap(live.models.first)
         let row = model.inventoryRow
         let fullOnly = StoreModel(model: row.model, revision: row.revision, state: "available", storeBytes: 64,
-                                  cacheBytes: 0, installedPrecisions: [try XCTUnwrap(row.fullQuality)],
+                                  cacheBytes: 0, installedPrecisions: [try XCTUnwrap(row.bf16)],
                                   originalBytes: nil, partialBytes: nil, license: nil)
         var updates = ModelInventoryUpdates()
         XCTAssertNotNil(updates.receive(live, rows: [row]))
@@ -561,11 +562,10 @@ final class ContractTests: XCTestCase {
             let applied = try XCTUnwrap(updates.endGeneration())
             XCTAssertFalse(updates.generating)
             XCTAssertNil(applied.capabilities)
-            let selection = ModelSelection(previousID: model.id, previousPrecision: "u8",
+            let selection = ModelSelection(previousID: model.id,
                                            models: applied.rows.map(ModelCapability.whileStopped))
             XCTAssertEqual(selection.id, latest.first?.id)
-            XCTAssertEqual(selection.precision, latest.isEmpty ? nil : "bf16")
-            XCTAssertNotNil(selection.notice)
+                XCTAssertEqual(selection.notice == nil, !latest.isEmpty)
             updates.beginGeneration()
             XCTAssertNil(updates.endGeneration())
         }
@@ -581,24 +581,36 @@ final class ContractTests: XCTestCase {
         }
     }
 
-    func testInstalledPrecisionPairsProfileAndBudgetAndOldHistoryStillLoads() throws {
+    func testReducedHistoryRetainsRecordedPrecisionAndRestoresWithBF16() throws {
         let data = try fixtureData("capabilities", "installed-precisions")
         let model = try XCTUnwrap(Wire.decode(Capabilities.self, from: data).models.first)
         let request = try GenerationRequest(model: model, prompt: "Pear", width: 1280, height: 1280,
-                                            seed: "0000000000000000", precision: "u8")
-        XCTAssertEqual(request.profile, "optimized")
-        XCTAssertEqual(request.parameters.precision, "u8")
-        XCTAssertTrue(model.exceedsAdmissibleSquare(width: 1280, height: 1280, precision: "bf16"))
-        XCTAssertFalse(model.exceedsAdmissibleSquare(width: 1280, height: 1280, precision: "u8"))
-        XCTAssertThrowsError(try GenerationRequest(model: model, prompt: "Pear", width: 512, height: 512,
-                                                   seed: "0000000000000000", precision: "u4"))
-        let history = PromptHistoryEntry(request: request, lockSeed: true)
-        XCTAssertEqual(history.precision, "u8")
-        var old = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(history)) as? [String: Any])
+                                            seed: "000000000000002a", steps: 4)
+        var old = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(
+            PromptHistoryEntry(request: request, lockSeed: false))) as? [String: Any])
+        for precision in ["u8", "u4"] {
+            old["precision"] = precision
+            let entry = try JSONDecoder().decode(PromptHistoryEntry.self, from: JSONSerialization.data(withJSONObject: old))
+            let restored = try XCTUnwrap(entry.restoredSettings(in: [model], live: true))
+            XCTAssertEqual(entry.precision, precision)
+            XCTAssertEqual(entry.prompt, "Pear")
+            XCTAssertEqual(restored.settings.width, "1280")
+            XCTAssertEqual(restored.settings.height, "1280")
+            XCTAssertEqual(restored.settings.steps, "4")
+            XCTAssertEqual(restored.settings.seed, "000000000000002a")
+            XCTAssertTrue(restored.settings.lockSeed)
+            XCTAssertTrue(restored.skipped.isEmpty)
+            XCTAssertTrue(try XCTUnwrap(restored.notice).contains("Studio will use BF16, so the image can differ."))
+            let recalled = try GenerationRequest(model: restored.model, prompt: entry.prompt,
+                                                 width: XCTUnwrap(Int(restored.settings.width)),
+                                                 height: XCTUnwrap(Int(restored.settings.height)), seed: restored.settings.seed)
+            XCTAssertEqual(recalled.parameters.precision, "bf16")
+        }
         old.removeValue(forKey: "precision")
         let decoded = try JSONDecoder().decode(PromptHistoryEntry.self, from: JSONSerialization.data(withJSONObject: old))
         XCTAssertNil(decoded.precision)
         XCTAssertEqual(decoded.prompt, request.prompt)
+        XCTAssertNil(decoded.restoredSettings(in: [model], live: true)?.notice)
     }
 
     func testCacheRepairChecksOnlyTheReportedEntryInThePinnedSnapshot() async throws {

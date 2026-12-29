@@ -87,10 +87,6 @@ public struct CatalogModel: Codable, Identifiable, Equatable, Sendable {
         default: nil
         }
     }
-
-    public var supportsSmallerVersions: Bool {
-        ["black-forest-labs/flux.2-klein-4b", "tongyi-mai/z-image-turbo"].contains(model.lowercased())
-    }
 }
 
 /// Observations and terms apply to these exact releases. See S14 and S15 validation
@@ -142,7 +138,7 @@ public enum ModelInformation: String, Sendable {
 
     public var highlights: String {
         switch self {
-        case .qwen: "Try detailed scene descriptions. Full quality only, with \(40.formatted()) fixed steps."
+        case .qwen: "Try detailed scene descriptions. Uses \(40.formatted()) fixed steps."
         case .klein: "Scenes held together across the frame at QHD in our tests."
         case .zImage: "Fine detail can break down near the edges at QHD."
         case .flux3: "Try it for lettering and detailed scenes. Describe the whole scene."
@@ -216,11 +212,9 @@ public struct InstalledPrecision: Codable, Identifiable, Sendable {
     public var id: String { precision }
     public var usable: Bool { ["available", "resident", "loading", "unloading"].contains(state) }
 
-    public static let choices = ["bf16", "u8", "u4"]
-
     public static func label(_ raw: String) -> String {
         switch raw {
-        case "bf16": "Full quality"
+        case "bf16": "BF16"
         case "u8": "8-bit"
         case "u4": "4-bit"
         default: raw
@@ -242,15 +236,12 @@ public struct StoreModel: Codable, Identifiable, Sendable {
     public var catalog: CatalogModel { CatalogModel(model: model, revision: revision) }
     public var id: String { catalog.id }
     public var totalBytes: UInt64 { storeBytes + min(partialBytes ?? 0, UInt64.max - storeBytes) }
-    public var ready: Bool { installedPrecisions?.contains(where: \.usable) == true }
-    public var fullQuality: InstalledPrecision? {
+    public var ready: Bool { bf16 != nil }
+    public var bf16: InstalledPrecision? {
         installedPrecisions?.first { $0.precision == "bf16" && $0.usable }
     }
-    public var smallerVersions: [String] {
-        guard catalog.supportsSmallerVersions, ready else { return [] }
-        return ["u8", "u4"].filter { value in
-            installedPrecisions?.contains { $0.precision == value && $0.usable } != true
-        }
+    public var privateVersions: [InstalledPrecision] {
+        (installedPrecisions ?? []).filter { $0.source == .store }
     }
     public var reportsOwnership: Bool {
         cacheBytes != nil || installedPrecisions?.contains { $0.source != nil } == true
@@ -262,6 +253,8 @@ public struct StoreModel: Codable, Identifiable, Sendable {
 
     public var availability: Availability {
         if ready { return .ready }
+        if let installedPrecisions, !installedPrecisions.isEmpty,
+           installedPrecisions.allSatisfy({ $0.precision != "bf16" }) { return .missing }
         switch state {
         case "absent": return .missing
         case "error": return .incomplete
@@ -270,15 +263,15 @@ public struct StoreModel: Codable, Identifiable, Sendable {
     }
 
     public var removalNotice: String {
-        if fullQuality?.source == .cache {
-            return "Full quality stays available in the shared Hugging Face cache."
+        if bf16?.source == .cache {
+            return "The model stays available in the shared Hugging Face cache."
         }
         // The Engine skips cache inspection when a private BF16 conversion wins.
         return "Studio will check whether a complete copy is available in the shared Hugging Face cache."
     }
 
     public var afterRemoval: String {
-        if fullQuality?.source == .cache { return "\(catalog.name) is still ready from the shared Hugging Face cache." }
+        if bf16?.source == .cache { return "\(catalog.name) is still ready from the shared Hugging Face cache." }
         if ready { return "\(catalog.name) is still ready in the Resut store." }
         return "\(catalog.name) is no longer ready. Check its files in Models."
     }
@@ -318,19 +311,15 @@ public struct ModelInventoryUpdates: Sendable {
 
 public struct ModelSelection: Equatable, Sendable {
     public let id: String?
-    public let precision: String?
     public let notice: String?
 
-    public init(previousID: String?, previousPrecision: String?, models: [ModelCapability]) {
+    public init(previousID: String?, models: [ModelCapability]) {
         let current = models.first { $0.id == previousID && $0.canGenerate }
         let selected = current ?? models.first(where: \.canGenerate)
         id = selected?.id
-        precision = (current?.conversion(precision: previousPrecision) ?? selected?.conversion())?.precision
         if let previousID, current == nil {
             let name = CatalogModel.displayName(of: String(previousID.prefix { $0 != "@" }))
             notice = "\(name) is no longer available. " + (selected.map { "\($0.name) is now selected." } ?? "Choose a model in Models.")
-        } else if let previousPrecision, let precision, previousPrecision != precision, let current {
-            notice = "\(current.name) in \(InstalledPrecision.label(previousPrecision)) is no longer available. \(InstalledPrecision.label(precision)) is now selected."
         } else {
             notice = nil
         }
@@ -375,14 +364,10 @@ public struct ModelDownloadPlan: Decodable, Sendable, ContractDocument {
 
     public var catalog: CatalogModel { CatalogModel(model: model, revision: revision) }
     public var localOnly: Bool { catalog.requiresLocalSnapshot || !supported }
-    public var createsSmallerVersion: Bool { precisions.contains { $0 == "u8" || $0 == "u4" } }
 
     // A zero-byte plan can still need to publish snapshot links from loose blobs.
     public func alreadyReady(in inventory: [StoreModel]) -> Bool {
-        guard let row = inventory.first(where: { $0.id == catalog.id }) else { return false }
-        return precisions.allSatisfy { value in
-            row.installedPrecisions?.contains { $0.precision == value && $0.usable } == true
-        }
+        inventory.contains { $0.id == catalog.id && $0.ready }
     }
     public var hasSpace: Bool { requiredFreeBytes <= freeBytes }
     public var licenseLabel: String {
@@ -391,10 +376,8 @@ public struct ModelDownloadPlan: Decodable, Sendable, ContractDocument {
             ? "Research only · \(license)" : license
     }
 
-    public func matches(_ requestedPrecisions: [String]) -> Bool {
-        !requestedPrecisions.isEmpty && Set(precisions) == Set(requestedPrecisions)
-            && (!localOnly || transferBytes == 0)
-            && (!catalog.requiresLocalSnapshot || precisions == ["bf16"])
+    var isBF16Plan: Bool {
+        precisions == ["bf16"] && (!localOnly || transferBytes == 0)
     }
 }
 
@@ -411,8 +394,7 @@ public struct ModelOperationEvent: Decodable, Sendable, ContractDocument {
         public var label: String {
             switch self {
             case .download: "Downloading"
-            case .import: "Preparing files"
-            case .convert: "Creating smaller version"
+            case .import, .convert: "Preparing files"
             case .rehash: "Verifying files"
             }
         }

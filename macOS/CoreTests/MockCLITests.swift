@@ -29,7 +29,6 @@ final class MockCLITests: XCTestCase {
                 XCTAssertEqual(capabilities.engine.engineVersion, "0.3.0+mock.1")
                 XCTAssertEqual(catalog.map(\.name), ["FLUX.2 klein", "Z-Image Turbo", "FLUX 3 Image Klein"])
                 XCTAssertEqual(live.filter(\.canGenerate).count, 3)
-                XCTAssertFalse(try XCTUnwrap(catalog.last).supportsSmallerVersions)
             default:
                 XCTAssertEqual(catalog.first?.name, "example/synthetic-model")
                 XCTAssertNil(live.first?.promptHint)
@@ -48,8 +47,7 @@ final class MockCLITests: XCTestCase {
         XCTAssertEqual(rows.map(\.availability), [.ready, .ready, .ready])
         XCTAssertEqual(rows.map(\.totalBytes), [0, 0, 0])
         XCTAssertEqual(rows.map(\.cacheBytes), [32, 32, 32])
-        XCTAssertTrue(rows.allSatisfy { $0.fullQuality?.source == .cache && $0.fullQuality?.storeBytes == 0 })
-        XCTAssertEqual(rows.map(\.smallerVersions), [["u8", "u4"], ["u8", "u4"], []])
+        XCTAssertTrue(rows.allSatisfy { $0.bf16?.source == .cache && $0.bf16?.storeBytes == 0 })
         let offline = rows.map(ModelCapability.whileStopped)
         XCTAssertTrue(offline.allSatisfy(\.canGenerate))
         _ = try await harness.client.start()
@@ -61,8 +59,8 @@ final class MockCLITests: XCTestCase {
             XCTAssertTrue(model.canGenerate)
             XCTAssertEqual(model.cacheBytes, 32)
             XCTAssertEqual(model.storeBytes, 0)
-            XCTAssertEqual(model.conversion()?.source, .cache)
-            XCTAssertEqual(model.conversion()?.admissibleMaxSquare, 2000)
+            XCTAssertEqual(model.bf16?.source, .cache)
+            XCTAssertEqual(model.bf16?.admissibleMaxSquare, 2000)
             let request = try GenerationRequest(model: model, prompt: "Pear", width: 256, height: 256, seed: "0000000000000001")
             XCTAssertEqual(request.profile, "reference")
             XCTAssertEqual(request.parameters.precision, "bf16")
@@ -84,7 +82,6 @@ final class MockCLITests: XCTestCase {
             XCTAssertEqual(stopped.rows.map(\.cacheBytes), [15_980_131_745, 32_848_305_533, 20_321_000_992])
             XCTAssertTrue(stopped.rows.allSatisfy { $0.totalBytes == 0 && $0.ready })
             XCTAssertTrue(stopped.rows.allSatisfy { SizePreset.largestFitting(.whileStopped($0)) == nil })
-            XCTAssertEqual(stopped.rows.map(\.smallerVersions), [["u8", "u4"], ["u8", "u4"], []])
             _ = try await harness.client.start()
             let serving = try await harness.client.modelInventory()
             let models = try XCTUnwrap(serving.capabilities).models
@@ -122,7 +119,6 @@ final class MockCLITests: XCTestCase {
             let row = try XCTUnwrap(rows.first)
             XCTAssertEqual(row.availability, scene == "models-qwen-missing" ? .missing : .incomplete)
             XCTAssertFalse(row.ready)
-            XCTAssertTrue(row.smallerVersions.isEmpty)
             let catalog = row.catalog
             XCTAssertEqual(catalog.name, "Qwen-Image-2.1")
             XCTAssertEqual(catalog.information, .qwen)
@@ -147,8 +143,7 @@ final class MockCLITests: XCTestCase {
                     XCTAssertEqual(repair, .downloadMissing)
                 }
             }
-            let plan = try await harness.client.modelDownloadPlan(source: try XCTUnwrap(catalog.modelPage).absoluteString,
-                                                                  precisions: ["bf16"])
+            let plan = try await harness.client.modelDownloadPlan(source: try XCTUnwrap(catalog.modelPage).absoluteString)
             XCTAssertTrue(plan.localOnly)
             XCTAssertFalse(plan.supported)
             do {
@@ -230,7 +225,7 @@ final class MockCLITests: XCTestCase {
         XCTAssertEqual(live.engine.engineVersion, "0.4.0")
         let model = try XCTUnwrap(live.models.last)
         XCTAssertEqual(model.schedulers, ["qwen_image_euler"])
-        XCTAssertEqual(model.selectablePrecisions.map(\.precision), ["bf16"])
+        XCTAssertEqual(model.bf16?.precision, "bf16")
         XCTAssertEqual(model.inventoryRow.license, model.license)
         XCTAssertNotNil(model.license)
         func make(_ width: Int, _ height: Int, steps: Int? = nil, guidance: Double? = nil) throws -> GenerationRequest {
@@ -388,7 +383,7 @@ final class MockCLITests: XCTestCase {
         XCTAssertNil(model.guidance)
         XCTAssertNotNil(model.promptHint)
         XCTAssertEqual(model.maxPromptTokens, 8_192)
-        XCTAssertEqual(model.selectablePrecisions.map(\.precision), ["bf16"])
+        XCTAssertEqual(model.bf16?.precision, "bf16")
         let presets = SizePreset.choices(for: model)
         XCTAssertTrue(presets.contains { $0.id == "1024x1024" })
         XCTAssertTrue(presets.allSatisfy { model.allowsSize(width: $0.width, height: $0.height) })
@@ -401,7 +396,6 @@ final class MockCLITests: XCTestCase {
         XCTAssertFalse(try client.reproduction(of: request).requestJSON.contains("guidance"))
         XCTAssertThrowsError(try harness.request(model))
         XCTAssertThrowsError(try GenerationRequest(model: model, prompt: prompt, width: 512, height: 512, seed: seed, guidance: 0))
-        XCTAssertThrowsError(try GenerationRequest(model: model, prompt: prompt, width: 512, height: 512, seed: seed, precision: "u4"))
         let recorder = EventRecorder()
         let result = try await client.generate(request) { await recorder.record($0) }
         let events = await recorder.events
@@ -463,7 +457,7 @@ final class MockCLITests: XCTestCase {
         XCTAssertNil(entry.restoredSettings(in: [flux], live: true))
         let valid = try XCTUnwrap(entry.restoredSettings(in: live.models, live: true))
         XCTAssertEqual(valid.model.id, other.id)
-        XCTAssertEqual(valid.precision, "bf16")
+        XCTAssertNil(valid.notice)
         XCTAssertTrue(valid.skipped.isEmpty)
         let old = ModelSettings(entry)
         XCTAssertEqual(valid.settings, old)
@@ -497,7 +491,7 @@ final class MockCLITests: XCTestCase {
         let flux = try XCTUnwrap(rows.last?.catalog)
         let page = try XCTUnwrap(flux.modelPage)
         XCTAssertEqual(page.absoluteString, "https://huggingface.co/black-forest-labs/flux-3-image-klein")
-        let plan = try await harness.client.modelDownloadPlan(source: page.absoluteString, precisions: ["bf16"])
+        let plan = try await harness.client.modelDownloadPlan(source: page.absoluteString)
         XCTAssertTrue(plan.localOnly)
         XCTAssertFalse(plan.supported)
         do {
@@ -514,7 +508,7 @@ final class MockCLITests: XCTestCase {
         XCTAssertEqual(after.models.filter(\.canGenerate).map(\.id), [flux.id])
         let ready = try await harness.client.models()
         XCTAssertTrue(plan.alreadyReady(in: ready))
-        XCTAssertEqual(ready.last?.fullQuality?.source, .cache)
+        XCTAssertEqual(ready.last?.bf16?.source, .cache)
     }
 
     func testIncompleteAndUnreadableAreNotMissingAndKeepInspectionDetails() async throws {
@@ -539,7 +533,7 @@ final class MockCLITests: XCTestCase {
                 let repair = await cache.repair(for: legacyModels[0], failure: failure)
                 XCTAssertEqual(repair, action)
                 if action == .downloadMissing {
-                    let plan = try await harness.client.modelDownloadPlan(source: legacyModels[0].model, precisions: ["bf16"])
+                    let plan = try await harness.client.modelDownloadPlan(source: legacyModels[0].model)
                     XCTAssertEqual(plan.transferBytes, 8)
                     XCTAssertEqual(plan.cacheBytes, 24)
                 } else if action == .moveToTrash {
@@ -570,12 +564,11 @@ final class MockCLITests: XCTestCase {
                 let inventory = try await client.modelInventory()
                 XCTAssertEqual(inventory.status.activeJob, event.jobId)
                 let refreshed = try XCTUnwrap(inventory.capabilities?.models.first)
-                XCTAssertEqual(refreshed.conversion()?.state, state)
+                XCTAssertEqual(refreshed.bf16?.state, state)
                 XCTAssertEqual(inventory.rows.first?.availability, .ready)
-                let selection = ModelSelection(previousID: selected.id, previousPrecision: "bf16", models: [refreshed])
+                let selection = ModelSelection(previousID: selected.id, models: [refreshed])
                 XCTAssertEqual(selection.id, selected.id)
-                XCTAssertEqual(selection.precision, "bf16")
-                XCTAssertNil(selection.notice)
+                        XCTAssertNil(selection.notice)
                 _ = try await client.cancel(event.jobId)
             }
             XCTAssertEqual(result.outcome.state, .cancelled)
@@ -590,12 +583,12 @@ final class MockCLITests: XCTestCase {
         let request = try GenerationRequest(model: first, prompt: "Pear", width: 256, height: 256, seed: "0000000000000001")
         let entry = PromptHistoryEntry(request: request, lockSeed: true)
         let after = try await harness.client.capabilities().models
-        let selection = ModelSelection(previousID: first.id, previousPrecision: "bf16", models: after)
+        let selection = ModelSelection(previousID: first.id, models: after)
         XCTAssertEqual(selection.id, legacyModels[1].id)
         XCTAssertTrue(try XCTUnwrap(selection.notice).contains("Z-Image Turbo"))
         XCTAssertNil(entry.restoredSettings(in: after, live: true))
         XCTAssertNotNil(entry.restoredSettings(in: before, live: true))
-        let none = ModelSelection(previousID: first.id, previousPrecision: "bf16", models: [])
+        let none = ModelSelection(previousID: first.id, models: [])
         XCTAssertNil(none.id)
         XCTAssertTrue(try XCTUnwrap(none.notice).contains(first.name))
     }
@@ -780,17 +773,17 @@ final class MockCLITests: XCTestCase {
         XCTAssertNil(pruned)
         XCTAssertEqual(entry.preview, preview)
     }
-    func testModelPlanCancelResumeFailureStagedPackingAndTargetedRemoval() async throws {
+    func testModelPlanCancelResumeAndDeferredPublication() async throws {
         let harness = try Harness("models")
         defer { harness.remove() }
         let client = harness.client
         let model = try XCTUnwrap(legacyModels.first)
-        let plan = try await client.modelDownloadPlan(source: model.model, precisions: ["bf16", "u8"])
+        let plan = try await client.modelDownloadPlan(source: model.model)
         XCTAssertEqual(plan.license, "Apache-2.0")
-        XCTAssertEqual(plan.precisions, ["bf16", "u8"])
+        XCTAssertEqual(plan.precisions, ["bf16"])
         XCTAssertFalse(FileManager.default.fileExists(atPath: harness.root.appending(path: "store").path))
         do {
-            _ = try await client.modelDownloadPlan(source: "example/unsupported", precisions: ["bf16"])
+            _ = try await client.modelDownloadPlan(source: "example/unsupported")
             XCTFail("Expected the Engine to offer its supported model catalog.")
         } catch EngineFailure.command(let failure) {
             XCTAssertEqual(failure.context.supportedModels?.map(\.model), legacyModels.map(\.model) + [CatalogModel.flux3])
@@ -820,7 +813,7 @@ final class MockCLITests: XCTestCase {
         } catch let failure as StructuredError {
             XCTAssertEqual(failure.context.resource, "download_failed")
         }
-        try harness.scenario("models")
+        try harness.scenario("models-deferred-download")
         do {
             try await client.downloadModel(plan, cancellation: ModelTransferCancellation()) { _ in }
             XCTFail("Expected publication to require a stopped Engine.")
@@ -831,7 +824,7 @@ final class MockCLITests: XCTestCase {
         XCTAssertEqual(deferred?.ready, false)
         XCTAssertEqual(deferred?.partialBytes, 32)
         XCTAssertEqual(deferred?.originalBytes, 0)
-        let staged = try await client.modelDownloadPlan(source: model.model, precisions: plan.precisions)
+        let staged = try await client.modelDownloadPlan(source: model.model)
         XCTAssertEqual(staged.transferBytes, 0)
         XCTAssertEqual(staged.cacheBytes, 0)
         XCTAssertEqual(staged.stagedBytes, 32)
@@ -859,28 +852,20 @@ final class MockCLITests: XCTestCase {
         XCTAssertEqual(offlineCommands.count, 1)
         XCTAssertTrue(offlineCommands.first?.contains("--offline") == true)
         let installed = try await client.models().first
-        XCTAssertEqual(installed?.installedPrecisions?.map(\.precision), ["u8", "bf16"])
-        XCTAssertEqual(installed?.fullQuality?.source, .cache)
+        XCTAssertEqual(installed?.installedPrecisions?.map(\.precision), ["bf16"])
+        XCTAssertEqual(installed?.bf16?.source, .cache)
         XCTAssertEqual(installed?.partialBytes, 0)
-        try await client.removeModel(model, removal: .precision("u8"))
-        try await client.removeModel(model, removal: .originals)
-        let remaining = try await client.models().first
-        XCTAssertEqual(remaining?.installedPrecisions?.map(\.precision), ["bf16"])
-        XCTAssertEqual(remaining?.originalBytes, 0)
-        try await client.removeModel(model, removal: .everything)
-        let removed = try await client.models().first
-        XCTAssertEqual(removed?.ready, true)
-        XCTAssertEqual(removed?.totalBytes, 0)
+        XCTAssertEqual(installed?.totalBytes, 0)
     }
 
-    func testPrivateRemovalRevealsSharedSnapshotAndPackingSurvivesCacheLoss() async throws {
+    func testBF16SelectionAndPrivateRemovalWithAndWithoutSharedSnapshot() async throws {
         let harness = try Harness("models-owned")
         defer { harness.remove() }
         let client = harness.client
         let model = legacyModels[0]
         let owned = try await client.models()
-        XCTAssertEqual(owned.first?.fullQuality?.source, .store)
-        XCTAssertEqual(owned.first?.smallerVersions, [])
+        XCTAssertEqual(owned.first?.bf16?.source, .store)
+        XCTAssertEqual(owned.first?.privateVersions.map(\.precision), ["bf16", "u8", "u4"])
         XCTAssertEqual(owned.first?.totalBytes, 176)
         XCTAssertEqual(owned.first?.cacheBytes, 0)
         XCTAssertTrue(try XCTUnwrap(owned.first).removalNotice.contains("check whether"))
@@ -890,56 +875,95 @@ final class MockCLITests: XCTestCase {
         try await client.removeModel(model, removal: .precision("bf16"))
         let mixed = try await client.models()
         XCTAssertEqual(mixed.first?.totalBytes, 112)
-        XCTAssertEqual(mixed.first?.fullQuality?.source, .cache)
+        XCTAssertEqual(mixed.first?.bf16?.source, .cache)
         XCTAssertTrue(try XCTUnwrap(mixed.first).afterRemoval.contains("shared"))
         XCTAssertTrue(try XCTUnwrap(mixed.first).removalNotice.contains("stays available"))
         let live = try await client.prepareGeneration(GenerationLaunch()).models
         let first = try XCTUnwrap(live.first)
-        XCTAssertEqual(first.conversion()?.profile, "optimized")
-        XCTAssertEqual(first.conversion(precision: "bf16")?.profile, "reference")
-        XCTAssertEqual(first.conversion(precision: "u4")?.admissibleMaxSquare, 2048)
-        try FileManager.default.removeItem(at: file)
-        let after = try await client.capabilities().models
-        let selection = ModelSelection(previousID: model.id, previousPrecision: "bf16", models: after)
-        XCTAssertEqual(selection.id, model.id)
-        XCTAssertEqual(selection.precision, "u8")
-        XCTAssertNotNil(selection.notice)
-        XCTAssertThrowsError(try GenerationRequest(model: after[0], prompt: "Pear", width: 256, height: 256,
-                                                   seed: "0000000000000001", precision: "bf16"))
+        XCTAssertEqual(first.precision.first, "u8")
+        let retained = ModelSelection(previousID: model.id, models: live)
+        XCTAssertEqual(retained.id, model.id)
+        XCTAssertNil(retained.notice)
+        let request = try GenerationRequest(model: first, prompt: "Pear", width: 256, height: 256, seed: "000000000000002a")
+        XCTAssertEqual(request.profile, "reference")
+        XCTAssertEqual(request.parameters.precision, "bf16")
+        XCTAssertTrue(first.exceedsAdmissibleSquare(width: 2048, height: 2048))
+        XCTAssertEqual(first.bf16?.admissibleMaxSquare, 2000)
         _ = try await client.stop()
-        try await client.removeModel(model, removal: .everything)
+        try await client.removeModel(model, removal: .precision("u4"))
+        let shared = try await client.models().first
+        XCTAssertEqual(shared?.privateVersions.map(\.precision), ["u8"])
+        XCTAssertEqual(shared?.bf16?.source, .cache)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: file.path))
+        try FileManager.default.removeItem(at: file)
+        let reducedRows = try await client.models()
+        let onlyReduced = try XCTUnwrap(reducedRows.first)
+        XCTAssertEqual(onlyReduced.availability, .missing)
+        XCTAssertEqual(onlyReduced.privateVersions.map(\.precision), ["u8"])
+        XCTAssertEqual(onlyReduced.privateVersions.first?.storeBytes, 64)
+        let unavailable = ModelCapability.whileStopped(onlyReduced)
+        XCTAssertFalse(unavailable.canGenerate)
+        let none = ModelSelection(previousID: model.id, models: [unavailable])
+        XCTAssertNil(none.id)
+        XCTAssertNotNil(none.notice)
+        XCTAssertThrowsError(try GenerationRequest(model: unavailable, prompt: "Pear", width: 256, height: 256,
+                                                   seed: "0000000000000001"))
+        let plan = try await client.modelDownloadPlan(source: model.model)
+        XCTAssertFalse(plan.alreadyReady(in: [onlyReduced]))
+        XCTAssertGreaterThan(plan.transferBytes, 0)
+        try await client.removeModel(model, removal: .precision("u8"))
         let empty = try await client.models()
         XCTAssertEqual(empty.first?.availability, .missing)
         XCTAssertTrue(try XCTUnwrap(empty.first).afterRemoval.contains("no longer ready"))
     }
 
-    func testOptionalSmallerVersionUsesOfflinePlanAndRequiresRecheckOnLoss() async throws {
+    func testLocalBF16DownloadPlanRequiresRecheckOnCacheLoss() async throws {
         let harness = try Harness("models-cache")
         defer { harness.remove() }
         let client = harness.client
-        let rows = try await client.models()
-        for model in legacyModels {
-            let plan = try await client.modelDownloadPlan(source: model.model, precisions: ["u4"])
-            XCTAssertEqual(plan.transferBytes, 0)
-            XCTAssertEqual(plan.conversionBytesNeeded, 48)
-            XCTAssertTrue(plan.createsSmallerVersion)
-            XCTAssertFalse(plan.alreadyReady(in: rows))
-            try await client.downloadModel(plan, cancellation: .init()) { _ in }
-            let updated = try await client.models()
-            let packed = try XCTUnwrap(updated.first { $0.catalog == model })
-            XCTAssertTrue(plan.alreadyReady(in: updated))
-            XCTAssertEqual(packed.totalBytes, 48)
-            XCTAssertEqual(packed.smallerVersions, ["u8"])
-            XCTAssertEqual(packed.fullQuality?.source, .cache)
-        }
+        _ = try await client.models()
         let model = legacyModels[0]
-        let plan = try await client.modelDownloadPlan(source: model.model, precisions: ["u8"])
+        let plan = try await client.modelDownloadPlan(source: model.model)
+        XCTAssertEqual(plan.transferBytes, 0)
         let file = harness.root.appending(path: "hub/models--black-forest-labs--FLUX.2-klein-4B/snapshots/\(model.revision)/tokenizer/tokenizer.json")
         try FileManager.default.removeItem(at: file)
         do {
             try await client.downloadModel(plan, cancellation: .init()) { _ in }
             XCTFail("A local plan must never turn into an implicit download.")
         } catch EngineFailure.modelFilesChanged {}
+    }
+
+    func testSavedU8PreferenceKeepsTheModelWithBF16AndFallsBackWithoutIt() async throws {
+        let harness = try Harness("models-mixed")
+        defer { harness.remove() }
+        let client = harness.client
+        let model = legacyModels[0]
+        let defaults = MemoryDefaults()
+        defaults.set(try JSONEncoder().encode([model.id: "u8"]), forKey: "modelPrecisions")
+        let preferences = Preferences(defaults: defaults)
+        var saved = ModelSettings()
+        saved.width = "768"
+        saved.height = "512"
+        preferences.saveSettings(saved, for: model.id)
+
+        let live = try await client.prepareGeneration(GenerationLaunch()).models
+        let selection = ModelSelection(previousID: model.id, models: live)
+        let selected = try XCTUnwrap(live.first { $0.id == selection.id })
+        XCTAssertEqual(selected.id, model.id)
+        XCTAssertEqual(preferences.settings(for: selected, live: true), saved)
+        XCTAssertEqual(selected.precision.first, "u8")
+        let request = try harness.request(selected)
+        XCTAssertEqual(request.parameters.precision, "bf16")
+        let result = try await client.generate(request) { _ in }
+        XCTAssertEqual(result.outcome.state, .succeeded)
+
+        let file = harness.configuration.huggingFaceCache
+            .appending(path: "models--black-forest-labs--FLUX.2-klein-4B/snapshots/\(model.revision)/tokenizer/tokenizer.json")
+        try FileManager.default.removeItem(at: file)
+        let remaining = try await client.capabilities().models
+        XCTAssertEqual(remaining.first?.precision, ["u8"])
+        XCTAssertEqual(remaining.first?.inventoryRow.availability, .missing)
+        XCTAssertEqual(ModelSelection(previousID: model.id, models: remaining).id, legacyModels[1].id)
     }
 
     func testCancellingLiveVerificationDoesNotStopDaemonOrPublishAnEmptyInventory() async throws {
@@ -1211,7 +1235,7 @@ final class MockCLITests: XCTestCase {
         XCTAssertEqual(started.state, .ready)
         let capabilities = try await client.discover()
         XCTAssertEqual(capabilities.interfaces.cli, [1])
-        XCTAssertEqual(capabilities.models.map(\.model), ["example/synthetic-model", "example/optimized-model"])
+        XCTAssertEqual(capabilities.models.map(\.model), ["example/synthetic-model", "example/second-model"])
         XCTAssertFalse(started.hasWork)
         let stopped = try await client.stop()
         XCTAssertEqual(stopped.state, .stopped)

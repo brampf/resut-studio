@@ -26,8 +26,8 @@ The user decisions at the end only block the milestones named there.
   `resource_refused` as a normal outcome. E1 stays an optional improvement.
 - A model store can hold multiple installed precisions after E4: BF16
   (`reference`/`bf16`), 8-bit (`optimized`/`u8`) and 4-bit (`optimized`/`u4`).
-  Studio uses the profile, precision and advisory limit supplied for the chosen
-  installed conversion. Choosing a store stays the advanced environment setting.
+  S16 uses the profile and limits supplied for BF16 and lists private files
+  for removal. Choosing a store stays the advanced environment setting.
 - Optional build variants (Minimal, Standard, Observable, Research) and the read-only
   `resut-mcp` exist. Studio needs neither; essential job events exist in every build.
 
@@ -57,6 +57,7 @@ build the app with Xcode. There is no app download, updater or signing key.
 | S13 | Cached models just work | S12, Engine E5 | `done` (2026-12-20) |
 | S14 | Model information | S13 | `done` (2026-12-20) |
 | S15 | Qwen-Image-2.1 and Engine 0.4 compatibility | S14, Engine revision 1 | `done` (2026-12-29) |
+| S16 | Full models only | S15 | `review` |
 
 Each milestone is implemented by a Codex **implementation** session on its own branch
 and closed by a Claude review before merge (AGENTS.md). The implementer makes the
@@ -118,8 +119,8 @@ of 16 for Klein and Z-Image, with a 4,194,304-pixel cap. Studio uses live
 geometry for presets, custom sizes and history restoration. Older Engine
 responses can omit the cap.
 
-The Engine also reports `admissible_max_square`, an estimate for the selected
-precision under its current memory plan. Studio uses it as an advisory and
+The Engine also reports `admissible_max_square`. Studio uses the BF16
+estimate under the Engine’s current memory plan as an advisory and
 handles `resource_refused` as a normal outcome. At the default 48 GiB budget,
 P4 reports 2048 for Klein BF16 and 2000 for Z-Image BF16. The Engine checks
 the actual rectangle and memory plan at submission, and re-plans at FIFO
@@ -806,6 +807,49 @@ does not depend on Engine internals for any of them.
   offline tests, the Release and UI test builds and the window layout
   check passed on it.
 - **Open** The owner’s publication decision.
+
+## S16 — Full models only
+
+- **Status** `review` · **Role** Codex implementation · **Branch** `m/S16-cached-models-only`
+  · **Candidate** S16 implementation commit on the milestone branch.
+- **Decision** The owner approved the UI-014 and UI-015 amendments on
+  2026-12-29 (“Ja, entfernen”). [ADR 0011](docs/adr/0011-full-models-only.md)
+  records BF16-only generation and the memory tradeoff. The Engine still
+  supports smaller versions.
+- **Acceptance** Mixed and reduced-only mock inventory, explicit BF16
+  requests with its memory limits, targeted private removal, history
+  recall and legacy saved choices. Download, resume, shared-cache protection
+  and required stop consent follow the existing flows.
+- **Checks** Contract tier, all 44 retained fixture and schema digests
+  matched. CPU tier, direct XCTest reported 96 tests, 94 passed, two
+  real-Engine opt-ins skipped, zero failures. Build tier, both schemes
+  passed `build-for-testing` with Xcode 27.3 (27C47), arm64 and `-jobs 6`.
+  The ordinary `xcodebuild test` hit the sandboxed macro loader. With the
+  [S4 in-process flags](docs/validation/S4-source-engine.md#commands), it
+  built but the sandbox denied `com.apple.testmanagerd.control`. Ran the
+  Core bundle via the [direct XCTest route](docs/validation/S6-qualification.md#checks-run).
+- **Review limits** UI journeys compiled. UI automation, screenshot
+  inspection, GPU and live Engine checks remain open for review. The
+  implementation checks used isolated mock data.
+
+### S16 DEBUG review scenes
+
+After building the **Resut Studio UI Tests** scheme for testing in
+`build/DerivedData`, use the mock-only launcher from the repository root.
+Use `dark` in place of `light` for the other appearance.
+
+```sh
+sh tools/review-models.sh full-model-picker light
+sh tools/review-models.sh models-packed light
+sh tools/review-models.sh models-owned light
+sh tools/review-models.sh models-info light
+sh tools/review-models.sh models-remove light
+sh tools/review-models.sh history-reduced light
+```
+
+These open the flat picker, a reduced-only model with setup and removal,
+all three private versions, the live size estimate, the targeted removal
+alert and an older history entry with the recall notice and Details.
 
 ## Decisions for the user
 

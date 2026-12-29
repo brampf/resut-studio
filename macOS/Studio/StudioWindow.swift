@@ -58,6 +58,7 @@ struct StudioWindow: View {
             default: break
             }
             await studio.populateReviewScene()
+            if studio.reviewScene == "history-reduced" { details = true }
             #endif
             await studio.monitorEngine()
         }

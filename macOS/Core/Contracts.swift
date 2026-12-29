@@ -181,21 +181,22 @@ public struct ModelCapability: Codable, Identifiable, Sendable {
     }
 
     public var canGenerate: Bool {
-        tasks.contains("text_to_image") && !selectablePrecisions.isEmpty
+        tasks.contains("text_to_image") && bf16 != nil
     }
 
-    public var selectablePrecisions: [InstalledPrecision] {
-        if let installedPrecisions { return installedPrecisions.filter(\.usable) }
+    public var bf16: InstalledPrecision? {
+        if installedPrecisions != nil { return inventoryRow.bf16 }
         // Only legacy capabilities used the primary arrays without precision rows.
-        guard cacheBytes == nil, storeBytes == nil, let primary = precision.first, let profile = profiles.first else { return [] }
-        return [InstalledPrecision(source: nil, precision: primary, profile: profile, state: state,
-                                   storeBytes: 0, admissibleMaxSquare: admissibleMaxSquare)].filter(\.usable)
+        guard cacheBytes == nil, storeBytes == nil, precision.first == "bf16",
+              let profile = profiles.first else { return nil }
+        let version = InstalledPrecision(source: nil, precision: "bf16", profile: profile, state: state,
+                                         storeBytes: 0, admissibleMaxSquare: admissibleMaxSquare)
+        return version.usable ? version : nil
     }
 
-    public func conversion(precision requested: String? = nil) -> InstalledPrecision? {
-        let choices = selectablePrecisions
-        if let requested { return choices.first { $0.precision == requested } }
-        return choices.first { $0.precision == precision.first } ?? choices.first
+    var bf16AdmissibleMaxSquare: Int? {
+        guard let bf16 else { return nil }
+        return bf16.admissibleMaxSquare ?? (precision.first == "bf16" ? admissibleMaxSquare : nil)
     }
 
     public var dimensionHint: String {
@@ -227,9 +228,8 @@ public struct ModelCapability: Codable, Identifiable, Sendable {
         maxImageArea.map { "This model can create at most \($0.formatted()) pixels per image. Choose a smaller size." }
     }
 
-    public func exceedsAdmissibleSquare(width: Int, height: Int, precision: String? = nil) -> Bool {
-        let limit = precision == nil ? admissibleMaxSquare : conversion(precision: precision)?.admissibleMaxSquare
-        guard let side = limit, width > 0, height > 0 else { return false }
+    public func exceedsAdmissibleSquare(width: Int, height: Int) -> Bool {
+        guard let side = bf16AdmissibleMaxSquare, width > 0, height > 0 else { return false }
         return Double(width) * Double(height) > Double(side) * Double(side)
     }
 }
@@ -327,9 +327,9 @@ public struct GenerationRequest: Codable, Sendable {
     public var outputDirectory: String? = nil
 
     public init(model: ModelCapability, prompt: String, width: Int, height: Int,
-                seed: String, steps: Int? = nil, guidance: Double? = nil, precision: String? = nil) throws {
-        guard model.canGenerate, let conversion = model.conversion(precision: precision) else {
-            throw EngineFailure.input("Choose a ready version for an available text-to-image model.")
+                seed: String, steps: Int? = nil, guidance: Double? = nil) throws {
+        guard model.canGenerate, let conversion = model.bf16 else {
+            throw EngineFailure.input("Choose an available text-to-image model.")
         }
         guard !prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
               prompt.unicodeScalars.count <= 65_536, !prompt.utf8.contains(0) else {

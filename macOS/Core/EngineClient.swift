@@ -222,11 +222,11 @@ public struct EngineClient: Sendable {
                               model: model, cancellation: cancellation, onProgress: onProgress)
     }
 
-    public func modelDownloadPlan(source: String, precisions: [String], cancellation: ModelTransferCancellation? = nil,
+    public func modelDownloadPlan(source: String, cancellation: ModelTransferCancellation? = nil,
                                   onProgress: @Sendable (ModelOperationEvent.Event) async -> Void = { _ in }) async throws -> ModelDownloadPlan {
-        let arguments = try downloadArguments(source: source, precisions: precisions)
+        let arguments = try downloadArguments(source: source)
         let output = try await modelOperation(arguments + ["--plan"], cancellation: cancellation, onProgress: onProgress)
-        guard case .plan(let plan) = output, plan.matches(precisions) else {
+        guard case .plan(let plan) = output, plan.isBF16Plan else {
             throw EngineFailure.protocolError("The Engine returned an unexpected download plan.")
         }
         return plan
@@ -234,11 +234,11 @@ public struct EngineClient: Sendable {
 
     public func downloadModel(_ plan: ModelDownloadPlan, offline: Bool = false, cancellation: ModelTransferCancellation,
                               onProgress: @Sendable (ModelOperationEvent.Event) async -> Void) async throws {
-        guard !plan.localOnly, plan.matches(plan.precisions) else {
+        guard !plan.localOnly, plan.isBF16Plan else {
             throw EngineFailure.input("This model requires a local snapshot.")
         }
         let source = "https://huggingface.co/\(plan.model)/tree/\(plan.revision)"
-        var arguments = try downloadArguments(source: source, precisions: plan.precisions)
+        var arguments = try downloadArguments(source: source)
         if offline || plan.transferBytes == 0 { arguments.append("--offline") }
         let output: ModelOperationEvent.Result.Output
         do {
@@ -247,7 +247,7 @@ public struct EngineClient: Sendable {
             throw EngineFailure.modelFilesChanged
         }
         guard case .download(let finished, let response) = output,
-              finished.supported, finished.model == plan.model, finished.revision == plan.revision, finished.matches(plan.precisions),
+              finished.supported, finished.model == plan.model, finished.revision == plan.revision, finished.isBF16Plan,
               response.reply.kind == .model, response.reply.model?.catalog == plan.catalog else {
             throw EngineFailure.protocolError("The Engine did not confirm the requested model download.")
         }
@@ -317,13 +317,12 @@ public struct EngineClient: Sendable {
         return output
     }
 
-    private func downloadArguments(source: String, precisions: [String]) throws -> [String] {
+    private func downloadArguments(source: String) throws -> [String] {
         guard !source.isEmpty, !source.hasPrefix("-"), source.utf8.count <= 4096,
-              source.rangeOfCharacter(from: .controlCharacters) == nil,
-              !precisions.isEmpty, precisions.allSatisfy(InstalledPrecision.choices.contains) else {
-            throw EngineFailure.input("Enter a Hugging Face model link or owner/name and choose at least one precision.")
+              source.rangeOfCharacter(from: .controlCharacters) == nil else {
+            throw EngineFailure.input("Enter a Hugging Face model link or owner/name.")
         }
-        return ["model", "download", source] + precisions.flatMap { ["--precision", $0] }
+        return ["model", "download", source, "--precision", "bf16"]
     }
 
     public func start() async throws -> DaemonStatus {

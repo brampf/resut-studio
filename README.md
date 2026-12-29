@@ -68,8 +68,8 @@ changes bump the minor version and document migration, and compatible fixes
 bump the patch version.
 
 FLUX.2 Klein 4B and Z-Image-Turbo were exercised with BF16 on the reference
-Mac, and FLUX.2 Klein 4B also in 8-bit and 4-bit. Available models, precision and sizes come from the running Engine.
-Optimized precision, OS and hardware coverage are listed in the
+Mac. Available models and their BF16 size limits come from the running Engine.
+OS and hardware coverage are listed in the
 [qualification matrix](docs/validation/S6-qualification.md#support-matrix).
 
 ## Manage models
@@ -77,7 +77,7 @@ Optimized precision, OS and hardware coverage are listed in the
 Open **Manage Models…** or press Command-Shift-M. **Ready** means you can
 choose the model in the prompt bar right away. The Engine verifies the exact
 revision and reads complete snapshots directly from the shared Hugging Face
-cache. No second copy is needed. It also recognizes existing Resut versions.
+cache. No second copy is needed. Studio also uses existing BF16 versions in the private Resut store.
 
 Models lists the Engine’s supported models. Each entry gives a prompt
 limit, image-use summary and license link for the tested release. Read
@@ -107,11 +107,11 @@ comparisons with FLUX.2 klein. Timing varies by Mac and request.
 The first check or a change to the files can take several seconds per model.
 You can type your prompt, cancel or retry. Studio checks again when you return
 to the app. In Models, press Command-R to refresh. Loading a model into
-memory or unloading it leaves it **Ready**. If the selected model or version
+memory or unloading it leaves it **Ready**. If the selected model
 disappears during creation, Studio waits until the job ends before changing
 the selection and telling you what changed.
 
-- **Not downloaded** means the required version isn’t on this Mac.
+- **Not downloaded** means BF16 isn’t available on this Mac, including when you have only an 8-bit or 4-bit copy.
 - For **Incomplete**, choose **Download Missing Files…** if offered. The
   plan shows how much remains. If a file conflicts with the required version,
   the Engine cannot replace it. Review **Move to Trash…** and its warning
@@ -120,7 +120,7 @@ the selection and telling you what changed.
   **Settings → Storage**, then choose **Refresh**. Restart the Engine if it
   was started with a different folder.
 
-### Getting models and smaller versions
+### Getting models
 
 - For **FLUX.2 klein** and **Z-Image Turbo**, choose **Download…** or use
   **Add from Link**, enter a Hugging Face link or `owner/name`, and click
@@ -148,17 +148,14 @@ the selection and telling you what changed.
   Use the same cache as Studio, then return to Studio or press Command-R
   in Models. Studio never accepts terms or downloads Qwen on your behalf.
 
-- Open the **More** menu (ellipsis) for FLUX.2 or Z-Image and choose
-  **Create smaller version…** for an 8-bit or 4-bit version. These versions use
-  less memory and may reduce image quality. Review the
-  additional space in the Resut store and any required transfer before confirming.
-
 ### Storage and removal
 
 **Used by Resut** counts private model files and unfinished downloads.
 Models shows shared sizes by supported model. **Settings → Storage**
 shows the cache location and the size of the whole shared cache across apps.
-**Remove…** deletes a private version.
+**Remove…** deletes a private version. Models lists existing 8-bit and
+4-bit versions with their sizes so you can reclaim their space. The Engine
+CLI still offers these lower-memory versions.
 The **More** menu also offers removal of private originals, partial downloads or
 all Resut files for that model. When a change needs a restart, Studio asks
 first, checks the Engine is idle and restarts it afterward. Studio checks
@@ -196,12 +193,11 @@ disappears. Saved history remains available.
    as Models. **Technical Details** holds exact measurements and Engine information.
 
 Studio normally starts at 1024 × 1024 when supported. It remembers size,
-step and guidance settings, seed options and precision for each model
-revision. The model menu offers precision choices when multiple
-versions are ready. Models with fixed steps show the count in More
+step and guidance settings, and seed options for each model revision.
+The model menu lists ready models by name. Models with fixed steps show the count in More
 Options. Switching models leaves the prompt alone.
 
-Qwen uses full quality (BF16), 40 fixed steps and no guidance. Each side
+Qwen uses 40 fixed steps and no guidance. Each side
 must be 256–2560 pixels in multiples of 32, with at most 4,194,304 pixels
 in total. Wide presets include 1280 × 736 and 1920 × 1088. On first
 switching between models with different increments, Studio carries over
@@ -226,11 +222,13 @@ one to see its image and restore the prompt and settings. If the Engine
 is stopped, click **Open Full Image**. If the Engine has pruned the image,
 Studio shows the saved preview when available. Delete a selected entry
 or choose **History → Clear History…**. Prompts and small previews stay
-in a private file in the app’s Application Support folder.
+in a private file in the app’s Application Support folder. Details keeps
+the recorded precision of older images. Recalling an 8-bit or 4-bit entry
+restores its settings and seed for BF16 and warns that the image can differ.
 
-In **Details → Reproduce**, choose **Copy Command** or **Copy Request**.
+For BF16 images, in **Details → Reproduce**, choose **Copy Command** or **Copy Request**.
 Review the command before running it with the same Engine build and model
-conversion. It includes the selected executable, submitted request and
+revision. It includes the selected executable, submitted request and
 explicit environment overrides. To check a built executable from a terminal:
 
 ```sh

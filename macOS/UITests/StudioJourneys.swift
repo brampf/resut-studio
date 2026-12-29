@@ -475,7 +475,7 @@ final class StudioJourneys: XCTestCase {
                 self.staticText(in: models, containing: "FLUX 3 Image Klein").exists
         }
         XCTAssertFalse(models.buttons["Download FLUX.2 klein"].exists)
-        XCTAssertFalse(models.buttons["Remove FLUX.2 klein Full quality"].exists)
+        XCTAssertFalse(models.buttons["Remove FLUX.2 klein from Resut"].exists)
         XCTAssertFalse(models.buttons["Create smaller version…"].exists)
         XCTAssertFalse(self.modelFact("Up to QHD").exists)
         XCTAssertTrue(self.modelFact("About 3 times").exists)
@@ -581,46 +581,57 @@ final class StudioJourneys: XCTestCase {
         XCTAssertFalse(files.fileExists(atPath: profile.appending(path: "store").path))
     }
 
-    func testSmallerVersionExplainsSpaceAndRestartsOnlyWithConsent() throws {
-        try launch(scenario: "models-cache", connected: true)
+    func testPickerListsModelNamesAndUsesBF16WhenU8IsListedFirst() throws {
+        try launch(scenario: "models-mixed", connected: true)
         try engineCommand("Start Engine")
-        let starts = mockData.appending(path: "starts")
-        try wait("The Engine started once") { (try? String(contentsOf: starts, encoding: .utf8)) == "1" }
-        app.typeKey("m", modifierFlags: [.command, .shift])
-        let models = modelsWindow
-        let actions = modelActions("FLUX.2 klein")
-        try wait("Model actions are available") { actions.exists && actions.isEnabled && actions.isHittable }
-        actions.click()
-        let smaller = app.menuItems["Create smaller version…"]
-        try wait("A smaller version is optional") { smaller.exists && smaller.isEnabled && smaller.isHittable }
-        smaller.click()
-        let sheet = app.sheets.containing(.button, identifier: "Create").firstMatch
-        try wait("The plan explains quality and restart") {
-            sheet.exists && sheet.buttons["Create"].isEnabled &&
-                self.staticText(in: sheet, containing: "uses less memory but may reduce image quality").exists &&
-                !sheet.staticTexts["License"].exists && !sheet.staticTexts["From cache"].exists &&
-                !sheet.staticTexts["Download"].exists && sheet.staticTexts["Version size"].exists &&
-                self.staticText(in: sheet, containing: "restart it after creating").exists
-        }
-        XCTAssertEqual(try String(contentsOf: starts, encoding: .utf8), "1")
-        sheet.buttons["Create"].click()
-        try wait("The approved version appears and the Engine restarts") {
-            models.buttons["Remove FLUX.2 klein 8-bit"].exists && (try? String(contentsOf: starts, encoding: .utf8)) == "2"
-        }
+        let model = mainWindow.descendants(matching: .any)["Model"].firstMatch
+        try wait("The prompt bar shows the model name") { model.value as? String == "FLUX.2 klein" }
+        model.click()
+        try wait("The model menu is open") { self.modelPopup() != nil }
+        let menu = try XCTUnwrap(modelPopup())
+        XCTAssertTrue(menu.menuItems["FLUX.2 klein"].exists)
+        XCTAssertTrue(menu.menuItems["Z-Image Turbo"].exists)
+        XCTAssertFalse(menu.menuItems["8-bit"].exists)
+        XCTAssertFalse(menu.menuItems["Full quality"].exists)
+        app.typeKey(.escape, modifierFlags: [])
+
+        replace(prompt, with: "A pear")
+        mainWindow.buttons["Create"].click()
+        try wait("The mock job completed") { self.mainWindow.images["Generated image"].exists }
+        let request = try Data(contentsOf: mockData.appending(path: "request"))
+        let submitted = try XCTUnwrap(JSONSerialization.jsonObject(with: request) as? [String: Any])
+        let parameters = try XCTUnwrap(submitted["parameters"] as? [String: Any])
+        XCTAssertEqual(parameters["precision"] as? String, "bf16")
     }
 
-    func testPrivateRemovalKeepsSharedFullQuality() throws {
+    func testReducedOnlyModelOffersDownloadAndKeepsPrivateRemoval() throws {
+        try launch(scenario: "models-packed", connected: true, review: true)
+        let models = modelsWindow
+        let remove = models.buttons["Remove FLUX.2 klein 8-bit"]
+        let download = models.buttons["Download FLUX.2 klein"]
+        try wait("The missing BF16 model offers both download and private cleanup") {
+            remove.exists && remove.isEnabled && download.exists && download.isEnabled &&
+                self.staticText(in: models, containing: "Studio no longer uses this version.").exists
+        }
+        remove.click()
+        let panel = panel(containingButton: "Remove")
+        try wait("Private removal asks for confirmation") { panel.buttons["Remove"].isHittable }
+        panel.buttons["Remove"].click()
+        try wait("The model still needs downloading after cleanup") { !remove.exists && download.isEnabled }
+    }
+
+    func testPrivateRemovalKeepsSharedSnapshot() throws {
         try launch(scenario: "models-mixed", connected: true, review: true)
         let models = modelsWindow
         let removeItem = models.buttons["Remove FLUX.2 klein 8-bit"]
         try wait("Only the private version offers removal") { removeItem.exists && removeItem.isHittable && removeItem.isEnabled }
-        XCTAssertFalse(models.buttons["Remove FLUX.2 klein Full quality"].exists)
+        XCTAssertFalse(models.buttons["Remove FLUX.2 klein from Resut"].exists)
         removeItem.click()
         try wait("Removal explains the shared fallback") {
             self.staticText(in: self.panel(containingButton: "Remove"), containing: "stays available").exists
         }
         panel(containingButton: "Remove").buttons["Remove"].click()
-        try wait("Full quality stays available after removal") {
+        try wait("The shared model stays available after removal") {
             !removeItem.exists && self.staticText(in: models, containing: "still ready from the shared").exists
         }
     }

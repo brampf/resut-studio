@@ -17,8 +17,8 @@ tabs. This design gives the window to the image and shows each control where it 
 
 1. **One canvas.** The image fills the window's content. History is a sidebar. Details
    open in an inspector that is closed by default.
-2. **One prompt field.** It floats below the image with three compact controls: model and
-   precision, aspect ratio and size, and more options. Return or Command-Return creates an
+2. **One prompt field.** It floats below the image with three compact controls: model,
+   aspect ratio and size, and more options. Return or Command-Return creates an
    image. The only tinted button is **Create**, which becomes **Cancel** while working.
 3. **The Engine stays in the background.** Creating an image starts a stopped Engine.
    Ready models are listed while it is stopped. Status, Stop and build details live
@@ -29,8 +29,7 @@ tabs. This design gives the window to the image and shows each control where it 
    such as a smaller size.
 6. **Models in plain terms.** Each model has one readiness label and its file
    location. The main action for a missing online model is **Download…**.
-   The model’s More menu offers optional smaller versions. Show each shared
-   model’s size separately from Resut storage.
+   Show each shared model’s size separately from Resut storage.
 7. **The eye.** A closed papercut eyelid, after the app icon, appears in empty states. It
    opens with the job's progress. A standard progress bar and text carry the information.
 
@@ -42,8 +41,7 @@ caption about detail towards the right or bottom edge.
 
 ## S12 model controls
 
-The model menu has one item for one ready version and a group
-of choices when several are available. Size, steps, guidance, precision
+The model menu lists ready models by name. Size, steps, guidance
 and seed options belong to the selected model revision. A fixed step count
 is a value in More Options. Guidance appears only when supported. Switching
 models retains the typed prompt. Unavailable history models restore the
@@ -66,12 +64,12 @@ The owner’s 2026-12-20 decision updates the Models flow in the selected S10
 design. Keep the grouped form, semantic colors, native controls, menu and
 keyboard commands. The offline design sample predates this change.
 
-- A checkmark and **Ready** cover shared full quality and private versions.
+- A checkmark and **Ready** cover shared or private BF16.
   Show their locations and sizes. Cached files have only **Move to Trash…**
   with the shared-use warning. Each private version has **Remove…**.
 - **Not downloaded** shows the full size and **Download…** for FLUX.2 and
   Z-Image. The plan gives the actual transfer and space. Its terms link
-  exposes the revision in help. **Add from Link** checks full quality.
+  exposes the revision in help. **Add from Link** checks BF16.
 - **Incomplete** offers **Download Missing Files…** without a size estimate.
   If a file conflicts with the pin, explain why the user must move the model
   to the Trash and download it again. Keep the existing confirmation.
@@ -79,14 +77,10 @@ keyboard commands. The offline design sample predates this change.
 - FLUX 3 has two steps. Link to the model page to accept the terms, then
   offer **Copy Command** for the user to run in Terminal. End with
   “Resut finds the model automatically.”
-- **Create smaller version…** in the More menu opens a choice of remaining 8-bit
-  and 4-bit versions. Show size, free space and the tradeoff between lower
-  memory use and image quality. Omit download details for a local conversion.
-  Keep any required restart consent.
 - Verification keeps the prompt editable. A slow check shows progress and
   Cancel. A failed or cancelled check offers a retry. Returning to Studio
   or pressing Command-R in Models rechecks availability. Loading and unloading
-  keep the model ready. Hold the model and version through creation, then
+  keep the model ready. Hold the selected model through creation, then
   announce any fallback or offer Models if none remain.
 - If an older Engine cannot report shared files and no model is ready,
   show **Update the Engine** and **Open Settings…** in the main window.
@@ -109,8 +103,7 @@ apps. Studio no longer reads model cards or configurations from that cache.
   or “8,192 tokens, roughly 6,000 words” for the tested releases in US
   English. Explain counting rules in the tooltip and VoiceOver hint.
 - Compare to FLUX.2 klein without predicting a duration. The live size
-  estimate uses the model’s preferred ready version. Give the preset
-  name and dimensions, plus the version when there is a choice. Omit the
+  estimate uses the model’s BF16 budget. Give the preset name and dimensions. Omit the
   estimate without a running Engine and a reported budget.
 - Keep the FLUX 3 image-use summary short. Explain how affiliates count
   toward the revenue limit in its tooltip and VoiceOver hint. Place the
@@ -119,9 +112,8 @@ apps. Studio no longer reads model cards or configurations from that cache.
   tested revision. A new model or revision gets its name and publisher,
   plus whatever limits the Engine supplies.
 - Name the menu **More actions for** followed by the model name for
-  VoiceOver. Put **Create smaller version…** first when available and
-  separate file removal actions with a divider. Keep the existing sheet,
-  consent, keyboard activation and cancellation behavior.
+  VoiceOver. Keep the file removal actions and confirmation, with keyboard
+  activation and cancellation.
 
 See [S14 evidence and scenes](docs/validation/S14-model-info.md).
 
@@ -213,3 +205,15 @@ with the QHD presets, pixel limit or memory warning visible.
 Guidance consulted on 2026-12-19: Apple's Human Interface Guidelines on toolbars, sidebars,
 windows, panels, materials, color, popovers, progress and settings, and "Adopting Liquid
 Glass". None of these pages named changes specific to macOS 27.
+
+## S16 full models only
+
+The owner approved BF16-only Studio generation on 2026-12-29. Use one flat
+list of ready model names and show the selected name in the prompt bar.
+Models displays each private version’s size and **Remove…**. Label reduced
+versions **8-bit** or **4-bit** and explain that Studio no longer uses them.
+If BF16 is missing, show **Not downloaded** and the normal download or
+publisher setup alongside any private files. **On this Mac** shows the
+BF16 size estimate. History details show the recorded precision. When
+recalling a reduced-precision entry, restore the seed and show a notice
+above the prompt that using BF16 can give a different image.

@@ -29,7 +29,7 @@ final class RealEngineTests: XCTestCase {
         let missing = required.subtracting(rows.compactMap(\.catalog.information))
         guard missing.isEmpty else { return XCTFail("Missing required Engine models: \(missing)") }
         for row in rows {
-            guard row.fullQuality?.source == .cache, row.totalBytes == 0, (row.cacheBytes ?? 0) > 0 else {
+            guard row.bf16?.source == .cache, row.totalBytes == 0, (row.cacheBytes ?? 0) > 0 else {
                 return XCTFail("Expected a complete shared snapshot and no private model bytes for \(row.id).")
             }
         }
@@ -52,10 +52,10 @@ final class RealEngineTests: XCTestCase {
     }
 
     private func checkCachedImage(_ model: ModelCapability, client: EngineClient) async throws {
-        XCTAssertEqual(model.conversion(precision: "bf16")?.source, .cache, model.id)
+        XCTAssertEqual(model.bf16?.source, .cache, model.id)
         XCTAssertEqual(model.storeBytes, 0, model.id)
         let request = try GenerationRequest(model: model, prompt: "A green pear on an oak table.",
-            width: 256, height: 256, seed: "000000000000002a", precision: "bf16")
+            width: 256, height: 256, seed: "000000000000002a")
         if model.isQwen {
             XCTAssertTrue(try XCTUnwrap(model.license).contains("Research and evaluation use only."))
             XCTAssertNil(model.guidance)

@@ -162,14 +162,14 @@ private struct MockCLI {
                    "https://huggingface.co/\(target)/tree/\(targetRevision)"].contains(source) else {
                 return try modelFailure("unsupported-download-source", events: false)
             }
-            var selected: [String] = []
-            for index in arguments.indices where arguments[index] == "--precision" && index + 1 < arguments.count {
-                selected.append(arguments[index + 1])
+            guard arguments.filter({ $0 == "--precision" }).count == 1,
+                  let precision = arguments.firstIndex(of: "--precision"), arguments.dropFirst(precision + 1).first == "bf16" else {
+                return try failure("invalid_input")
             }
             var plan = try fixture("model-download-plan", "resume-with-same-volume-clone")
             plan["model"] = target
             plan["revision"] = targetRevision
-            plan["precisions"] = selected
+            plan["precisions"] = ["bf16"]
             let store = try privateStore(target)
             if !files.fileExists(atPath: store.appending(path: "partial").path) {
                 var file = try require((plan["files"] as? [Object])?.first)
@@ -180,16 +180,15 @@ private struct MockCLI {
                 plan["transfer_bytes"] = file["size_bytes"]
             }
             let installed = try installedPrecisions(target)
-            let hasOriginals = files.fileExists(atPath: store.appending(path: "originals").path)
             let fromCache = try cached(target, targetRevision)
             let stagedComplete = files.fileExists(atPath: store.appending(path: "staged-complete").path)
-            let alreadyInstalled = selected.allSatisfy { installed.contains($0) || ($0 == "bf16" && fromCache) }
-            let local = alreadyInstalled || hasOriginals || fromCache || stagedComplete
+            let alreadyInstalled = installed.contains("bf16") || fromCache
+            let local = alreadyInstalled || stagedComplete
             if local {
                 plan["transfer_bytes"] = 0
-                plan["staged_bytes"] = stagedComplete && !alreadyInstalled && !hasOriginals ? 32 : 0
-                plan["original_bytes_needed"] = hasOriginals || alreadyInstalled ? 0 : 32
-                plan["cache_bytes"] = fromCache && !hasOriginals && !alreadyInstalled && !stagedComplete ? 32 : 0
+                plan["staged_bytes"] = stagedComplete && !alreadyInstalled ? 32 : 0
+                plan["original_bytes_needed"] = alreadyInstalled ? 0 : 32
+                plan["cache_bytes"] = 0
                 var file = try require((plan["files"] as? [Object])?.first)
                 for key in ["transfer_bytes", "staged_bytes", "cache_bytes"] { file[key] = plan[key] }
                 plan["files"] = [file]
@@ -210,9 +209,8 @@ private struct MockCLI {
                 plan["cache_bytes"] = 24
                 plan["original_bytes_needed"] = 8
             }
-            let packed = selected.contains { $0 != "bf16" }
-            plan["conversion_bytes_needed"] = packed && !alreadyInstalled ? (selected.contains("u8") ? 64 : 48) : 0
-            plan["required_free_bytes"] = (plan["transfer_bytes"] as? Int ?? 0) + (plan["conversion_bytes_needed"] as? Int ?? 0)
+            plan["conversion_bytes_needed"] = 0
+            plan["required_free_bytes"] = plan["transfer_bytes"]
             let offline = arguments.contains("--offline")
             if arguments.contains("--plan") {
                 guard !offline else { return try failure("invalid_input") }
@@ -224,10 +222,9 @@ private struct MockCLI {
             if offline {
                 guard local else { return try modelFailure("offline-install-download-required", events: false) }
                 try modelProgress("rehash")
-                if packed && exists("running") { return try modelFailure("daemon-running-during-publication", events: true) }
-                return try publishModel(plan: plan, selected: selected, store: store)
+                return try publishModel(plan: plan, store: store)
             }
-            return try transfer(plan: plan, selected: selected)
+            return try transfer(plan: plan)
         }
         if arguments.count >= 6, arguments[1] == "remove", arguments[2] == target,
            arguments[3...4] == ["--revision", targetRevision] {
@@ -300,7 +297,7 @@ private struct MockCLI {
                 }
             }
             if scenario.hasPrefix("models-info") || [
-                "models-cache", "models-switch-replay", "models-loading", "models-unloading", "models-smaller",
+                "models-cache", "models-switch-replay", "models-loading", "models-unloading",
                 "models-mixed", "models-trash", "models-remove", "models-checking", "models-verifying",
                 "disappearing"
             ].contains(scenario) {
@@ -334,7 +331,7 @@ private struct MockCLI {
         ]]] : document)
     }
 
-    private func transfer(plan: Object, selected: [String]) throws -> Int32 {
+    private func transfer(plan: Object) throws -> Int32 {
         let store = try privateStore(target)
         try files.createDirectory(at: store, withIntermediateDirectories: true)
         let partial = store.appending(path: "partial")
@@ -358,20 +355,15 @@ private struct MockCLI {
         }
         if cancelled.withLock({ $0 }) { return try modelFailure("cancelled", events: true) }
         try Data().write(to: store.appending(path: "staged-complete"))
-        if exists("running"), selected.contains(where: { $0 != "bf16" }) {
+        if exists("running"), scenario == "models-deferred-download" {
             return try modelFailure("daemon-running-during-publication", events: true)
         }
-        return try publishModel(plan: plan, selected: selected, store: store)
+        return try publishModel(plan: plan, store: store)
     }
 
-    private func publishModel(plan: Object, selected: [String], store: URL) throws -> Int32 {
+    private func publishModel(plan: Object, store: URL) throws -> Int32 {
         try files.createDirectory(at: store, withIntermediateDirectories: true)
         if try !cached(target, targetRevision) { try publishSnapshot(target, targetRevision) }
-        let packed = selected.filter { $0 != "bf16" }
-        if !packed.isEmpty {
-            let installed = Set(try installedPrecisions(target) + packed).sorted()
-            try installed.joined(separator: ",").write(to: store.appending(path: "installed"), atomically: true, encoding: .utf8)
-        }
         for name in ["partial", "staged-complete"] {
             let item = store.appending(path: name)
             if files.fileExists(atPath: item.path) { try files.removeItem(at: item) }
@@ -755,8 +747,8 @@ private struct MockCLI {
                 for (key, field) in row where key != "referenced" { model[key] = field }
                 var versions = try require(row["installed_precisions"] as? [Object])
                 for i in versions.indices {
-                    let fullQuality = versions[i]["precision"] as? String == "bf16"
-                    versions[i]["admissible_max_square"] = fullQuality ? 2000 : 2048
+                    let bf16 = versions[i]["precision"] as? String == "bf16"
+                    versions[i]["admissible_max_square"] = bf16 ? 2000 : 2048
                     if scenario == "models-info-small", row["model"] as? String == flux {
                         versions[i]["admissible_max_square"] = 1024
                     }
@@ -782,13 +774,11 @@ private struct MockCLI {
             }
             return value
         }
-        var optimized = native
-        optimized["admissible_max_square"] = 1536
-        optimized["model"] = "example/optimized-model"
-        optimized["profiles"] = ["optimized"]
-        optimized["precision"] = ["u4"]
-        optimized["guidance"] = ["min": 0.0, "max": 7.5]
-        value["models"] = [native, optimized]
+        var second = native
+        second["admissible_max_square"] = 1536
+        second["model"] = "example/second-model"
+        second["guidance"] = ["min": 0.0, "max": 7.5]
+        value["models"] = [native, second]
         return value
     }
 

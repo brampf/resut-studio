@@ -426,3 +426,16 @@ ff78a129a73905fcdea3cdbb5ff1d76ed58841dff2a9f058402dc2fafd420f4f  version JSON
 - Built for testing, ran the offline suite and replayed the recorded
   progress events. The [live command](../validation/S15-qwen-image.md#opt-in-shared-cache-check)
   remains for the reviewer. No daemon or GPU run.
+
+## 2026-12-29 · S16 full models only
+
+- Role IMPLEMENTATION, branch `m/S16-cached-models-only` from `b3462d9`.
+  Used the owner’s approval, repository instructions, PLAN, DESIGN,
+  ADR 0009, UI-014 through UI-016 and REL-013, Studio source, the mock
+  CLI, pinned public Engine fixtures and recorded sandbox test procedures.
+  The public contract inventory and hashes remain in
+  [SOURCE.md](../../tests/fixtures/engine/v1/SOURCE.md).
+- No new Engine inputs or research handoff. No Engine implementation,
+  third-party target source or research corpus read. No exposure reported.
+- Verification used isolated mock data. See [PLAN](../../PLAN.md#s16--full-models-only)
+  for results and review scenes.

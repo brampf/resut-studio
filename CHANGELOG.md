@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+- Studio uses BF16 from the shared cache or the private Resut store. The
+  picker lists model names, and size advice uses the BF16 budget.
+- Models lists existing private 8-bit and 4-bit files with their sizes and
+  removal actions. If only those files are present, Models offers the
+  standard download or publisher setup.
+- History keeps the precision recorded for each image. Recalling an 8-bit
+  or 4-bit entry restores its settings for BF16 and warns that the image
+  can differ.
+
 ## 0.4.0 (2026-12-29)
 
 [Release notes](docs/validation/S15-release-notes.md) · Source only.
