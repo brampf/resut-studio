@@ -185,6 +185,28 @@ final class ContractTests: XCTestCase {
         }
     }
 
+    func testTurboInformationUsesItsOwnPinAndEarlierLoaderEstimates() throws {
+        let catalog = CatalogModel(model: "Qwen/Qwen-Image-2.1-Turbo",
+                                   revision: "fc13ba1986fcb905854dc8de2f52eee395f49b5b")
+        let info = try XCTUnwrap(catalog.information)
+        XCTAssertEqual(catalog.name, "Qwen-Image-2.1 Turbo")
+        XCTAssertEqual(catalog.snapshotBytes, 32_451_624_677)
+        XCTAssertEqual(info.licenseURL.absoluteString,
+            "https://huggingface.co/Qwen/Qwen-Image-2.1-Turbo/blob/fc13ba1986fcb905854dc8de2f52eee395f49b5b/LICENSE")
+        XCTAssertEqual(info.imageUse, ModelInformation.qwen.imageUse)
+        XCTAssertEqual(info.representativeTimings.map(\.size), ["640 × 640", "1024 × 1024", "2048 × 2048"])
+        let spoken = info.speedAccessibilityText(locale: Locale(identifier: "en_US"))
+        for line in ["640 × 640 in 14 s", "1024 × 1024 in 37 s", "2048 × 2048 in 2 min 54 s",
+                     "1280 × 736 in up to 37 s", "1536 × 1024 in up to 1 min 1 s",
+                     "1920 × 1088 in up to 1 min 20 s", "2560 × 1440 in up to 2 min 34 s"] {
+            XCTAssertEqual(spoken.components(separatedBy: line).count, 2, line)
+        }
+        let unknown = CatalogModel(model: catalog.model, revision: String(repeating: "a", count: 40))
+        XCTAssertTrue(unknown.requiresLocalSnapshot)
+        XCTAssertNil(unknown.information)
+        XCTAssertNil(unknown.localDownloadCommand)
+    }
+
     func testStepEstimateExcludesSetupAndResetsBetweenStages() {
         var estimate = StepEstimate()
         func sample(_ count: Int, _ seconds: UInt64, stage: String = "denoise") {

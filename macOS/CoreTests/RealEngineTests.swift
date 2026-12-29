@@ -84,7 +84,7 @@ final class RealEngineTests: XCTestCase {
         XCTAssertEqual(settings.profile, "reference")
         if model.isQwen {
             XCTAssertTrue(sawEstimate, "Expected a remaining-time estimate during Qwen drawing steps.")
-            XCTAssertEqual(settings.steps, 40)
+            XCTAssertEqual(settings.steps, model.model == CatalogModel.qwenTurbo ? 8 : 40)
             XCTAssertEqual(settings.guidance, 0) // The result schema requires a number even without guidance.
         }
         let image = try await client.exportPNG(result)

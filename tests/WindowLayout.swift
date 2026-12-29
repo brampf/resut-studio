@@ -13,7 +13,7 @@ struct WindowLayout {
         let studio = StudioModel()
         await studio.connect()
         await studio.models.waitForInventory()
-        precondition(studio.availableModels.count == 4 && studio.daemon?.state == .ready)
+        precondition(studio.availableModels.count == 5 && studio.daemon?.state == .ready)
         studio.prompt = "A pear"
         (studio.settings.width, studio.settings.height) = ("1280", "720")
 
@@ -42,7 +42,7 @@ struct WindowLayout {
         }
 
         let baseline = measure("ready")
-        studio.modelID = studio.availableModels.first(where: \.isQwen)?.id
+        studio.modelID = studio.availableModels.first { $0.model == CatalogModel.qwenTurbo }?.id
         precondition(studio.sizeNotice != nil && studio.settings.height == "736")
         precondition(measure("adjustment") == baseline)
         studio.settings.height = "720"
@@ -63,7 +63,7 @@ struct WindowLayout {
         precondition(measure("maintenance") == baseline)
         studio.endModelMaintenance()
 
-        try "qwen-slow".write(to: scenario, atomically: true, encoding: .utf8)
+        try "qwen-turbo-slow".write(to: scenario, atomically: true, encoding: .utf8)
         let job = Task { await studio.generate() }
         let deadline = ContinuousClock.now.advanced(by: .seconds(10))
         while studio.remainingTime == nil && ContinuousClock.now < deadline { await Task.yield() }

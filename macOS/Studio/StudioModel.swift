@@ -89,7 +89,7 @@ final class StudioModel {
     }
 
     func populateReviewScene() async {
-        if reviewScene == "full-model-picker" || reviewScene == "history-reduced" {
+        if reviewScene == "full-model-picker" || reviewScene == "history-reduced" || reviewScene == "qwen-history" {
             await models.waitForInventory()
             if reviewScene == "full-model-picker" {
                 prompt = "A red fox sitting in fresh snow at sunrise, soft light"
@@ -137,14 +137,15 @@ final class StudioModel {
         guard selectedModel != nil else { return }
         prompt = "A red fox sitting in fresh snow at sunrise, soft light"
         if scene.hasPrefix("qwen-") {
-            guard let qwen = availableModels.first(where: { $0.isQwen && $0.canGenerate }) else { return }
+            let repository = scene.hasPrefix("qwen-turbo-") ? CatalogModel.qwenTurbo : CatalogModel.qwen
+            guard let qwen = availableModels.first(where: { $0.model == repository && $0.canGenerate }) else { return }
             (settings.width, settings.height) = ("1280", "720")
             modelID = qwen.id
-            if scene == "qwen-size" { promptControls = .size }
-            if scene == "qwen-invalid" { settings.height = "720"; promptControls = .size }
-            if scene == "qwen-options" { promptControls = .options }
-            if scene == "qwen-picker" { reviewModelPicker = true }
-            if scene == "qwen-slow" { await generate() }
+            if scene.hasSuffix("-size") { promptControls = .size }
+            if scene.hasSuffix("-invalid") { settings.height = "720"; promptControls = .size }
+            if scene.hasSuffix("-options") { promptControls = .options }
+            if scene.hasSuffix("-picker") { reviewModelPicker = true }
+            if scene.hasSuffix("-slow") || scene.hasSuffix("-result") { await generate() }
             return
         }
         if scene.hasPrefix("flux3-") {

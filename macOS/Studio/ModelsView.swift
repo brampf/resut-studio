@@ -131,7 +131,7 @@ struct ModelsView: View {
             presentedReview = true
             switch studio.reviewScene {
             case "models-plan", "models-repair-plan": showPlan(.download(row.catalog), model: row.catalog)
-            case "models-link", "models-qwen-link":
+            case "models-link", "models-qwen-link", "models-qwen-turbo-link":
                 manager.choose(nil)
                 manager.source = "https://huggingface.co/\(row.model)"
                 planSheet = .link
@@ -213,7 +213,7 @@ struct ModelsView: View {
             } else if !manager.legacyEngine && (manager.inventoryCheck == .idle || (manager.inventoryCheck == .pending && row.ready)) {
                 if row.availability == .incomplete {
                     if let diagnostic = manager.diagnostics[row.id] {
-                        if model.information == .qwen, diagnostic.repair == .downloadMissing {
+                        if model.information?.isQwen == true, diagnostic.repair == .downloadMissing {
                             // Inspection includes the full license and command already shown in this row.
                             let expanded = Binding(
                                 get: { expandedDiagnostics[row.id] ?? false },
@@ -277,8 +277,8 @@ struct ModelsView: View {
         let info = model.information
         return VStack(alignment: .leading, spacing: 5) {
             let summary = Text(model.highlights).fixedSize(horizontal: false, vertical: true)
-            if info == .qwen {
-                let hint = "If Qwen gets a direction or pose wrong, try a different seed."
+            if info?.isQwen == true {
+                let hint = "If Qwen gets a direction or placement wrong, try a different seed."
                 summary.help(hint).accessibilityLabel("\(model.highlights) \(hint)")
             } else {
                 summary
@@ -316,7 +316,7 @@ struct ModelsView: View {
                         .help("Estimated from the running Engine’s memory budget. The Engine checks each request.")
                 }
                 if let limit = model.promptLimit(reportedTokens: live?.maxPromptTokens) {
-                    let hint = info == .qwen
+                    let hint = info?.isQwen == true
                         ? "Counts retained tokens, including turn delimiters. The Engine adds \(14.formatted()) system tokens and refuses longer prompts."
                         : live?.maxPromptTokens == nil && (info == .klein || info == .zImage)
                         ? "Some characters count more than once. The Engine counts Unicode scalars."
@@ -331,7 +331,7 @@ struct ModelsView: View {
                         imageUse(info, name: model.name, notice: row.license)
                     }
                 }
-                if let notice = row.license, info != .qwen {
+                if let notice = row.license, info?.isQwen != true {
                     fact("Model terms", notice)
                 }
             }
@@ -343,8 +343,8 @@ struct ModelsView: View {
     private func imageUse(_ info: ModelInformation, name: String, notice: String? = nil) -> some View {
         let link = Link(info.licenseTitle, destination: info.licenseURL)
             .accessibilityLabel("\(name) license, \(info.licenseTitle)")
-        if info == .flux3 || info == .qwen {
-            let hint = info == .qwen
+        if info == .flux3 || info.isQwen {
+            let hint = info.isQwen
                 ? notice ?? "Review the agreement before using this model."
                 : "Count gross annualized revenue, including affiliates. Read the license for all conditions."
             let summary = Text(info.imageUse).help(hint).accessibilityHint(hint)
@@ -430,12 +430,12 @@ struct ModelsView: View {
 
     private func publisherInstructions(_ model: CatalogModel) -> some View {
         VStack(alignment: .leading, spacing: 5) {
-            if model.information == .qwen, let bytes = model.snapshotBytes {
+            if model.information?.isQwen == true, let bytes = model.snapshotBytes {
                 Text("If the terms allow your use, run this command in Terminal with the Hugging Face CLI. The required files total \(ModelStorageText.bytes(bytes)).")
                 if let command = model.localDownloadCommand {
                     Text(command).font(.caption.monospaced()).textSelection(.enabled)
                     Button("Copy Command") { studio.copy(command) }
-                        .accessibilityHint("Copies the Qwen-Image-2.1 download command for Terminal.")
+                        .accessibilityHint("Copies the \(model.name) download command for Terminal.")
                 }
             } else if model.isFlux3, let page = model.modelPage {
                 Link("1. Accept the terms on the Hugging Face model page.", destination: page)
@@ -553,9 +553,9 @@ struct ModelsView: View {
                     Text("\(plan.catalog.name) is ready.")
                 } else if plan.localOnly {
                     if plan.catalog.requiresLocalSnapshot {
-                        if plan.catalog.information == .qwen {
+                        if let info = plan.catalog.information, info.isQwen {
                             Text(plan.catalog.name).font(.headline)
-                            imageUse(.qwen, name: plan.catalog.name)
+                            imageUse(info, name: plan.catalog.name)
                         }
                         publisherInstructions(plan.catalog)
                     } else { Text("This Engine can’t download the requested model.") }

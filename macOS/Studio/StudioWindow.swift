@@ -58,7 +58,7 @@ struct StudioWindow: View {
             default: break
             }
             await studio.populateReviewScene()
-            if studio.reviewScene == "history-reduced" { details = true }
+            if ["history-reduced", "qwen-history", "qwen-turbo-result"].contains(studio.reviewScene) { details = true }
             #endif
             await studio.monitorEngine()
         }

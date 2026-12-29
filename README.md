@@ -2,7 +2,8 @@
 
 Resut Studio is a native macOS app for generating images locally with Resut Engine.
 [Studio 0.4.0](docs/validation/S15-release-notes.md) is available as source only.
-Qwen-Image-2.1 requires Engine 0.4.0. Studio also works with Engine 0.3.x and its three models.
+Qwen-Image-2.1 requires Engine 0.4.0. Qwen-Image-2.1 Turbo needs a build
+that lists it in Models. Studio also works with Engine 0.3.x and its three models.
 Studio shows job progress and provenance and saves verified PNGs.
 
 ## Build and test
@@ -93,12 +94,15 @@ The Engine checks the actual request when you create an image.
 - **FLUX 3 Image Klein** took about ten times as long. Try it for lettering
   and detailed scenes. Describe the whole scene, including where things
   belong. The prompt limit includes formatting.
-- **Qwen-Image-2.1** is for **research and evaluation only**. Try detailed
-  scene descriptions. If Qwen gets a direction or pose wrong, try a
-  different seed. In **More Options**, turn off **Keep the same seed**
-  and click **Create** again. On the reference Mac, 1024 × 1024 took
-  2 min 52 s and 2048 × 2048 took 14 min 13 s. Hover over **Speed in
-  tests** or use VoiceOver for [all eight measured sizes](docs/validation/S15-qwen-image.md#reference-times).
+- **Qwen-Image-2.1 Turbo** is the recommended Qwen model. In tests it did
+  well on lettering (including Chinese), portraits and hands. On the
+  reference Mac it took 14 s at 640 × 640, 36–37 s at 1024 × 1024 and
+  about 2 min 54 s at 2048 × 2048.
+- **Qwen-Image-2.1** is the slower 40-step model. At the two larger square
+  sizes it took 2 min 52 s and 14 min 13 s. Both Qwen models are for
+  **research and evaluation only**. If a direction or placement is wrong,
+  turn off **Keep the same seed** in **More Options** and create again.
+  Hover over **Speed in tests** or use VoiceOver for more sizes.
 
 The [comparison and license sources](docs/validation/S14-model-info.md)
 explain the test sizes, limits and conditions. These ratios are rough
@@ -135,18 +139,24 @@ the selection and telling you what changed.
   signed in to your authorized account. It downloads the required revision
   to the shared cache and skips optional variants. Resut finds the model
   automatically when you return. Studio never asks for a token or downloads FLUX 3.
-- For **Qwen-Image-2.1**, read the [Qwen Research License Agreement](https://huggingface.co/Qwen/Qwen-Image-2.1/blob/d26bb61231c349cf6b7896fa83353113880e1ba3/LICENSE).
-  If the terms allow your use, choose **Copy Command** in Models. Run
-  this command in Terminal with the Hugging Face CLI to get the full
-  snapshot or complete a partial download. The Engine uses 27 files
-  (33.13 GB) and ignores the extra `assets/qr.png`.
+- For **Qwen**, read the agreement for your model. If the terms allow
+  your use, choose **Copy Command** in Models and run it in Terminal
+  with the Hugging Face CLI. Use the same cache as Studio, then return
+  to Studio or press Command-R in Models.
+
+  Turbo requires 18 files (32.45 GB). The command skips preview images.
+  [Turbo research license](https://huggingface.co/Qwen/Qwen-Image-2.1-Turbo/blob/fc13ba1986fcb905854dc8de2f52eee395f49b5b/LICENSE)
+
+  ```sh
+  hf download Qwen/Qwen-Image-2.1-Turbo --revision fc13ba1986fcb905854dc8de2f52eee395f49b5b --exclude 'assets/*'
+  ```
+
+  Base requires 27 files (33.13 GB). The Engine ignores the QR image.
+  [Base research license](https://huggingface.co/Qwen/Qwen-Image-2.1/blob/d26bb61231c349cf6b7896fa83353113880e1ba3/LICENSE)
 
   ```sh
   hf download Qwen/Qwen-Image-2.1 --revision d26bb61231c349cf6b7896fa83353113880e1ba3
   ```
-
-  Use the same cache as Studio, then return to Studio or press Command-R
-  in Models. Studio never accepts terms or downloads Qwen on your behalf.
 
 ### Storage and removal
 
@@ -197,7 +207,7 @@ step and guidance settings, and seed options for each model revision.
 The model menu lists ready models by name. Models with fixed steps show the count in More
 Options. Switching models leaves the prompt alone.
 
-Qwen uses 40 fixed steps and no guidance. Each side
+Qwen Turbo uses 8 fixed steps and base uses 40. Both omit guidance. Each side
 must be 256–2560 pixels in multiples of 32, with at most 4,194,304 pixels
 in total. Wide presets include 1280 × 736 and 1920 × 1088. On first
 switching between models with different increments, Studio carries over
@@ -205,6 +215,7 @@ your size and tells you if it changes. A previously saved size takes
 precedence. For custom sizes, review the suggested correction before
 applying it. Qwen allows 8,191 tokens including turn delimiters.
 The Engine adds another 14 system tokens and refuses overlong prompts.
+Recalling a base Qwen history entry still uses the base model.
 
 For FLUX 3, describe the full scene, placement, lighting and any lettering
 in quotes. Longer prompts take more time. The Engine checks the token count

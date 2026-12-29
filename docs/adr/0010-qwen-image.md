@@ -44,3 +44,12 @@ setup and finishing stages. Keep the identifier as the sample boundary
 so times from different stages never mix. The elapsed clock
 starts with Create. The Engine’s queue and job timeouts remain
 authoritative.
+
+## Turbo
+
+The owner approved Turbo as the recommended Qwen model on 2026-12-29.
+List it ahead of base when the Engine advertises both. Engine 0.4.0
+can advertise either catalog. Each revision has its own settings,
+history identity, license link and fixed step count. The Turbo command
+uses the publisher's documented `assets/*` exclusion for preview
+images. The base command requests the full snapshot.

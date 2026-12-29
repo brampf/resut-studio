@@ -217,3 +217,20 @@ publisher setup alongside any private files. **On this Mac** shows the
 BF16 size estimate. History details show the recorded precision. When
 recalling a reduced-precision entry, restore the seed and show a notice
 above the prompt that using the full model can give a different image.
+
+## S17 Qwen-Image-2.1 Turbo
+
+The owner approved Turbo as the recommended Qwen model on 2026-12-29.
+List it ahead of base within the Engine catalog in Models, the picker
+and Add from Link. The Turbo card gives a short recommendation and the
+base card explains its slower 40-step run. Use the same S15 layout, terms
+and seed tip for both cards, with each model’s own revision link and
+command. Show the 640, 1024 and 2048 square Turbo times. Hover and
+VoiceOver include the other measured sizes, marked “up to” where the
+measurements used the earlier loader.
+
+More Options shows **8 (fixed)** for Turbo. The prompt bar names the
+selected model in size adjustments. The drawing estimate uses the
+reported step total, and Technical Details shows the recorded model
+and steps. Recalling a base history entry requires the base revision.
+[S17 DEBUG review scenes](PLAN.md#s17-debug-review-scenes)
