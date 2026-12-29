@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Image details hide “Memory while loading” when the measured load-phase allocation is zero.
 - Qwen-Image-2.1 Turbo is the recommended Qwen model when the Engine lists
   it. Models shows its pinned download command, license and timings.
   Turbo uses 8 steps. The 40-step model stays available for selection and

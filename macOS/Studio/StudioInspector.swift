@@ -59,11 +59,7 @@ struct StudioInspector: View {
 
     private var performance: [(offset: Int, element: JobMeasurement)] {
         Array((studio.measurements ?? []).enumerated()).filter {
-            switch $0.element.metric {
-            case "total_time", "wall_time": studio.displayedDuration == nil
-            case "peak_memory", "mlx_model_load_peak_bytes", "admission_peak": true
-            default: false
-            }
+            $0.element.appearsInPerformanceSummary(hasDuration: studio.displayedDuration != nil)
         }
     }
 

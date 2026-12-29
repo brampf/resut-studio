@@ -15,6 +15,19 @@ final class ContractTests: XCTestCase {
         XCTAssertEqual(studioDuration(.seconds(3661)), "1 h 1 min 1 s")
     }
 
+    func testLoadMemorySummaryOmitsOnlyMeasuredZero() {
+        func appearsInSummary(_ observation: JobMeasurement.Observation) -> Bool {
+            JobMeasurement(metric: "mlx_model_load_peak_bytes", stage: nil, unit: "bytes",
+                           source: "mlx", observation: observation)
+                .appearsInPerformanceSummary(hasDuration: true)
+        }
+
+        XCTAssertFalse(appearsInSummary(.init(availability: .measured, value: 0, reason: nil)))
+        XCTAssertTrue(appearsInSummary(.init(availability: .measured, value: 4096, reason: nil)))
+        XCTAssertTrue(appearsInSummary(.init(availability: .unavailable, value: nil, reason: "Unavailable")))
+        XCTAssertTrue(appearsInSummary(.init(availability: .estimated, value: 0, reason: nil)))
+    }
+
     func testResearchOnlyTermsAndContradictoryTransferPlans() throws {
         let data = try Data(contentsOf: Self.directory.appending(path: "model-download-plan.json"))
         let fixtures = try JSONDecoder().decode([Fixture].self, from: data)
