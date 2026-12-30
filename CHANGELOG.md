@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Accepts Engine 0.6.x with CLI and discovery revision 1. Z-Image Turbo’s
+  default schedule still has nine steps, with progress and timing reported
+  for eight drawing evaluations by Engine 0.6.
+
 ## 0.5.0 (2026-12-29)
 
 [Release notes](docs/validation/0.5.0-release-notes.md) · Source only.

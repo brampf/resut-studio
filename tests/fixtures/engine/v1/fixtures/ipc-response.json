@@ -94,5 +94,37 @@
         }
       }
     }
+  },
+  {
+    "label": "retired-installed-precision",
+    "valid": true,
+    "instance": {
+      "ipc_revision": 1,
+      "reply": {
+        "kind": "models",
+        "models": [
+          {
+            "model": "example/model",
+            "revision": "ffffffffffffffffffffffffffffffffffffffff",
+            "state": "error",
+            "store_bytes": 128,
+            "referenced": false,
+            "cache_bytes": 0,
+            "original_bytes": 0,
+            "partial_bytes": 0,
+            "installed_precisions": [
+              {
+                "precision": "u8",
+                "profile": "optimized",
+                "state": "error",
+                "store_bytes": 128,
+                "source": "engine_store"
+              }
+            ]
+          }
+        ],
+        "next_cursor": null
+      }
+    }
   }
 ]

@@ -54,7 +54,7 @@ in the Engine checkout’s `build/target/release` directory. Put any custom
 model store or cache location in **Settings → Storage**. **Engine → Advanced**
 holds overrides for the data folder, runtime folder and memory limit.
 
-Studio supports Engine `>=0.3.0, <0.6.0` with CLI and discovery revision 1.
+Studio supports Engine `>=0.3.0, <0.7.0` with CLI and discovery revision 1.
 The Engine's catalog determines which models Studio offers.
 
 | Engine | Models |
@@ -62,6 +62,7 @@ The Engine's catalog determines which models Studio offers.
 | 0.3.x | FLUX.2 klein, Z-Image Turbo and FLUX 3 Image Klein |
 | 0.4.x | The 0.3.x catalog plus Qwen-Image-2.1 (base) |
 | 0.5.x | The 0.4.x catalog plus Qwen-Image-2.1 Turbo, the recommended Qwen model |
+| 0.6.x | The 0.5.x catalog. Z-Image Turbo’s default nine-step schedule reports eight drawing evaluations |
 
 Direct cache management requires Engine `bb9fe9f` or later. Earlier 0.3.0
 builds can generate with existing full models and show an update message

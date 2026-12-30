@@ -1180,7 +1180,7 @@ final class MockCLITests: XCTestCase {
         for (scenario, reason) in [("invalid-version", "invalid version information"),
                                    ("large-version", "invalid version information"),
                                    ("hang-version", "didn’t respond"),
-                                   ("version", "Found Engine 0.2.0. Studio works with Engine 0.3.x, 0.4.x, or 0.5.x")] {
+                                   ("version", "Found Engine 0.2.0. Studio works with Engine 0.3.x, 0.4.x, 0.5.x, or 0.6.x")] {
             try harness.scenario(scenario)
             try await assertSelectionProblem(harness.configuration, session: session, contains: reason)
         }
@@ -1330,7 +1330,7 @@ final class MockCLITests: XCTestCase {
         XCTAssertTrue(checked.shouldRecheck(isBusy: false))
         let rejected = try await EngineSelection.inspect(harness.configuration, session: session)
         XCTAssertNil(rejected.client)
-        XCTAssertTrue(rejected.failure?.localizedDescription.contains("Engine 0.3.x, 0.4.x, or 0.5.x") == true)
+        XCTAssertTrue(rejected.failure?.localizedDescription.contains("Engine 0.3.x, 0.4.x, 0.5.x, or 0.6.x") == true)
         XCTAssertFalse(FileManager.default.fileExists(atPath: harness.data.appending(path: "running").path))
         let commands = try String(contentsOf: harness.data.appending(path: "commands"), encoding: .utf8)
         XCTAssertEqual(commands, "--version --json\n")

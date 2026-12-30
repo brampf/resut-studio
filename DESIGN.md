@@ -154,9 +154,12 @@ the S12 defaults for switching between grids and the progress display.
   block Create until valid. More Options shows **40 (fixed)** and no guidance.
 - Keep the elapsed clock and Cancel visible through long runs. Show completed
   steps and a short estimate such as **About 19 min left** only during
-  drawing, after two measured steps. Show **Switching model…** during
-  unload, **Loading model…** during load, **Reading prompt…** during
-  encoding and **Finishing image…** during PNG output. Use **Working…** for
+  drawing, after two measured steps. Use the job event’s total for progress
+  and the estimate. With Engine 0.6, the default Z-Image Turbo settings show
+  nine steps and drawing progress completes at eight of eight.
+  Show **Switching model…** during unload, **Loading model…** during load,
+  **Reading prompt…** during encoding and **Finishing image…** during PNG
+  output. Use **Working…** for
   unfamiliar indeterminate stages. Explain the estimate on hover and in
   the VoiceOver hint. Keep the same information beside the prompt
   while viewing history. Clear estimates during a reconnect, stage change

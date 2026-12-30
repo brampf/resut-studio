@@ -530,3 +530,26 @@ e2ac3623f39a29df52c96f9725ad7bb293fe451a196b32625e2882fa51a1e17e  schemas/README
 - No new Engine inputs or research handoff. No Engine executable, Engine
   implementation, third-party target source or research corpus accessed.
   No exposure reported.
+
+## 2026-12-30 · Engine 0.6 compatibility
+
+- Role IMPLEMENTATION, branch `m/engine-0.6` from `c418b75`. Used the
+  owner’s compatibility handoff, Studio’s project instructions, README,
+  changelog, plan, design, requirements, ADRs, provenance, source, tests
+  and the Engine 0.5 support and verification records.
+- Read the public Engine documents below from `main` at
+  `4438be3b634529b1b35c98d6256def7fee765b72` and compared the retained
+  public revision-1 schemas and labelled fixtures. See the
+  [schema and fixture digests](../../tests/fixtures/engine/v1/SOURCE.md).
+- No research handoff or Engine executable. No Engine implementation,
+  third-party target source or research corpus accessed. No exposure
+  reported. See the [verification record](../../PLAN.md#engine-06-compatibility).
+
+Public Engine input SHA-256 values:
+
+```text
+64ae86bfb0565814c9becc3da3f6011013d1d3ce53fee9da8d5b86a36bdaf480  README.md
+9d5325e6ed68ae2c2ab13eeda49c34a084f3066b0a99990f5a26f1f2d4913f12  CHANGELOG.md
+3f0d21f338b000d61dc18934dd15d5b94ce06ec4fa32f379e54a4c582e1dd5f1  schemas/README.md
+e4b9124d0d259938218fb899fdfe8b6ecd18bbd048da2dc6812a59d1bb9a3327  docs/validation/P8-z-image-terminal-step.md
+```

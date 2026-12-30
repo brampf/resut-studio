@@ -2,8 +2,8 @@
 
 Requirements: [docs/requirements/Resut_Studio_Requirements.md](docs/requirements/Resut_Studio_Requirements.md).
 Roles and review flow: [AGENTS.md](AGENTS.md). Engine interface baseline:
-`brampf/resut-engine` 0.5.0, with CLI, IPC and discovery
-revision 1 and unchanged [public contract hashes](tests/fixtures/engine/v1/SOURCE.md)
+`brampf/resut-engine` 0.6.0 candidate at `4438be3`, with CLI, IPC and discovery
+revision 1 and unchanged [public schema hashes](tests/fixtures/engine/v1/SOURCE.md)
 from the 0.4.0 baseline at `6d1c2ea`.
 S11 used P4 at `bf39ec3` with its public `schemas/v1` and
 fixtures. S9 used the release’s public model management CLI at `5915b77`.
@@ -82,7 +82,7 @@ reads the Engine's private store.
    a trust problem.
 2. **Check.** Before submitting any work, Studio runs `resut --version --json` (build
    identity) and `resut capabilities --json`, and checks them against its declared range.
-   Studio supports Engine `>=0.3.0, <0.6.0`, CLI revision 1 and discovery revision 1
+   Studio supports Engine `>=0.3.0, <0.7.0`, CLI revision 1 and discovery revision 1
    (ADR 0001). If either is out of range, Studio reports the Engine as incompatible and
    names both versions (UI-002). Builds with `dirty: true` are accepted for development
    but marked as such.
@@ -964,6 +964,36 @@ done
 - **Release checks** Claude’s [final checks](docs/validation/0.5.0-release-notes.md#release-verification)
   passed on `843dcc5`, including all five models with Engine 0.5.0.
   UI automation and VoiceOver listening did not run for this version.
+
+## Engine 0.6 compatibility
+
+- **Status** `review`. The candidate is on `m/engine-0.6`. Claude reviewed
+  the change without findings. The check with a real Engine 0.6.0 is pending.
+- **Scope** Accept Engine 0.6.x under UI-002 and preserve the existing
+  prerelease rule. Under UI-004 the UI displays the job event’s completed
+  and total evaluations. The estimate uses the same total minus completed
+  evaluations and clears at eight of eight for a default Z-Image Turbo job
+  on Engine 0.6. Settings continue to use nine steps.
+- **Contract tier** All 21 public revision-1 schemas at Engine `4438be3`
+  matched. The one fixture refresh adds the upstream retired-precision
+  IPC response. The two Studio-only captures in labelled fixtures and
+  both older JSONL replays retain their original inputs. All 44 recorded
+  digests passed after the refresh.
+- **Build and CPU tiers** The Codex sandbox could not run Xcode. Claude ran
+  the build and core tests below outside it on 2026-12-30. 108 tests, 0
+  failures, 2 skipped because they need a real Engine. No UI tests ran.
+- **Next action** Run the real-Engine check with the 0.6.0 candidate.
+
+```sh
+nice -n 10 xcodebuild -jobs 4 -project 'macOS/Resut Studio.xcodeproj' \
+  -scheme 'Resut Studio' -configuration Debug -destination 'platform=macOS,arch=arm64' \
+  -derivedDataPath build/DerivedData build
+
+RESUT_STUDIO_REAL_ENGINE=0 nice -n 10 xcodebuild -jobs 4 \
+  -project 'macOS/Resut Studio.xcodeproj' -scheme 'Resut Studio' \
+  -destination 'platform=macOS,arch=arm64' -derivedDataPath build/DerivedData \
+  -only-testing:ResutStudioCoreTests test
+```
 
 ## Decisions for the user
 

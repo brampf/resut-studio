@@ -18,7 +18,7 @@ The interface assumptions below refer to **Resut Engine Requirements**, revision
 
 - Studio consumes the public CLI and machine-readable contracts per Engine API-001 through API-008 and REL-003. It declares supported ranges and uses the API-004 handshake before submitting work. UI-008 uses capabilities exposed at that interface and assumes Engine MOD-008 only for models that advertise them.
 - The Engine is released as source only (Engine REL-004, user decision 2026-12-18). Users build it and select its `resut` executable in Studio. Studio does not download, install, update or remove an Engine.
-- Studio 0.5.0 supports Engine `>=0.3.0, <0.6.0` with CLI and discovery revision 1. Engine 0.5.0 adds Qwen-Image-2.1 Turbo and retires reduced-precision creation and generation.
+- Studio supports Engine `>=0.3.0, <0.7.0` with CLI and discovery revision 1. Engine 0.5.0 adds Qwen-Image-2.1 Turbo and retires reduced-precision creation and generation.
 - Studio launches the CLI as a subprocess. Its integration assumes documented CLI outcomes, with no Engine library linkage, direct IPC access, or shared writable database.
 
 ## 1. Purpose and product identity

@@ -6,8 +6,8 @@ S15 extends [ADR 0009](0009-cached-models.md) for the revision-1
 ## Discovery
 
 Engine 0.4.0 added optional model license fields to five responses. Engine
-0.5.0 keeps the same revision-1 schemas. Studio 0.5.0 accepts Engine
-`>=0.3.0, <0.6.0` with CLI and discovery revision 1. The existing prerelease
+0.5.0 and the 0.6.0 candidate keep the same revision-1 schemas. Studio
+accepts Engine `>=0.3.0, <0.7.0` with CLI and discovery revision 1. The prerelease
 rule requires a final release for the first patch of each minor line.
 Discover models from Engine inventory. Engine 0.4.0 adds base Qwen to the
 three models available in 0.3.x. Earlier captures retain their original

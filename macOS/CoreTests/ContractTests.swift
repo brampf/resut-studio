@@ -288,7 +288,9 @@ final class ContractTests: XCTestCase {
                      "0.3.0": true, "0.3.0+local": true, "0.3.7-alpha.1": true, "0.3.99": true,
                      "0.4.0-rc.1": false, "0.4.0": true, "0.4.8+local": true,
                      "0.5.0-rc.1": false, "0.5.0": true, "0.5.1-rc.1": true, "0.5.9+local": true,
-                     "0.6.0-rc.1": false, "0.6.0": false, "1.0.0": false]
+                     "0.6.0-rc.1": false, "0.6.0": true, "0.6.0+local": true,
+                     "0.6.1-rc.1": true, "0.6.9": true,
+                     "0.7.0-rc.1": false, "0.7.0": false, "1.0.0": false]
         for (version, supported) in cases {
             let data = Data(String(decoding: bytes, as: UTF8.self)
                 .replacingOccurrences(of: identity.engineVersion, with: version).utf8)
