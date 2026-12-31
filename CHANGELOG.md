@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Supports the native Swift Engine 0.7.x. Studio checks for its four resource
+  bundles and names any missing bundle when you choose the Engine.
+
 - Accepts Engine 0.6.x with CLI and discovery revision 1. Z-Image Turbo’s
   default schedule still has nine steps, with progress and timing reported
   for eight drawing evaluations by Engine 0.6.

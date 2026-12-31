@@ -47,14 +47,20 @@ opened with `su`.
 
 Clone and build [Resut Engine v0.5.0](https://github.com/brampf/resut-engine/tree/v0.5.0#clone-and-build)
 separately. The Engine build requires a Git clone.
-Leave `resut`, `resutd` and `mlx.metallib` together in the build directory.
+Keep `resut` and `resutd` together in the build directory with the resources
+for your Engine version.
+
+- **0.3.x through 0.6.x** require `mlx.metallib`.
+- **0.7.x** requires `Resut_ResutMetal.bundle`, `Resut_ResutModels.bundle`,
+  `Resut_ResutEngine.bundle` and `Resut_ResutContracts.bundle`.
+
 In Studio, click **Choose Engine…** on the first-run screen or **Change…**
 in **Settings → Engine → Location**. Pick the `resut` executable, typically
 in the Engine checkout’s `build/target/release` directory. Put any custom
 model store or cache location in **Settings → Storage**. **Engine → Advanced**
 holds overrides for the data folder, runtime folder and memory limit.
 
-Studio supports Engine `>=0.3.0, <0.7.0` with CLI and discovery revision 1.
+Studio supports Engine `>=0.3.0, <0.8.0` with CLI and discovery revision 1.
 The Engine's catalog determines which models Studio offers.
 
 | Engine | Models |
@@ -63,6 +69,7 @@ The Engine's catalog determines which models Studio offers.
 | 0.4.x | The 0.3.x catalog plus Qwen-Image-2.1 (base) |
 | 0.5.x | The 0.4.x catalog plus Qwen-Image-2.1 Turbo, the recommended Qwen model |
 | 0.6.x | The 0.5.x catalog. Z-Image Turbo’s default nine-step schedule reports eight drawing evaluations |
+| 0.7.x | The 0.6.x catalog and schedule on the native Swift Engine |
 
 Direct cache management requires Engine `bb9fe9f` or later. Earlier 0.3.0
 builds can generate with existing full models and show an update message

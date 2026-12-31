@@ -553,3 +553,12 @@ Public Engine input SHA-256 values:
 3f0d21f338b000d61dc18934dd15d5b94ce06ec4fa32f379e54a4c582e1dd5f1  schemas/README.md
 e4b9124d0d259938218fb899fdfe8b6ecd18bbd048da2dc6812a59d1bb9a3327  docs/validation/P8-z-image-terminal-step.md
 ```
+
+## 2026-12-31 — Engine 0.7 compatibility
+
+Implementer/tester. Inputs were the user's version and packaging contract,
+AGENTS.md, README, CHANGELOG, PLAN, UI-002, prior session and validation
+notes, Studio's Xcode project, core, mock CLI, tests, pinned fixtures and
+cache-check script. No external handoff files or research corpus accessed.
+Eight focused contract and mock CLI tests passed in direct XCTest runs.
+The sandbox blocked the app's Swift macro build. No live Engine or UI run.

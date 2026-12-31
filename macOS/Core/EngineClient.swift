@@ -90,7 +90,7 @@ public enum EngineSelection: Sendable {
 
 public struct EngineClient: Sendable {
     private let cli: CLIProcess
-    private let checked = OSAllocatedUnfairLock<Result<Void, EngineFailure>?>(initialState: nil)
+    private let checked = OSAllocatedUnfairLock<Result<BuildIdentity, EngineFailure>?>(initialState: nil)
     public let session: Session
 
     public init(configuration: EngineConfiguration, session: Session) throws {
@@ -138,24 +138,36 @@ public struct EngineClient: Sendable {
     fileprivate func accept(_ identity: BuildIdentity) throws {
         try identity.checkCompatibility()
         try cli.checkExecutable()
-        try checkCompanions()
-        checked.withLock { $0 = .success(()) }
+        try checkCompanions(for: identity)
+        checked.withLock { $0 = .success(identity) }
     }
 
     public var buildChanged: Bool {
         do {
             try cli.checkExecutable()
-            try checkCompanions()
+            guard let identity = try checked.withLock({ $0 })?.get() else { return true }
+            try checkCompanions(for: identity)
             return false
         } catch {
             return true
         }
     }
 
-    private func checkCompanions() throws {
+    private func checkCompanions(for identity: BuildIdentity) throws {
         let directory = cli.executable.resolvingSymlinksInPath().deletingLastPathComponent()
         guard (try? ExecutableStamp(directory.appending(path: "resutd"))) != nil else {
             throw EngineFailure.missingCompanion("resutd")
+        }
+        if identity.engineVersion.hasPrefix("0.7.") {
+            for name in ["Resut_ResutMetal.bundle", "Resut_ResutModels.bundle",
+                         "Resut_ResutEngine.bundle", "Resut_ResutContracts.bundle"] {
+                let bundle = directory.appending(path: name)
+                guard (try? bundle.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true,
+                      FileManager.default.isReadableFile(atPath: bundle.path) else {
+                    throw EngineFailure.missingCompanion(name)
+                }
+            }
+            return
         }
         let library = directory.appending(path: "mlx.metallib")
         guard (try? library.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true,
@@ -166,7 +178,7 @@ public struct EngineClient: Sendable {
 
     private func checkSelection() async throws {
         if let result = checked.withLock({ $0 }) {
-            try result.get()
+            _ = try result.get()
         } else {
             _ = try await version()
         }

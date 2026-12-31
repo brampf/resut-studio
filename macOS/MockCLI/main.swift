@@ -723,6 +723,8 @@ private struct MockCLI {
         var identity = try fixture("build-identity", "version-with-build-metadata")
         identity["engine_version"] = switch scenario {
         case "version": "0.2.0"
+        case "engine-06": "0.6.0"
+        case "engine-07": "0.7.0"
         // Preserve the reported identity of the two historical CLI captures.
         case "qwen-cancel-replay", "models-switch-replay": "0.3.0"
         case "models-leftovers": "0.5.0"

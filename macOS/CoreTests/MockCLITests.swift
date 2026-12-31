@@ -1156,6 +1156,30 @@ final class MockCLITests: XCTestCase {
         } catch is CancellationError {}
     }
 
+    func testCompanionsFollowReportedEngineVersion() async throws {
+        let harness = try Harness()
+        defer { harness.remove() }
+        let bin = URL(fileURLWithPath: harness.configuration.cliPath).deletingLastPathComponent()
+        let session = harness.client.session
+        let manager = FileManager.default
+        try harness.scenario("engine-07")
+        for name in ["Resut_ResutMetal.bundle", "Resut_ResutModels.bundle",
+                     "Resut_ResutEngine.bundle", "Resut_ResutContracts.bundle"] {
+            try await assertSelectionProblem(harness.configuration, session: session, contains: name)
+            try manager.createDirectory(at: bin.appending(path: name), withIntermediateDirectories: false)
+        }
+        try manager.removeItem(at: bin.appending(path: "mlx.metallib"))
+        let selection = try await EngineSelection.inspect(harness.configuration, session: session)
+        XCTAssertNotNil(selection.client)
+        XCTAssertEqual(selection.identity?.engineVersion, "0.7.0")
+        XCTAssertFalse(selection.shouldRecheck(isBusy: false))
+
+        try harness.scenario("engine-06")
+        try await assertSelectionProblem(harness.configuration, session: session, contains: "mlx.metallib")
+        try manager.removeItem(at: bin.appending(path: "Resut_ResutModels.bundle"))
+        XCTAssertTrue(selection.shouldRecheck(isBusy: false))
+    }
+
     func testSourceEngineFirstRunAndUnusableSelections() async throws {
         let harness = try Harness()
         defer { harness.remove() }
@@ -1180,7 +1204,7 @@ final class MockCLITests: XCTestCase {
         for (scenario, reason) in [("invalid-version", "invalid version information"),
                                    ("large-version", "invalid version information"),
                                    ("hang-version", "didn’t respond"),
-                                   ("version", "Found Engine 0.2.0. Studio works with Engine 0.3.x, 0.4.x, 0.5.x, or 0.6.x")] {
+                                   ("version", "Found Engine 0.2.0. Studio works with Engine 0.3.x, 0.4.x, 0.5.x, 0.6.x, or 0.7.x")] {
             try harness.scenario(scenario)
             try await assertSelectionProblem(harness.configuration, session: session, contains: reason)
         }
@@ -1330,7 +1354,7 @@ final class MockCLITests: XCTestCase {
         XCTAssertTrue(checked.shouldRecheck(isBusy: false))
         let rejected = try await EngineSelection.inspect(harness.configuration, session: session)
         XCTAssertNil(rejected.client)
-        XCTAssertTrue(rejected.failure?.localizedDescription.contains("Engine 0.3.x, 0.4.x, 0.5.x, or 0.6.x") == true)
+        XCTAssertTrue(rejected.failure?.localizedDescription.contains("Engine 0.3.x, 0.4.x, 0.5.x, 0.6.x, or 0.7.x") == true)
         XCTAssertFalse(FileManager.default.fileExists(atPath: harness.data.appending(path: "running").path))
         let commands = try String(contentsOf: harness.data.appending(path: "commands"), encoding: .utf8)
         XCTAssertEqual(commands, "--version --json\n")
