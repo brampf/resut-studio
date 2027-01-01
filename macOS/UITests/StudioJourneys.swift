@@ -243,7 +243,7 @@ final class StudioJourneys: XCTestCase {
         let save = window.buttons["Save PNG"]
         let inspector = window.descendants(matching: .any)["StudioInspector"].firstMatch
         let size = fact("768 × 512", in: inspector)
-        let progress = window.progressIndicators["Image progress"]
+        let progress = window.descendants(matching: .any)["Image progress"].firstMatch
         try wait("The delayed preview and its saved details are visible") {
             preview.exists && progress.exists && size.exists
         }
@@ -317,17 +317,20 @@ final class StudioJourneys: XCTestCase {
         try wait("The saved image is in the sidebar") { row.exists && row.isHittable }
         row.click()
         let openFull = mainWindow.buttons["Open Full Image"]
+        let notice = staticText(in: mainWindow, containing: "Start the Engine to open the full image.")
         try wait("History offers the full image while the Engine is stopped") {
-            openFull.exists && openFull.isEnabled && self.prompt.value as? String == "A pear"
+            notice.exists && openFull.exists && openFull.isEnabled && self.prompt.value as? String == "A pear"
         }
         let preview = mainWindow.images["Image preview"]
         let frame = preview.frame
         XCTAssertGreaterThan(frame.width, 256)
+        XCTAssertTrue(frame.contains(notice.frame))
         XCTAssertTrue(frame.contains(openFull.frame))
         XCTAssertFalse(mainWindow.buttons["Save PNG"].isEnabled)
         openFull.click()
         try wait("History restores the prompt and full image") {
-            self.prompt.value as? String == "A pear" && self.mainWindow.images["Generated image"].exists
+            self.prompt.value as? String == "A pear" && self.mainWindow.images["Generated image"].exists &&
+                !notice.exists && !openFull.exists
         }
         XCTAssertEqual(mainWindow.images["Generated image"].frame, frame)
         XCTAssertTrue(mainWindow.buttons["Save PNG"].isEnabled)
@@ -696,8 +699,9 @@ final class StudioJourneys: XCTestCase {
         checkFrame()
         try control(cancel, in: window)
         capture(window, named: "Qwen drawing with remaining time")
-        let running = window.descendants(matching: .any).matching(
-            NSPredicate(format: "label == %@ AND value == %@", "A plum", "Step 2 of 8")
+        let running = window.staticTexts.matching(
+            NSPredicate(format: "(label CONTAINS 'A plum' AND label CONTAINS 'Step 2 of 8') OR " +
+                                "(value CONTAINS 'A plum' AND value CONTAINS 'Step 2 of 8')")
         ).firstMatch
         try wait("The running row describes the submitted prompt and step") { running.isHittable }
         let save = window.buttons["Save PNG"]
@@ -717,10 +721,10 @@ final class StudioJourneys: XCTestCase {
         XCTAssertTrue(running.exists)
         app.typeKey("n", modifierFlags: .command)
         try wait("New Image leaves the job running") {
-            self.prompt.value as? String == "" && !cancel.exists && create.exists && !create.isEnabled &&
+            self.prompt.value as? String == "" && self.hasFocus(self.prompt) && !cancel.exists && create.exists && !create.isEnabled &&
                 !image.exists && !estimate.exists && running.exists
         }
-        replace(prompt, with: "A cherry")
+        app.typeText("A cherry")
         app.typeKey(.return, modifierFlags: [])
         app.typeKey(.return, modifierFlags: .command)
         XCTAssertEqual(prompt.value as? String, "A cherry")

@@ -55,6 +55,23 @@ struct HistorySidebar: View {
     }
 }
 
+/// Draw the crop inside the tile so an oversized image cannot enlarge its accessibility frame.
+struct HistoryThumbnail: View {
+    let image: NSImage
+
+    var body: some View {
+        Canvas { context, size in
+            let preview = context.resolve(Image(nsImage: image))
+            guard preview.size.width > 0, preview.size.height > 0 else { return }
+            let scale = max(size.width / preview.size.width, size.height / preview.size.height)
+            context.translateBy(x: size.width / 2, y: size.height / 2)
+            context.scaleBy(x: scale, y: scale)
+            context.draw(preview, at: .zero)
+        }
+        .allowsHitTesting(false)
+    }
+}
+
 private struct HistoryRow: View {
     let row: HistorySection.Row
     let studio: StudioModel
@@ -66,18 +83,14 @@ private struct HistoryRow: View {
             content(job.prompt, caption: caption) {
                 ModelProgress(value: studio.drawing?.fraction)
             }
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel(job.prompt)
-            .accessibilityValue(caption)
         case .saved(let entry):
             content(entry.prompt, caption: "\(entry.modelName) · \(entry.width) × \(entry.height)") {
                 if let data = entry.preview, let image = NSImage(data: data) {
-                    Image(nsImage: image).resizable().scaledToFill()
+                    HistoryThumbnail(image: image)
                 } else {
                     Image(systemName: "photo").foregroundStyle(.secondary)
                 }
             }
-            .accessibilityElement(children: .combine)
         }
     }
 
@@ -94,5 +107,6 @@ private struct HistoryRow: View {
             }
         }
         .padding(.vertical, 3)
+        .accessibilityElement(children: .combine)
     }
 }

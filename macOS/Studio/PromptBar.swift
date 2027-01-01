@@ -20,9 +20,12 @@ struct PromptBar: View {
                     .focused($focused)
                     .defaultFocus($focused, true)
                     .onChange(of: studio.focusPrompt, initial: true) {
-                        if studio.focusPrompt { focused = true }
+                        guard studio.focusPrompt else { return }
+                        // The previous editor can still report focus while the inspector updates.
+                        focused = false
+                        DispatchQueue.main.async { focused = true }
                     }
-                    .onChange(of: focused && studio.focusPrompt, initial: true) {
+                    .onChange(of: focused) {
                         guard focused && studio.focusPrompt else { return }
                         selection = TextSelection(insertionPoint: studio.prompt.endIndex)
                         studio.focusPrompt = false

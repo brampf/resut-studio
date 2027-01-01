@@ -12,20 +12,20 @@ struct StudioCanvas: View {
                 GeometryReader { area in
                     let image = studio.image ?? studio.historyPreview
                     let size = studio.imageSelection.frameSize(in: area.size, imageSize: image?.size ?? .zero)
-                    picture(image)
-                        .frame(width: size.width, height: size.height)
-                        .clipShape(.rect(cornerRadius: 12))
-                        .overlay(alignment: .topTrailing) {
-                            if studio.openingHistory {
-                                HistoryProgress().id(studio.imageSelection.revision)
-                            }
+                    ZStack {
+                        picture(image)
+                            .clipShape(.rect(cornerRadius: 12))
+                        if studio.openingHistory {
+                            HistoryProgress().id(studio.imageSelection.revision)
+                                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
                         }
-                        .overlay(alignment: .bottom) {
-                            historyNotice
-                                .frame(width: min(area.size.width, max(220, size.width - 16), 420))
-                                .padding(.bottom, 8)
-                        }
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        historyNotice
+                            .frame(width: min(area.size.width, max(220, size.width - 16), 420))
+                            .padding(.bottom, 8)
+                            .frame(maxHeight: .infinity, alignment: .bottom)
+                    }
+                    .frame(width: size.width, height: size.height)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
                 .transaction { $0.animation = nil }
             } else {

@@ -819,6 +819,7 @@ final class StudioModel {
         clearOutput()
         clearError()
         self.prompt = prompt
+        focusPrompt = true
     }
 
     private func resetImageStatus() {
@@ -931,7 +932,6 @@ final class StudioModel {
             outputPrompt: outputPrompt, effective: effective, models: availableModels,
             live: capabilities != nil, current: settings) else { return }
         resetEditor(prompt: draft.prompt)
-        focusPrompt = true
         if let model = draft.model { chooseModel(model.id) }
         settings = draft.settings
         if let model = draft.model {

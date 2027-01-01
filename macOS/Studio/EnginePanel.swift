@@ -444,7 +444,7 @@ struct EnginePanel: View {
         return VStack(spacing: 0) {
             ZStack(alignment: .topLeading) {
                 if let image {
-                    Image(nsImage: image).resizable().scaledToFill()
+                    HistoryThumbnail(image: image)
                         .frame(width: 364, height: 172)
                         .clipShape(.rect(cornerRadius: 15))
                         .accessibilityHidden(true)
