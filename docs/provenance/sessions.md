@@ -588,3 +588,9 @@ mock CLI, tests, project settings and installed SDK declarations. No research
 handoff, third-party target source or corpus access. No exposure reported.
 Direct XCTest covered confirmed cancellation before shutdown and rejecting
 a cancelled plan. UI verification remains with the coordinator.
+
+### S19 footer correction, 2027-01-01
+
+Implementer/tester. Inputs were the user request, project instructions,
+README, DESIGN, PLAN, prior session record, Studio and core sources, tests
+and Xcode schemes at 064b8c1. No research handoff or corpus exposure.

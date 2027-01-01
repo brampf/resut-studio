@@ -549,6 +549,7 @@ final class ContractTests: XCTestCase {
             XCTAssertEqual(row.totalBytes, 131)
             XCTAssertEqual(row.originalBytes, 80)
             XCTAssertEqual(row.cacheBytes, 900)
+            XCTAssertEqual(StoreModel.usedBytes(in: [row, row]), 1_031)
             let usable = ["available", "resident", "loading", "unloading"].contains(state)
             XCTAssertEqual(row.ready, usable)
             XCTAssertEqual(row.availability, usable ? .ready : state == "error" ? .incomplete : .missing)

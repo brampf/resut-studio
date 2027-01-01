@@ -357,13 +357,12 @@ struct EnginePanel: View {
 
     private var footer: some View {
         HStack(spacing: 12) {
-            let shared = manager.cache?.bytes ?? 0
-            let used = shared + min(manager.storeBytes ?? 0, UInt64.max - shared)
+            let used = StoreModel.usedBytes(in: manager.inventory ?? [])
             let free = manager.cacheSpace ?? manager.storeSpace
             Text([used > 0 ? "\(ModelStorageText.bytes(used)) used" : nil,
                   free.map { "\(ModelStorageText.bytes($0.freeBytes)) free" }].compactMap { $0 }.joined(separator: " · "))
                 .font(.caption).monospacedDigit()
-                .help("Shared Hugging Face cache and private model files. Free space is for the download folder.")
+                .help("Used space includes only the listed models in the shared Hugging Face cache and Resut store. Free space is for the download folder.")
             Spacer()
             Button("Add from Link", systemImage: "plus", action: studio.addFromLink)
                 .help("Add from Link").disabled(changesBlocked || manager.inventory == nil)

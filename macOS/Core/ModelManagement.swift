@@ -235,6 +235,17 @@ public struct StoreModel: Codable, Identifiable, Sendable {
     public var catalog: CatalogModel { CatalogModel(model: model, revision: revision) }
     public var id: String { catalog.id }
     public var totalBytes: UInt64 { storeBytes + min(partialBytes ?? 0, UInt64.max - storeBytes) }
+
+    public static func usedBytes(in rows: [StoreModel]) -> UInt64 {
+        var seen = Set<String>()
+        var used: UInt64 = 0
+        for row in rows where seen.insert(row.id).inserted {
+            used += min(row.cacheBytes ?? 0, UInt64.max - used)
+            used += min(row.totalBytes, UInt64.max - used)
+        }
+        return used
+    }
+
     public var ready: Bool { bf16 != nil }
     public var bf16: InstalledPrecision? {
         installedPrecisions?.first { $0.precision == "bf16" && $0.usable }
