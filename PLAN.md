@@ -62,7 +62,7 @@ build the app with Xcode. There is no app download, updater or signing key.
 | S16 | Full models only | S15 | `done` (2026-12-29) |
 | S17 | Qwen-Image-2.1 Turbo | S16, Engine T1 and P7 | `done` (2026-12-29) |
 | S18 | Engine 0.7 (native Swift) compatibility | S17, Engine SW7 | `review` (2027-01-01: core tests passed; engine journey, five cached models with Engine `585a329` and all 19 interface tests passed; VoiceOver listening not run) |
-| S19 | Engine and models panel, one-page Settings | S18, [DESIGN.md](DESIGN.md#s19-engine-and-models-panel) | `in-progress` (design selected 2027-01-01) |
+| S19 | Engine and models panel, one-page Settings | S18, [DESIGN.md](DESIGN.md#s19-engine-and-models-panel) | `review` (uncommitted candidate on `m/S19-engine-panel`) |
 
 Each milestone is implemented by a Codex **implementation** session on its own branch
 and closed by a Claude review before merge (AGENTS.md). The implementer makes the
@@ -1015,4 +1015,16 @@ decided above.
 
 ## Next action
 
-No milestone is open. Publication remains with the owner (U4).
+S19 is ready for coordinator inspection against UI-002 and UI-014–016.
+The candidate is the uncommitted change on `m/S19-engine-panel` based on
+`b0a2d15`. The CPU tier passed in direct XCTest (110 passed, two opt-in
+tests skipped). Xcode built the unit bundle but could not contact the test
+service. The UI scheme compiled for testing. UI and live Engine runs remain
+outside this implementation session.
+
+The coordinator checks the running app, including small windows, keyboard
+focus, VoiceOver, confirmation dialogs and reopening during a download.
+Use `sh tools/review-models.sh panel dark small` or substitute `panel-off`,
+`panel-detail`, `panel-attention`, `settings` or the existing model scenes.
+Record the candidate commit for Claude’s independent review. Publication
+remains with the owner (U4).

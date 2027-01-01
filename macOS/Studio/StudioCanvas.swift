@@ -4,7 +4,6 @@ import SwiftUI
 struct StudioCanvas: View {
     let studio: StudioModel
     let compact: Bool
-    @Environment(\.openWindow) private var openWindow
     @Environment(\.openSettings) private var openSettings
 
     var body: some View {
@@ -76,7 +75,7 @@ struct StudioCanvas: View {
                     }
                     .padding(.vertical, 4)
                     HStack {
-                        Link("Open Guide", destination: URL(string: "https://github.com/brampf/resut-engine")!)
+                        Link("Open Guide", destination: URL(string: "https://github.com/brampf/resut-engine")!).tint(.accentColor).foregroundStyle(Color.accentColor)
                         Button("Choose Engine…") { Task { await studio.chooseEngine() } }
                     }
                     if let error = studio.error { Text(error).font(.callout).foregroundStyle(.secondary) }
@@ -93,7 +92,7 @@ struct StudioCanvas: View {
                     } else {
                         Text(studio.modelNotice == nil ? "Choose a model" : "No models ready").font(.title2.weight(.semibold))
                         Text(studio.modelNotice ?? "Choose a model to create images on this Mac.").foregroundStyle(.secondary)
-                        Button("Choose a Model…") { openWindow(id: "models") }
+                        Button("Choose a Model…") { studio.panelOpen = true }
                     }
                 }
             } else {
@@ -102,7 +101,7 @@ struct StudioCanvas: View {
                     Text("What would you like to see?").font(.title2.weight(.semibold))
                     if let error = studio.selectionError {
                         Text(error).foregroundStyle(.secondary)
-                        Button("Engine Settings…") { openSettings() }
+                        Button("Engine Settings…") { studio.panelOpen = true }
                     } else {
                         Text("Describe it below. Everything is created on this Mac.").foregroundStyle(.secondary)
                     }
@@ -126,7 +125,7 @@ struct StudioCanvas: View {
                 Text("Studio couldn’t check your models.").font(.title2.weight(.semibold))
                 HStack {
                     Button("Try Again") { studio.retryModelCheck() }
-                    Button("Manage Models…") { openWindow(id: "models") }
+                    Button("Manage Models…") { studio.panelOpen = true }
                 }
             }
         }

@@ -13,8 +13,9 @@ struct StudioEye: View {
     }
 }
 
-private struct PaperEye: View, @MainActor Animatable {
+struct PaperEye: View, @MainActor Animatable {
     var opening: Double
+    var small = false
     @Environment(\.colorScheme) private var appearance
 
     var animatableData: Double {
@@ -59,6 +60,11 @@ private struct PaperEye: View, @MainActor Animatable {
                 func stroke(_ path: Path, _ width: CGFloat, _ opacity: Double = 1) {
                     layer.stroke(path, with: .color(ink.opacity(opacity)),
                                  style: StrokeStyle(lineWidth: width, lineCap: .round, lineJoin: .round))
+                }
+                if small {
+                    stroke(lidEdge(205), 16, opening)
+                    stroke(lidEdge(y), 17)
+                    return
                 }
                 for (t, angle, length) in [(0.2, -0.62, 34.0), (0.33, -0.36, 36.0)] {
                     let x = 28 + 264 * t
@@ -107,6 +113,7 @@ private struct PaperEye: View, @MainActor Animatable {
 
     private func cut(in context: GraphicsContext, _ draw: (GraphicsContext) -> Void) {
         var shadow = context
+        if small { draw(context); return }
         shadow.addFilter(.shadow(color: color(0x0A0820).opacity(0.38), radius: 5, y: 4))
         shadow.drawLayer { draw($0) }
     }

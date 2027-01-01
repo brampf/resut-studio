@@ -26,6 +26,10 @@ private struct MockCLI {
     private let turboRevision = "fc13ba1986fcb905854dc8de2f52eee395f49b5b"
     private var qwenScene: Bool { scenario.hasPrefix("qwen-") || scenario.hasPrefix("models-qwen") }
     private var pins: [(String, String)] {
+        if scenario == "models-qwen-turbo-panel" {
+            return [(klein, kleinRevision), (turbo, turboRevision), (zImage, zRevision),
+                    (flux, fluxRevision), (qwen, qwenRevision)]
+        }
         var models = [(klein, kleinRevision), (zImage, zRevision), (flux, fluxRevision)]
         if scenario.contains("qwen-turbo") { models.append((turbo, turboRevision)) }
         if qwenScene { models.append((qwen, qwenRevision)) }
@@ -43,7 +47,7 @@ private struct MockCLI {
         case turbo:
             ["qwen-turbo-base-only", "qwen-turbo-neither", "models-qwen-turbo-missing", "models-qwen-turbo-link"].contains(scenario)
         case qwen:
-            ["qwen-turbo-only", "qwen-turbo-neither", "models-qwen-missing", "models-qwen-incomplete", "models-qwen-link"].contains(scenario)
+            ["models-qwen-turbo-panel", "qwen-turbo-only", "qwen-turbo-neither", "models-qwen-missing", "models-qwen-incomplete", "models-qwen-link"].contains(scenario)
         default: false
         }
     }
@@ -343,6 +347,7 @@ private struct MockCLI {
             try files.removeItem(at: asset(klein, kleinRevision))
         }
         let rows = try pins.map { try storeModel($0.0, $0.1) }
+        if scenario == "models-qwen-turbo-panel" { return rows }
         return scenario == "models-terms" || scenario.hasPrefix("models-qwen") ? Array(rows.reversed()) : rows
     }
 
@@ -724,7 +729,7 @@ private struct MockCLI {
         identity["engine_version"] = switch scenario {
         case "version": "0.2.0"
         case "engine-06": "0.6.0"
-        case "engine-07": "0.7.0"
+        case "engine-07", "models-qwen-turbo-panel": "0.7.0"
         // Preserve the reported identity of the two historical CLI captures.
         case "qwen-cancel-replay", "models-switch-replay": "0.3.0"
         case "models-leftovers": "0.5.0"

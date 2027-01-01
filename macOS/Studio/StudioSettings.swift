@@ -3,34 +3,64 @@ import ResutStudioCore
 import SwiftUI
 
 struct StudioSettings: View {
-    private enum Pane: Hashable { case engine, storage }
-
     private struct OverrideEditor: Identifiable {
         let setting: EngineConfiguration.Override
         var id: String { setting.rawValue }
     }
     @Bindable var studio: StudioModel
-    @State private var pane = Pane.engine
     @State private var advanced = false
     @State private var editing: OverrideEditor?
     @State private var draft = ""
     @State private var error: String?
     @State private var applying = false
     @State private var clearHistory = false
-    @State private var confirmStop = false
 
     var body: some View {
-        TabView(selection: $pane) {
-            engine.tabItem { Label("Engine", systemImage: "gearshape") }.tag(Pane.engine)
-            storage.tabItem { Label("Storage", systemImage: "internaldrive") }.tag(Pane.storage)
+        Form {
+            Section("Engine") {
+                let path = studio.configuration.cliPath
+                let name = studio.identity.map { "Resut Engine \($0.engineVersion)" } ?? "Resut Engine"
+                locationRow(name, path: path, display: path.isEmpty ? "No Engine selected" : path, build: studio.identity?.displayName) {
+                    Button("Change…") { Task { await studio.chooseEngine() } }
+                        .accessibilityLabel("Change Engine Location")
+                }
+                if let issue = studio.selectionError {
+                    Text(issue).foregroundStyle(.secondary).help(studio.issueDetail ?? issue)
+                }
+            }
+            Section("Folders") {
+                setting(.huggingFaceCache, location: studio.configuration.huggingFaceCache,
+                        size: studio.models.cache.map { ModelStorageText.bytes($0.bytes) })
+                setting(.modelStore, location: studio.configuration.modelStoreVolumeLocation,
+                        size: studio.models.storeBytes.map(ModelStorageText.bytes))
+            }
+            Section("History") {
+                LabeledContent {
+                    Button("Clear…", role: .destructive) { clearHistory = true }
+                        .accessibilityLabel("Clear History")
+                        .disabled(studio.history.isEmpty)
+                } label: {
+                    rowLabel(studio.history.count == 1 ? "1 image" : "\(studio.history.count.formatted()) images",
+                             caption: "Images you saved stay where they are")
+                }
+                if let error = studio.historyError { Text(error).foregroundStyle(.secondary) }
+            }
+            Section {
+                DisclosureRow(isExpanded: $advanced, label: Text("Advanced"))
+                if advanced {
+                    setting(.memoryBudget)
+                    setting(.dataRoot)
+                    setting(.runtimeRoot)
+                }
+            } footer: {
+                if advanced { Text("Restart the Engine after changing these options.") }
+            }
         }
-        .frame(width: 540, height: pane == .engine ? engineHeight : 310)
-        .fixedSize(horizontal: false, vertical: true)
+        .formStyle(.grouped)
+        .frame(width: 520, height: advanced ? 660 : 470)
         .disabled(applying)
-        .onAppear {
-            #if DEBUG
-            if studio.reviewScene == "settings-storage" { pane = .storage }
-            #endif
+        .task(id: studio.configuration) {
+            if !studio.models.locksConfiguration { await studio.models.refresh(using: studio) }
         }
         .alert("Clear the history?", isPresented: $clearHistory) {
             Button("Cancel", role: .cancel) {}
@@ -38,121 +68,16 @@ struct StudioSettings: View {
         } message: {
             Text("Prompts and previews will be removed. Images you saved stay where they are.")
         }
-        .confirmationDialog("Stop the Engine?", isPresented: $confirmStop, titleVisibility: .visible) {
-            Button("Stop Engine", role: .destructive) { Task { await studio.stop() } }
-        } message: {
-            Text("The Engine will finish running and waiting images before it stops.")
-        }
         .sheet(item: $editing) { editOverride($0.setting) }
-    }
-
-    // The expanded section adds three 52-point rows and a 30-point footer.
-    private var engineHeight: CGFloat { 350 + (advanced ? 3 * 52 + 30 : 0) }
-
-    private var engine: some View {
-        Form {
-            Section("Engine") {
-                LabeledContent {
-                    Text(engineStatus).foregroundStyle(.secondary)
-                    if let current = studio.daemon {
-                        if current.state == .stopped {
-                            Button("Start") { Task { await studio.start() } }
-                                .disabled(studio.busy)
-                        } else if current.state == .ready {
-                            Button("Stop") {
-                                if current.hasWork { confirmStop = true }
-                                else { Task { await studio.requestStop() } }
-                            }
-                            .disabled(studio.busy)
-                        }
-                    }
-                } label: {
-                    rowLabel("Status", caption: "Starts when you create an image and stays on after you quit Studio.")
-                }
-            }
-            Section("Connected Engine") {
-                if let identity = studio.identity {
-                    LabeledContent("Version", value: identity.engineVersion)
-                    LabeledContent("Build", value: identity.variant.capitalized)
-                        .help(identity.displayName)
-                }
-                let path = studio.configuration.cliPath
-                locationRow("Location", path: path, display: path.isEmpty ? "No Engine selected" : path) {
-                    Button("Change…") { Task { await studio.chooseEngine() } }
-                        .accessibilityLabel("Change Engine Location")
-                }
-                if let issue = studio.selectionError ?? studio.error {
-                    Text(issue).foregroundStyle(.secondary).help(studio.issueDetail ?? issue)
-                }
-            }
-            Section {
-                DisclosureRow(isExpanded: $advanced, label: Text("Advanced"))
-                if advanced {
-                    setting(.dataRoot)
-                    setting(.runtimeRoot)
-                    setting(.memoryBudget)
-                }
-            } footer: {
-                if advanced {
-                    Text("Restart the Engine after changing these options.")
-                }
-            }
-        }
-        .formStyle(.grouped)
-        .scrollDisabled(true)
-    }
-
-    private var storage: some View {
-        let store = studio.configuration.modelStoreVolumeLocation
-        let cache = studio.configuration.huggingFaceCache
-        return Form {
-            Section {
-                setting(.modelStore, location: store,
-                        standard: EngineConfiguration().modelStoreVolumeLocation,
-                        size: studio.models.storeBytes.map(ModelStorageText.bytes))
-                setting(.huggingFaceCache, location: cache,
-                        standard: HuggingFaceCache.root(environment: [:]),
-                        size: studio.models.cache.map { ModelStorageText.bytes($0.bytes) })
-            } header: {
-                Text("Locations")
-            } footer: {
-                Text("Other apps may use the Hugging Face cache. Restart the Engine after changing the folder so it uses the same cache as Studio.")
-            }
-            Section("History") {
-                LabeledContent("Saved prompts and previews") {
-                    Text(studio.history.count.formatted()).foregroundStyle(.secondary)
-                    Button("Clear…", role: .destructive) { clearHistory = true }
-                        .accessibilityLabel("Clear History")
-                        .disabled(studio.history.isEmpty)
-                }
-                if let error = studio.historyError { Text(error).foregroundStyle(.secondary) }
-            }
-        }
-        .formStyle(.grouped)
-        .scrollDisabled(true)
-        .task(id: studio.configuration) { await studio.models.refresh(using: studio) }
-    }
-
-    private var engineStatus: String {
-        if studio.connecting { return "Checking…" }
-        if studio.selectionError != nil { return "Needs attention" }
-        switch studio.daemon?.state {
-        case .ready: return "On"
-        case .stopped: return "Off"
-        case .starting: return "Starting…"
-        case .draining, .stopping: return "Stopping…"
-        case nil: return "Not connected"
-        }
     }
 
     private var locked: Bool { studio.busy || studio.models.locksConfiguration }
 
     private func setting(_ setting: EngineConfiguration.Override, location: URL? = nil,
-                         standard: URL? = nil, size: String? = nil) -> some View {
+                         size: String? = nil) -> some View {
         let value = studio.configuration.overrides[setting.rawValue, default: ""]
         let path = location?.path ?? value
-        let isStandard = standard != nil && location?.standardizedFileURL == standard?.standardizedFileURL
-        let display = isStandard ? "Standard location" : path.isEmpty ? "Engine default" : path
+        let display = path.isEmpty ? "Engine default" : path
         return locationRow(title(setting), path: path, display: display, size: size) {
             Button("Change…") {
                 draft = value
@@ -164,16 +89,16 @@ struct StudioSettings: View {
         }
     }
 
-    private func locationRow<Action: View>(_ title: String, path: String, display: String, size: String? = nil,
+    private func locationRow<Action: View>(_ title: String, path: String, display: String, size: String? = nil, build: String? = nil,
                                            @ViewBuilder action: () -> Action) -> some View {
         LabeledContent {
             if let size { Text(size).foregroundStyle(.secondary).fixedSize() }
             action().fixedSize().disabled(locked)
         } label: {
-            rowLabel(title, caption: display)
+            rowLabel(title, caption: (display as NSString).abbreviatingWithTildeInPath)
                 .lineLimit(1)
                 .truncationMode(.middle)
-                .help(path)
+                .help([build, path].compactMap { $0 }.joined(separator: "\n"))
         }
     }
 
@@ -194,6 +119,10 @@ struct StudioSettings: View {
                 if setting != .memoryBudget {
                     Button("Choose Folder…") { Task { await chooseFolder() } }
                 }
+            }
+            if setting == .huggingFaceCache {
+                Text("Other apps may use this Hugging Face folder. Restart the Engine after changing it.")
+                    .font(.caption).foregroundStyle(.secondary)
             }
             if let error { Text(error).foregroundStyle(.secondary) }
             HStack {
@@ -237,8 +166,8 @@ struct StudioSettings: View {
 
     private func title(_ setting: EngineConfiguration.Override) -> String {
         switch setting {
-        case .modelStore: "Model store"
-        case .huggingFaceCache: "Hugging Face cache"
+        case .modelStore: "Studio’s own models"
+        case .huggingFaceCache: "Shared models"
         case .dataRoot: "Engine data folder"
         case .runtimeRoot: "Engine runtime folder"
         case .memoryBudget: "Memory limit in bytes"

@@ -80,7 +80,7 @@ public struct CatalogModel: Codable, Identifiable, Equatable, Sendable {
             return "\(tokens.formatted(format)) tokens\(estimate)"
         }
         guard information == .klein || information == .zImage else { return nil }
-        return "\(16_384.formatted(format)) characters"
+        return "\(16_384.formatted(format)) prompt characters"
     }
 
     public var modelPage: URL? { URL(string: "https://huggingface.co/\(model)") }
@@ -109,8 +109,7 @@ public struct CatalogModel: Codable, Identifiable, Equatable, Sendable {
     }
 }
 
-/// Observations and terms apply to these exact releases. See S14, S15 and S17
-/// for the matched sizes, timing boundaries and publisher records.
+/// Observations, S19 timings and publisher terms apply only to these exact releases.
 public enum ModelInformation: String, Sendable {
     case klein = "black-forest-labs/FLUX.2-klein-4B@e7b7dc27f91deacad38e78976d1f2b499d76a294"
     case zImage = "Tongyi-MAI/Z-Image-Turbo@f332072aa78be7aecdf3ee76d5c247082da564a6"
@@ -129,90 +128,43 @@ public enum ModelInformation: String, Sendable {
 
     static let qwenRenderedTokenLimit = 8_205
 
-    public struct Timing: Hashable, Sendable {
-        let width: Int
-        let height: Int
-        let seconds: Int
-        var earlierLoader = false
-
-        public var size: String { "\(width) × \(height)" }
-
-        public func time(locale: Locale = .autoupdatingCurrent) -> String {
-            let duration = studioDuration(.seconds(seconds), locale: locale)
-            return earlierLoader ? "up to \(duration)" : duration
-        }
-
-        fileprivate func measurement(locale: Locale) -> String {
-            "\(size) in \(time(locale: locale))"
-        }
-    }
-
-    // Reference observations only. Add larger measured sizes here.
-    static let qwenTimings: [Timing] = [
-        Timing(width: 256, height: 256, seconds: 16),
-        Timing(width: 1280, height: 736, seconds: 160),
-        Timing(width: 1024, height: 1024, seconds: 172),
-        Timing(width: 1536, height: 1024, seconds: 262),
-        Timing(width: 1920, height: 1088, seconds: 359),
-        Timing(width: 1440, height: 2560, seconds: 721),
-        Timing(width: 2560, height: 1440, seconds: 723),
-        Timing(width: 2048, height: 2048, seconds: 853)
-    ]
-
-    static let qwenTurboTimings: [Timing] = [
-        Timing(width: 640, height: 640, seconds: 14),
-        Timing(width: 1280, height: 736, seconds: 37, earlierLoader: true),
-        Timing(width: 1024, height: 1024, seconds: 37),
-        Timing(width: 1536, height: 1024, seconds: 61, earlierLoader: true),
-        Timing(width: 1920, height: 1088, seconds: 80, earlierLoader: true),
-        Timing(width: 2560, height: 1440, seconds: 154, earlierLoader: true),
-        Timing(width: 2048, height: 2048, seconds: 174)
-    ]
-
-    private var qwenMeasurements: [Timing] {
+    public var summary: String {
         switch self {
-        case .qwen: Self.qwenTimings
-        case .qwenTurbo: Self.qwenTurboTimings
-        default: []
+        case .klein: "Fast, for everyday images"
+        case .zImage: "Fine detail"
+        case .flux3: "Lettering and detailed scenes"
+        case .qwenTurbo: "Lettering and portraits · research only"
+        case .qwen: "40 steps, slow · research only"
         }
-    }
-
-    public var representativeTimings: [Timing] {
-        // The small, medium and largest measured squares.
-        qwenMeasurements.filter { $0.width == $0.height }
     }
 
     public var highlights: String {
         switch self {
-        case .qwen: "Slow (\(40.formatted()) steps). Choose Turbo for everyday use."
-        case .qwenTurbo: "Recommended Qwen model (\(8.formatted()) steps). Good at lettering, portraits and hands."
-        case .klein: "Scenes held together across the frame at QHD in our tests."
-        case .zImage: "Fine detail can break down near the edges at QHD."
-        case .flux3: "Try it for lettering and detailed scenes. Describe the whole scene."
+        case .klein: "Scenes hold together well, even at the largest size."
+        case .zImage: "Fine surfaces and light. Detail can soften near the edges of very large images."
+        case .flux3: "Describe the whole scene. It follows long descriptions closely."
+        case .qwenTurbo: "Good at lettering, portraits and hands. If a pose goes wrong, try another seed."
+        case .qwen: "The original 40-step model. Choose Turbo for everyday use."
         }
     }
 
-    public func speedAccessibilityText(locale: Locale = .autoupdatingCurrent) -> String {
-        let examples = representativeTimings
-        let lines = examples.map { $0.measurement(locale: locale) }
-        return (["Speed in tests"] + lines + [speed(locale: locale, excluding: examples)]).joined(separator: "\n")
-    }
-
-    public func speed(locale: Locale = .autoupdatingCurrent) -> String {
-        speed(locale: locale, excluding: [])
-    }
-
-    private func speed(locale: Locale, excluding shown: [Timing]) -> String {
-        switch self {
-        case .qwen, .qwenTurbo:
-            let times = qwenMeasurements.filter { !shown.contains($0) }.map { $0.measurement(locale: locale) }
-            return (["Measured on a reference Mac. Times vary by Mac and prompt."] + times).joined(separator: "\n")
-        case .klein:
-            return "Faster than Z-Image Turbo and FLUX 3"
-        case .zImage, .flux3:
-            let factor = self == .zImage ? 3 : 10
-            return "About \(factor.formatted(.number.locale(locale))) times as long as FLUX.2 klein"
+    // Only validated Engine versions reach the panel.
+    public func timing(engineVersion: String?, locale: Locale = .autoupdatingCurrent) -> (time: String, help: String)? {
+        guard let engineVersion, engineVersion.compare("0.7.0", options: .numeric) != .orderedAscending else { return nil }
+        let seconds: [Double] = switch self {
+        case .klein: [2.4, 9, 37]
+        case .zImage: [5.4, 23, 111]
+        case .qwenTurbo: [7, 30, 134]
+        case .flux3: [13, 52, 484]
+        case .qwen: [28, 135, 633]
         }
+        let method = self == .flux3 || self == .qwen ? "First image after start" : "Warm median"
+        let times = seconds.map { value in
+            value < 10 ? "\(value.formatted(.number.locale(locale))) s" : studioDuration(.seconds(value), locale: locale)
+        }
+        let sizes = ["512 × 512", "1024 × 1024", "2560 × 1440"]
+        let samples = zip(sizes, times).map { "\($0) in \($1)" }
+        return (times[1], (["\(method) with Engine 0.7.0 on an M5 Pro with 64 GB."] + samples).joined(separator: "\n"))
     }
 
     public var imageUse: String {
@@ -296,6 +248,10 @@ public struct StoreModel: Codable, Identifiable, Sendable {
 
     public enum Availability: Equatable, Sendable {
         case ready, missing, incomplete, unknown
+    }
+
+    public func canAcquire(repair: HuggingFaceCache.Repair?) -> Bool {
+        availability == .missing || (availability == .incomplete && repair == .downloadMissing)
     }
 
     public var availability: Availability {

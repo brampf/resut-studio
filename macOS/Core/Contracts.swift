@@ -494,6 +494,8 @@ public struct GenerationResult: Codable, Sendable {
         public let measurements: [JobMeasurement]?
         public let error: StructuredError?
 
+        public var reportableError: StructuredError? { state == .cancelled ? nil : error }
+
         func validate() throws {
             switch state {
             case .succeeded:

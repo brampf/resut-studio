@@ -15,7 +15,7 @@ If you used an earlier build, your settings and history remain in place.
 Studio ships as source only, sends no telemetry and works offline once
 the Engine and models are ready.
 
-The Models window lists the Engine's supported models, including FLUX.2 klein,
+The S12 Models window listed the Engine's supported models, including FLUX.2 klein,
 Z-Image Turbo and FLUX 3 Image Klein. For FLUX 3, first accept the
 [publisher's terms](https://huggingface.co/black-forest-labs/flux-3-image-klein)
 and download the pinned snapshot to the shared Hugging Face cache. Studio

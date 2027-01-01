@@ -21,8 +21,8 @@ tabs. This design gives the window to the image and shows each control where it 
    aspect ratio and size, and more options. Return or Command-Return creates an
    image. The only tinted button is **Create**, which becomes **Cancel** while working.
 3. **The Engine stays in the background.** Creating an image starts a stopped Engine.
-   Ready models are listed while it is stopped. Status, Stop and build details live
-   in Settings and an Engine menu. The window subtitle says what is happening.
+   Ready models are listed while it is stopped. The toolbar panel shows status
+   and the Engine switch. Settings holds build details.
 4. **History brings an image back.** Selecting an entry restores the prompt and settings and
    shows its image. New Image clears the canvas.
 5. **Problems offer the way out.** A message sits above the prompt field with one action,
@@ -130,10 +130,7 @@ the S12 defaults for switching between grids and the progress display.
 - Keep the S14 card. Suggest detailed scenes without recommending prompt
   length. On the Qwen summary, explain in help and the VoiceOver hint that
   a different seed may help with direction or pose errors.
-- Under **Speed in tests**, align dimensions and times
-  for 256 × 256, 1024 × 1024 and the largest measured area. Prefer
-  landscape when both orientations tie for largest area. Include all
-  measurements and their context in the tooltip and VoiceOver value.
+- Include all measured sizes and their context in help and VoiceOver.
   Keep pixel dimensions ungrouped (1024 × 1024) in every view, tooltip
   and accessibility value. Localize counts, durations and storage sizes.
   Show “8,191 tokens” in US English and explain counting in the hint.
@@ -185,7 +182,7 @@ user's own accent color takes precedence. Sand and coral appear only inside the 
 | Controls | `Menu`, `Picker`, popovers with `Form` controls | Accessible names for every pop-up |
 | Create | `.buttonStyle(.glassProminent)` | Contrast with a user accent color |
 | Eye | `Shape` with animatable data | Reduce Motion shows a still eye |
-| Models, Settings | `Form` with `.grouped`, `Settings` with `TabView` | Window title per pane |
+| Engine and Models, Settings | Toolbar popover and one grouped Settings form | Focus and confirmation dialogs |
 
 Every toolbar and prompt action also has a menu command. The prompt field sits at the
 bottom edge like a message field. Because windows can extend below the screen, creating
@@ -234,9 +231,7 @@ List it ahead of base within the Engine catalog in Models, the picker
 and Add from Link. The Turbo card gives a short recommendation and the
 base card explains its slower 40-step run. Use the same S15 layout, terms
 and seed tip for both cards, with each model’s own revision link and
-command. Show the 640, 1024 and 2048 square Turbo times. Hover and
-VoiceOver include the other measured sizes, marked “up to” where the
-measurements used the earlier loader.
+command. S19 supersedes the earlier timing examples.
 
 More Options shows **8 (fixed)** for Turbo. The prompt bar names the
 selected model in size adjustments. The drawing estimate uses the
@@ -254,9 +249,8 @@ Settings tabs and the toolbar of the earlier sections where they differ. Demo:
 `?scene=panel|closed|off|detail|missing|terms|downloading|attention|empty|settings`,
 `&theme=dark` and `&frame=small`. The demo's pictures, sizes and counts are samples.
 
-**Why.** The Models window reads like a data sheet and Settings like a control panel.
-Engine status appears in Settings, a menu and Models. Storage appears in Models and
-Settings. The only visible way to manage models is the last entry of a pop-up menu.
+**Why.** The previous Models window read like a data sheet and repeated information
+from Settings. The model controls were hard to find at the end of a pop-up menu.
 
 1. **One status button.** It sits in the toolbar in every window size. The eye is closed
    while the Engine is off and open while it is on. The label names the state: on, off,
@@ -273,6 +267,11 @@ Settings. The only visible way to manage models is the last entry of a pop-up me
    and Advanced. No status and no tabs.
 6. **The prompt field stays quiet.** A model's restriction is a caption beside the
    controls. It and the terms link stay visible.
+
+Show timings only with Engine 0.7 or later. The [reference measurements](README.md#manage-models)
+cover 512 × 512, 1024 × 1024 and 2560 × 1440. Help and VoiceOver distinguish
+warm medians from the first image after start. The download plan stays on the
+model page, with the action below the scrolling content.
 
 Kept from S13 to S17: readiness rules, exact revisions, confirmations, stopping the
 Engine only with consent, repair of incomplete files, private versions, and full

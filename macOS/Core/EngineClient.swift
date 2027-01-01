@@ -238,6 +238,7 @@ public struct EngineClient: Sendable {
                                   onProgress: @Sendable (ModelOperationEvent.Event) async -> Void = { _ in }) async throws -> ModelDownloadPlan {
         let arguments = try downloadArguments(source: source)
         let output = try await modelOperation(arguments + ["--plan"], cancellation: cancellation, onProgress: onProgress)
+        if cancellation?.isRequested == true { throw CancellationError() }
         guard case .plan(let plan) = output, plan.isBF16Plan else {
             throw EngineFailure.protocolError("The Engine returned an unexpected download plan.")
         }
@@ -340,6 +341,14 @@ public struct EngineClient: Sendable {
     public func start() async throws -> DaemonStatus {
         _ = try await version()
         return try await command(["start", "--json"], timeout: 40)
+    }
+
+    public func stop(cancelling jobID: String) async throws -> DaemonStatus {
+        do { _ = try await cancel(jobID) }
+        catch EngineFailure.command(let error) where error.code == .notFound {
+            // The job finished while the confirmation was visible.
+        }
+        return try await stop()
     }
 
     public func stop() async throws -> DaemonStatus {

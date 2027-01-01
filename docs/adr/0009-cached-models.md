@@ -22,7 +22,7 @@ Launch, activation and Refresh Models share one in-flight check. Studio
 keeps the previous selection until a complete reply arrives. The first
 check can be cancelled and retried. Quick checks reuse Engine receipts.
 There is no forced rehash, periodic snapshot scan or background plan per
-model. A visible Models window also refreshes cache accounting when
+model. The open Engine and Models panel also refreshes cache accounting when
 availability changes. A full refresh asks for pinned inspection details
 on error rows. Only the Engine decides whether a pin is usable.
 

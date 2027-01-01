@@ -562,3 +562,29 @@ notes, Studio's Xcode project, core, mock CLI, tests, pinned fixtures and
 cache-check script. No external handoff files or research corpus accessed.
 Eight focused contract and mock CLI tests passed in direct XCTest runs.
 The sandbox blocked the app's Swift macro build. No live Engine or UI run.
+
+## 2027-01-01 — S19 Engine and models panel
+
+Implementer/tester on `m/S19-engine-panel`. Inputs were the owner’s task
+and Engine 0.7.0 measurements, AGENTS.md, README, PLAN, CHANGELOG, DESIGN,
+UI-002 and UI-014–016, the selected demo in `design/manage/` and shared
+styles and samples in `design/ui/` at `b0a2d15`, Studio sources, Xcode
+project, tests, mock CLI, review script, ADR 0009 and prior validation and
+session records. No research handoff, external target source or research
+corpus accessed. No exposure reported.
+
+Xcode compiled the app and tests with the S4 in-process macro flags.
+The test service was unavailable. Direct XCTest ran the full CPU bundle
+with 108 passes and two real-Engine skips. The UI scheme built for testing
+only. No app, UI tests or live Engine ran. The coordinator owns screenshots
+and interaction checks. The timing figures were supplied, not remeasured.
+
+### S19 coordinator follow-up, 2027-01-01
+
+Implementer/tester. Inputs were the coordinator’s 17 findings, project
+instructions, README, PLAN, DESIGN, UI-002 and UI-014–016, selected demo
+styles, S4 validation notes, prior session record, Studio and core sources,
+mock CLI, tests, project settings and installed SDK declarations. No research
+handoff, third-party target source or corpus access. No exposure reported.
+Direct XCTest covered confirmed cancellation before shutdown and rejecting
+a cancelled plan. UI verification remains with the coordinator.

@@ -5,10 +5,10 @@ import UniformTypeIdentifiers
 
 struct StudioWindow: View {
     @Bindable var studio: StudioModel
-    @Environment(\.openWindow) private var openWindow
     @Environment(\.openSettings) private var openSettings
     @State private var columns: NavigationSplitViewVisibility = .all
     @State private var details = false
+    @State private var returnToPanel = false
     @State private var compact = false
 
     var body: some View {
@@ -43,6 +43,15 @@ struct StudioWindow: View {
         } message: {
             Text("Prompts and previews will be removed. Images you saved stay where they are.")
         }
+        .onChange(of: studio.confirmStop) { _, asking in
+            if asking && studio.panelOpen {
+                returnToPanel = true
+                studio.panelOpen = false
+            } else if !asking && returnToPanel {
+                returnToPanel = false
+                studio.panelOpen = true
+            }
+        }
         .confirmationDialog("Stop the Engine?", isPresented: $studio.confirmStop, titleVisibility: .visible) {
             Button("Stop Engine", role: .destructive) { Task { await studio.stop() } }
         } message: {
@@ -53,7 +62,7 @@ struct StudioWindow: View {
             #if DEBUG
             switch studio.reviewScene {
             case "models-checking", "models-legacy-main": break
-            case let scene? where scene.hasPrefix("models"): openWindow(id: "models")
+            case let scene? where scene.hasPrefix("models") || scene.hasPrefix("panel"): studio.panelOpen = true
             case "settings", "settings-storage": openSettings()
             default: break
             }
@@ -72,16 +81,8 @@ struct StudioWindow: View {
 
     private var subtitle: String {
         if studio.needsEngine { return "No Engine connected" }
-        if studio.connecting { return "Checking Engine…" }
-        if studio.selectionError != nil { return "Engine needs attention" }
+        if studio.selectionError != nil { return "Check the Engine connection" }
         if studio.client == nil { return "Checking Engine…" }
-        if studio.models.inventoryCheck == .checking { return "Checking your models…" }
-        switch studio.initialModelCheck {
-        case .pending: return ""
-        case .checking: return "Checking your models…"
-        case .failed: return "Model check needed"
-        case .idle: break
-        }
         if studio.cancelling { return "Cancelling…" }
         if studio.generating, studio.imageSelection.historyID == nil { return "Creating image" }
         if studio.generating { return "Creating another image" }
@@ -92,17 +93,22 @@ struct StudioWindow: View {
             return "A different Engine build is running"
         }
         if studio.daemon?.hasWork == true && !studio.generating { return "The Engine is working on another image" }
+        if let entry = studio.selectedHistory {
+            return "\(entry.modelName) · \(entry.width) × \(entry.height)"
+        }
         if let result = studio.effective {
             let model = CatalogModel.displayName(of: result.model)
             return "\(model) · \(result.width) × \(result.height)"
         }
-        if studio.needsModel { return "No models ready" }
-        if studio.daemon?.state == .starting { return "Starting the Engine…" }
-        return "Ready"
+        return ""
     }
 
     @ToolbarContentBuilder
     private var toolbar: some ToolbarContent {
+        ToolbarItem {
+            EnginePanel(studio: studio, compact: compact)
+        }
+        ToolbarSpacer(.fixed)
         ToolbarItem {
             Button("New Image", systemImage: "square.and.pencil") { studio.newImage() }
                 .help("New Image")
@@ -162,8 +168,6 @@ private struct DetailsFocusKey: FocusedValueKey {
 }
 
 extension FocusedValues {
-    @Entry var modelsWindow: Bool?
-
     fileprivate var studioDetails: Binding<Bool>? {
         get { self[DetailsFocusKey.self] }
         set { self[DetailsFocusKey.self] = newValue }
@@ -173,9 +177,7 @@ extension FocusedValues {
 struct StudioCommands: Commands {
     var studio: StudioModel
     @Environment(\.openWindow) private var openWindow
-    @Environment(\.openSettings) private var openSettings
     @FocusedValue(\.studioDetails) private var details
-    @FocusedValue(\.modelsWindow) private var modelsWindow
 
     var body: some Commands {
         CommandGroup(replacing: .newItem) {
@@ -212,28 +214,55 @@ struct StudioCommands: Commands {
         }
         CommandMenu("Model") {
             ModelChoices(studio: studio)
-            Button("Manage Models…") { openWindow(id: "models") }
+            Divider()
+            Button("Manage Models…") { showPanel() }
+            Menu("Model Details") {
+                ForEach(studio.models.catalog) { model in
+                    Button(model.name) {
+                        studio.panelModelID = model.id
+                        showPanel()
+                    }
+                }
+            }
+            Button("Add from Link…") {
+                openWindow(id: "studio")
+                studio.addFromLink()
+            }
+            .disabled(studio.client == nil || studio.models.inventory == nil || studio.models.legacyEngine ||
+                      studio.models.inventoryCheck != .idle || studio.models.locksConfiguration || studio.addingModel)
+            if studio.models.operation?.isDownload == true {
+                Button("Cancel Model Change") { studio.models.cancel() }
+                    .disabled(studio.models.cancellation?.isRequested != false)
+            }
         }
         CommandMenu("Engine") {
             Button("Start Engine") { Task { await studio.start() } }
                 .disabled(studio.daemon?.state != .stopped || studio.busy)
             Button("Stop Engine") { Task { await studio.requestStop() } }
-                .disabled(studio.daemon == nil || studio.daemon?.state == .stopped || studio.busy)
+                .disabled(!studio.canRequestStop)
             Button("Refresh Engine Status") { Task { await studio.connect() } }
                 .disabled(studio.busy)
-            Button("Engine Settings…") { openSettings() }
+            Button("Engine Settings…") { showPanel() }
         }
         CommandGroup(after: .sidebar) {
             Button("Details") { details?.wrappedValue.toggle() }
                 .disabled(details == nil)
-            Button("Refresh Models") { Task { await studio.models.refresh(using: studio) } }
+            Button("Refresh Models") {
+                studio.models.choose(nil)
+                Task { await studio.models.refresh(using: studio) }
+            }
                 .keyboardShortcut("r")
-                .disabled(modelsWindow != true || studio.models.locksConfiguration || studio.models.checkingStore || studio.client == nil)
+                .disabled(!studio.panelOpen || studio.models.locksConfiguration || studio.models.checkingStore || studio.client == nil)
         }
         CommandGroup(after: .windowArrangement) {
-            Button("Models") { openWindow(id: "models") }
+            Button("Models") { showPanel() }
                 .keyboardShortcut("m", modifiers: [.command, .shift])
         }
+    }
+
+    private func showPanel() {
+        openWindow(id: "studio")
+        studio.panelOpen = true
     }
 
     private func showPromptControls(_ controls: StudioModel.PromptControls) {

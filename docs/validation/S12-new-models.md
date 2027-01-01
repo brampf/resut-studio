@@ -31,8 +31,8 @@ The coordinator committed the fixes as `21d12ea` and the record as
 `5f79e5d`. Claude accepted the S12 code and scenes.
 
 - **Models startup.** The DEBUG scene looked for FLUX 3 once after the
-  window refreshed. A restored Models window can refresh before Studio has
-  a client. Connection then supplies the inventory without changing the
+  window refreshed. A restored Models window could refresh before Studio had
+  a client. Connection then supplied the inventory without changing the
   configuration that keyed the task. A headless mock check forced both
   orderings for each scene. With refresh first, both initial lookups
   missed the row. With connection first, both found it. The reviewer's

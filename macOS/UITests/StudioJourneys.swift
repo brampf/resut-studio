@@ -17,7 +17,7 @@ final class StudioJourneys: XCTestCase {
         app.windows.containing(.button, identifier: "Change Engine Location").firstMatch
     }
     private var storageSettingsWindow: XCUIElement {
-        app.windows.containing(.button, identifier: "Change Model store").firstMatch
+        app.windows.containing(.button, identifier: "Change Studio’s own models").firstMatch
     }
 
     override func tearDown() async throws {
@@ -218,8 +218,24 @@ final class StudioJourneys: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: request), submitted)
     }
 
-    private var modelsWindow: XCUIElement {
-        app.windows.containing(.button, identifier: "Add from Link").firstMatch
+    private var modelsPanel: XCUIElement {
+        app.descendants(matching: .any)["EnginePanel"].firstMatch
+    }
+
+    private func showModel(_ name: String) throws {
+        let models = modelsPanel
+        try control(models.buttons["Show \(name)"], in: models).click()
+        try wait("The model page opens") { models.buttons["Back to all models"].exists }
+    }
+
+    private func backToModels() throws {
+        app.typeKey(.escape, modifierFlags: [])
+        try wait("Escape returns to the list") { self.modelsPanel.buttons["Add from Link"].exists }
+    }
+
+    private func fileMenu(_ name: String) throws {
+        try control(modelActions(name), in: modelsPanel).click()
+        try wait("File actions open") { self.app.menuItems["Move to Trash…"].exists || self.app.menuItems["Remove All Resut Files…"].exists }
     }
 
     private let qwen = "Qwen-Image-2.1"
@@ -232,20 +248,22 @@ final class StudioJourneys: XCTestCase {
 
     func testQwenSetupAndInformation() throws {
         try launch(scenario: "models-qwen", connected: true, review: true)
-        let models = modelsWindow
-        let actions = try control(modelActions(qwen), in: models)
-        let license = try control(models.links["\(qwen) license, \(terms)"], in: models)
+        let models = modelsPanel
         for name in fourModels {
-            XCTAssertTrue(modelActions(name).exists, name)
-            XCTAssertEqual(modelActions(name).label, "More actions for \(name)")
+            try showModel(name)
+            let actions = try control(modelActions(name), in: models)
+            XCTAssertEqual(actions.label, "More actions for \(name)")
+            if name != qwen { try backToModels() }
         }
+        let actions = modelActions(qwen)
+        let license = try control(models.links["\(qwen) license, \(terms)"], in: models)
         let live = modelFact("Up to QHD (2560 × 1440)")
         XCTAssertTrue(live.exists && live.frame.midY > actions.frame.midY && live.frame.midY < license.frame.midY)
-        XCTAssertTrue(modelFact("\(qwen) ready").exists)
+        XCTAssertTrue(models.buttons["In Use"].exists || models.buttons["Use This Model"].exists)
         XCTAssertTrue(modelFact(restriction).exists)
         XCTAssertTrue(modelFact("\(8_191.formatted()) tokens").exists)
-        XCTAssertTrue(modelFact("If Qwen gets a direction or placement wrong, try a different seed.").exists)
-        try checkQwenTimings()
+        XCTAssertTrue(modelFact("Choose Turbo for everyday use").exists)
+        XCTAssertFalse(modelFact("M5 Pro").exists)
         XCTAssertFalse(models.buttons["Download \(qwen)"].exists)
         capture(models, named: "Qwen model card")
         actions.click()
@@ -258,14 +276,14 @@ final class StudioJourneys: XCTestCase {
         let snapshot = profile.appending(path: "hub/models--Qwen--Qwen-Image-2.1/snapshots/\(qwenRevision)")
         try files.removeItem(at: snapshot.appending(path: "tokenizer/tokenizer.json"))
         try scenario("models-qwen-missing")
-        let refresh = models.buttons["Refresh Models"]
-        try control(refresh, in: models).click()
+        app.typeKey("r", modifierFlags: .command)
         let copy = try control(models.buttons["Copy Command"], in: models)
-        XCTAssertTrue(staticText(in: models, containing: "Not downloaded").exists)
+        XCTAssertTrue(staticText(in: models, containing: "If the terms allow your use").exists)
         XCTAssertFalse(models.buttons["Download \(qwen)"].exists)
         capture(models, named: "Qwen missing setup")
         try checkQwenCopy(copy, command: "hf download Qwen/Qwen-Image-2.1 --revision \(qwenRevision)")
 
+        try backToModels()
         try control(models.buttons["Add from Link"], in: models).click()
         try wait("Add from Link opens") { self.app.buttons["Check Link"].exists }
         let sheet = panel(containingButton: "Check Link")
@@ -279,10 +297,11 @@ final class StudioJourneys: XCTestCase {
         XCTAssertFalse(sheet.buttons.matching(NSPredicate(format: "label CONTAINS 'Download' OR title CONTAINS 'Download'")).firstMatch.exists)
         capture(sheet, named: "Qwen link result")
         sheet.buttons["Close"].click()
-        try wait("The link sheet closes") { !sheet.exists }
+        try wait("The link sheet closes") { !sheet.exists && models.buttons["Add from Link"].isEnabled }
 
         try scenario("models-qwen-incomplete")
-        try control(refresh, in: models).click()
+        app.typeKey("r", modifierFlags: .command)
+        try showModel(qwen)
         let disclosure = try control(models.disclosureTriangles["Missing files in the shared cache"], in: models)
         XCTAssertTrue(staticText(in: models, containing: "Incomplete").exists)
         XCTAssertFalse(models.buttons["Download missing files for \(qwen)"].exists)
@@ -290,27 +309,24 @@ final class StudioJourneys: XCTestCase {
         XCTAssertFalse(diagnostic.exists)
         disclosure.click()
         try wait("The missing file and repair instructions are readable") {
-            diagnostic.exists && !diagnostic.frame.isEmpty && models.frame.contains(diagnostic.frame) &&
+            diagnostic.exists && !diagnostic.frame.isEmpty &&
                 self.modelFact("Review the terms before use.").exists
         }
     }
 
     func testQwenTurboCardAndLookup() throws {
         try launch(scenario: "models-qwen-turbo-missing", connected: true, review: true)
-        let models = modelsWindow
-        let turboTitle = models.staticTexts[turbo]
-        try wait("The two Qwen cards appear in order") {
-            turboTitle.exists && self.modelActions(self.qwen).exists &&
-                turboTitle.frame.minY < self.modelActions(self.qwen).frame.minY
-        }
-        XCTAssertTrue(modelFact("Recommended Qwen model").exists)
-        XCTAssertTrue(modelFact("640 × 640 in 14 s").exists)
+        let models = modelsPanel
+        try showModel(turbo)
+        XCTAssertTrue(modelFact("Good at lettering").exists)
+        XCTAssertFalse(modelFact("M5 Pro").exists)
         XCTAssertTrue(models.links["\(turbo) license, \(terms)"].exists)
         XCTAssertFalse(models.buttons["Download \(turbo)"].exists)
         let copy = try control(models.buttons["Copy Command"], in: models)
         try checkQwenCopy(copy, command: turboCommand)
         capture(models, named: "Qwen Turbo missing setup")
 
+        try backToModels()
         try control(models.buttons["Add from Link"], in: models).click()
         try wait("Add from Link opens") { self.app.buttons["Check Link"].exists }
         let sheet = panel(containingButton: "Check Link")
@@ -326,28 +342,28 @@ final class StudioJourneys: XCTestCase {
         try checkQwenCopy(linkCopy, command: turboCommand)
     }
 
-    private func checkQwenTimings() throws {
-        let marker = "256 × 256 in"
-        let rows = modelsWindow.descendants(matching: .any).matching(
-            NSPredicate(format: "label CONTAINS %@ OR value CONTAINS %@", marker, marker))
-        XCTAssertEqual(rows.count, 1)
-        let speed = rows.firstMatch
-        XCTAssertTrue(speed.exists && modelsWindow.frame.contains(speed.frame))
-        XCTAssertEqual(speed.elementType, .staticText)
-        let visible = ["256 × 256", "1024 × 1024", "2048 × 2048"]
-        let readings = [(256, 256, 16), (1280, 736, 160), (1024, 1024, 172), (1536, 1024, 262),
-                        (1920, 1088, 359), (1440, 2560, 721), (2560, 1440, 723), (2048, 2048, 853)]
-        // AppKit exposes a static text's content as its value, or as its label.
-        let text = try XCTUnwrap([speed.label, speed.value as? String].compactMap { $0 }.first { $0.contains(marker) })
-        XCTAssertTrue(text.hasPrefix("Speed in tests"))
-        let context = try XCTUnwrap(text.range(of: "Measured on a reference Mac. Times vary by Mac and prompt."))
-        for (width, height, seconds) in readings {
-            let size = "\(width) × \(height)"
-            let minutes = seconds < 60 ? "" : "\((seconds / 60).formatted()) min "
-            let sample = "\(size) in \(minutes)\((seconds % 60).formatted()) s"
-            XCTAssertEqual(text.components(separatedBy: sample).count, 2, sample)
-            XCTAssertEqual(text[..<context.lowerBound].contains(sample), visible.contains(size), sample)
+    func testPanelSelectionAndMeasuredTimes() throws {
+        try launch(scenario: "models-qwen-turbo-panel", connected: true)
+        let button = mainWindow.buttons["Engine and Models"]
+        try wait("The status is labelled") { button.value as? String == "Engine off" && self.mainWindow.buttons["Aspect ratio and size"].isEnabled }
+        button.click()
+        let models = modelsPanel
+        try wait("Both Qwen rows are available") { models.buttons["Show \(self.qwen)"].exists }
+        XCTAssertLessThan(models.buttons["Show \(turbo)"].frame.minY, models.buttons["Show \(qwen)"].frame.minY)
+        try showModel(turbo)
+        for sample in ["512 × 512 in 7 s", "1024 × 1024 in 30 s", "2560 × 1440 in 2 min 14 s", "Warm median with Engine 0.7.0"] {
+            XCTAssertTrue(modelFact(sample).exists)
         }
+        try control(models.buttons["Use This Model"], in: models).click()
+        try wait("The prompt bar uses Turbo") { self.mainWindow.links[self.terms].exists && !models.exists }
+        app.typeKey("m", modifierFlags: [.command, .shift])
+        try showModel(qwen)
+        for sample in ["512 × 512 in 28 s", "1024 × 1024 in 2 min 15 s", "2560 × 1440 in 10 min 33 s", "First image after start"] {
+            XCTAssertTrue(modelFact(sample).exists)
+        }
+        try backToModels()
+        app.typeKey(.escape, modifierFlags: [])
+        try wait("Escape closes the panel") { !models.exists }
     }
 
     private func checkQwenCopy(_ button: XCUIElement, command: String) throws {
@@ -506,24 +522,25 @@ final class StudioJourneys: XCTestCase {
 
     func testSharedModelsAreReadyWithoutAcquisition() throws {
         try launch(scenario: "models-cache", connected: true, review: true)
-        let models = modelsWindow
-        try wait("Three ready models point to the shared cache") {
-            self.staticText(in: models, containing: "Shared Hugging Face cache").exists &&
-                self.modelActions("FLUX.2 klein").exists && self.modelActions("FLUX.2 klein").isEnabled &&
-                self.modelActions("Z-Image Turbo").exists && self.modelActions("FLUX 3 Image Klein").exists &&
-                self.staticText(in: models, containing: "FLUX 3 Image Klein").exists
+        let models = modelsPanel
+        for name in ["Z-Image Turbo", "FLUX.2 klein"] {
+            try showModel(name)
+            try wait("Shared files are ready") {
+                self.modelActions(name).isEnabled && self.staticText(in: models, containing: "Shared Hugging Face cache").exists
+            }
+            if name == "Z-Image Turbo" { try backToModels() }
         }
         XCTAssertFalse(models.buttons["Download FLUX.2 klein"].exists)
-        XCTAssertFalse(models.buttons["Remove FLUX.2 klein from Resut"].exists)
+        XCTAssertFalse(app.menuItems["Remove FLUX.2 klein from Resut"].exists)
         XCTAssertFalse(models.buttons["Create smaller version…"].exists)
         XCTAssertFalse(self.modelFact("Up to QHD").exists)
-        XCTAssertTrue(self.modelFact("About 3 times").exists)
-        XCTAssertTrue(self.modelFact("About 10 times").exists)
         XCTAssertFalse(models.staticTexts["For Resut"].exists)
-        XCTAssertTrue(modelFact("\(16_384.formatted()) characters").exists)
-        XCTAssertTrue(modelFact("\(8_192.formatted()) tokens, roughly \(6_000.formatted()) words").exists)
-        XCTAssertTrue(modelFact("Mostly non-commercial.").exists)
+        XCTAssertTrue(modelFact("\(16_384.formatted()) prompt characters").exists)
         XCTAssertTrue(models.links["FLUX.2 klein license, Apache 2.0"].exists)
+        try backToModels()
+        try showModel("FLUX 3 Image Klein")
+        XCTAssertTrue(modelFact("\(8_192.formatted()) tokens, roughly \(6_000.formatted()) words").exists)
+        XCTAssertTrue(modelFact("Mostly non-commercial use.").exists)
         let license = models.links["FLUX 3 Image Klein license, Read the FLUX Kommunity License"]
         try wait("The entire FLUX 3 license link is visible") {
             license.exists && license.isHittable && models.frame.contains(license.frame)
@@ -540,15 +557,23 @@ final class StudioJourneys: XCTestCase {
 
     func testModelEstimatesOnASmallerMac() throws {
         try launch(scenario: "models-info-small", connected: true, review: true)
-        try wait("The initial inventory is ready") { self.modelActions("FLUX.2 klein").exists }
+        try showModel("FLUX.2 klein")
+        try backToModels()
+        app.typeKey(.escape, modifierFlags: [])
+        try wait("The panel closes before starting") { !self.modelsPanel.exists }
         try engineCommand("Start Engine")
-        let models = modelsWindow
-        try wait("The Engine reports different fitting presets") {
-            self.modelFact("Up to QHD").exists &&
-                self.modelFact("Up to Large (1024 × 1024)").exists
-        }
+        let models = modelsPanel
+        app.typeKey("m", modifierFlags: [.command, .shift])
+        try showModel("FLUX.2 klein")
+        try wait("The first model fits QHD") { self.modelFact("Up to QHD").exists }
+        try backToModels()
+        try showModel("FLUX 3 Image Klein")
+        try wait("The larger model fits Large") { self.modelFact("Up to Large (1024 × 1024)").exists }
         capture(models, named: "Model information on a smaller Mac")
-        try engineCommand("Stop Engine")
+        try backToModels()
+        try control(models.switches["Engine"], in: models).click()
+        try wait("The Engine is off") { models.staticTexts["The Engine is off"].exists }
+        try showModel("FLUX 3 Image Klein")
         try wait("Stopping the Engine removes the estimates") {
             !self.modelFact("Up to QHD").exists &&
                 !self.modelFact("Up to Large").exists
@@ -557,19 +582,19 @@ final class StudioJourneys: XCTestCase {
 
     func testIncompleteOffersOnlyTheMissingFiles() throws {
         try launch(scenario: "models-incomplete", connected: true, review: true)
-        let models = modelsWindow
+        try showModel("FLUX.2 klein")
+        let models = modelsPanel
         let repair = models.buttons["Download missing files for FLUX.2 klein"]
         try wait("Incomplete offers a repair plan") { repair.exists && repair.isHittable }
         XCTAssertFalse(models.buttons["Download FLUX.2 klein"].exists)
-        repair.click()
-        let sheet = panel(containingButton: "Download")
         let amount = ByteCountFormatter.string(fromByteCount: 8, countStyle: .file)
-        try wait("Only eight bytes are missing") { self.staticText(in: sheet, containing: amount).exists }
+        try wait("Only eight bytes are missing") { repair.value as? String == amount && self.modelFact(amount).exists }
     }
 
     func testUnreadableOffersRefresh() throws {
         try launch(scenario: "models-unreadable", connected: true, review: true)
-        let models = modelsWindow
+        try showModel("FLUX.2 klein")
+        let models = modelsPanel
         try wait("Access errors offer Refresh") {
             models.staticTexts["Can’t be read"].exists && models.buttons["Refresh FLUX.2 klein"].exists
         }
@@ -579,18 +604,20 @@ final class StudioJourneys: XCTestCase {
 
     func testConflictRequiresSharedTrashConfirmation() throws {
         try launch(scenario: "models-conflict", connected: true, review: true)
-        let models = modelsWindow
+        try showModel("FLUX.2 klein")
+        let models = modelsPanel
         let trash = models.buttons["Move FLUX.2 klein to Trash"]
         try wait("The file conflict offers Trash") { trash.exists && trash.isHittable }
         XCTAssertFalse(models.buttons["Download missing files for FLUX.2 klein"].exists)
         trash.click()
         try wait("Shared removal warns about other apps") {
-            self.staticText(in: self.app, containing: "Other apps").exists
+            self.staticText(in: self.app, containing: "Move FLUX.2 klein to the Trash?").exists &&
+                self.staticText(in: self.app, containing: "Other apps").exists
         }
     }
 
     func testOlderEngineOpensSettings() throws {
-        try launch(scenario: "models-legacy-main", connected: true, review: true)
+        try launch(scenario: "models-legacy-main", connected: true)
         let settings = mainWindow.buttons["Open Settings…"]
         try wait("The older build has a way forward") {
             self.mainWindow.staticTexts["Update the Engine"].exists && settings.exists && settings.isHittable
@@ -602,7 +629,8 @@ final class StudioJourneys: XCTestCase {
 
     func testExternalFlux3ArrivalRefreshesTheModelMenu() throws {
         try launch(scenario: "models-missing", connected: true, review: true)
-        let models = modelsWindow
+        let models = modelsPanel
+        try showModel("FLUX 3 Image Klein")
         try wait("FLUX 3 offers terms and a download command") {
             models.links["1. Accept the terms on the Hugging Face model page."].exists &&
                 models.buttons["Copy Command"].exists && self.staticText(in: models, containing: "Resut finds the model automatically.").exists
@@ -645,34 +673,41 @@ final class StudioJourneys: XCTestCase {
 
     func testLaterEngineLeftoversOfferRemovalWithoutDiagnostics() throws {
         try launch(scenario: "models-leftovers", connected: true, review: true)
-        let models = modelsWindow
-        let remove = models.buttons["Remove FLUX.2 klein 8-bit"]
-        let removeZImage = models.buttons["Remove Z-Image Turbo 4-bit"]
+        let models = modelsPanel
         let download = models.buttons["Download FLUX.2 klein"]
-        let missing = models.staticTexts["Not downloaded"].firstMatch
-        let ready = models.descendants(matching: .any)["Z-Image Turbo ready"].firstMatch
-        try wait("Stopped inventory shows downloads and private cleanup") {
-            remove.exists && remove.isEnabled && removeZImage.exists && removeZImage.isEnabled &&
-                download.exists && download.isEnabled && missing.exists && ready.exists
+        for live in [false, true] {
+            if live {
+                try control(models.switches["Engine"], in: models).click()
+                try wait("The Engine is on") { models.staticTexts["The Engine is on"].exists }
+            }
+            try showModel("Z-Image Turbo")
+            XCTAssertFalse(models.buttons["Download Z-Image Turbo"].exists)
+            XCTAssertTrue(modelFact("4-bit").exists)
+            try fileMenu("Z-Image Turbo")
+            XCTAssertTrue(app.menuItems["Remove Z-Image Turbo 4-bit"].isEnabled)
+            app.typeKey(.escape, modifierFlags: [])
+            try backToModels()
+            try showModel("FLUX.2 klein")
+            try wait("Private leftovers allow a full download") {
+                download.exists && download.isEnabled
+            }
+            let size = ByteCountFormatter.string(fromByteCount: 128, countStyle: .file)
+            XCTAssertTrue(staticText(in: models, containing: "Resut store · \(size)").exists)
+            XCTAssertFalse(modelFact("Can’t be read").exists || modelFact("Refresh to check").exists)
+            try fileMenu("FLUX.2 klein")
+            let remove = app.menuItems["Remove FLUX.2 klein 8-bit"]
+            XCTAssertTrue(remove.isEnabled)
+            if live { remove.click() }
+            else {
+                app.typeKey(.escape, modifierFlags: [])
+                try backToModels()
+            }
         }
-        let size = ByteCountFormatter.string(fromByteCount: 128, countStyle: .file)
-        XCTAssertTrue(staticText(in: models, containing: "Resut store · \(size)").exists)
-
-        try engineCommand("Start Engine")
-        try wait("Live inventory shows the same availability and cleanup, plus an estimate") {
-            remove.exists && remove.isEnabled && removeZImage.exists && removeZImage.isEnabled &&
-                download.exists && download.isEnabled && missing.exists && ready.exists &&
-                self.modelFact("On this Mac").exists
-        }
-        XCTAssertFalse(models.buttons["Download Z-Image Turbo"].exists)
-        XCTAssertFalse(staticText(in: models, containing: "Can’t be read").exists)
-        XCTAssertFalse(staticText(in: models, containing: "Refresh to check").exists)
-        try control(remove, in: models).click()
         let panel = panel(containingButton: "Remove")
         try wait("Private removal asks for confirmation") { panel.buttons["Remove"].isHittable }
         XCTAssertTrue(staticText(in: panel, containing: "Remove the 8-bit version of FLUX.2 klein?").exists)
         panel.buttons["Remove"].click()
-        try wait("The model still needs downloading after cleanup") { !remove.exists && download.exists && download.isEnabled }
+        try wait("The model still needs downloading after cleanup") { !self.modelFact("8-bit").exists && download.exists && download.isEnabled }
         let log = try String(contentsOf: mockData.appending(path: "commands"), encoding: .utf8)
         XCTAssertTrue(log.contains("model list"))
         XCTAssertTrue(log.contains("capabilities --json"))
@@ -681,17 +716,19 @@ final class StudioJourneys: XCTestCase {
 
     func testPrivateRemovalKeepsSharedSnapshot() throws {
         try launch(scenario: "models-mixed", connected: true, review: true)
-        let models = modelsWindow
-        let removeItem = models.buttons["Remove FLUX.2 klein 8-bit"]
+        let models = modelsPanel
+        try showModel("FLUX.2 klein")
+        try fileMenu("FLUX.2 klein")
+        let removeItem = app.menuItems["Remove FLUX.2 klein 8-bit"]
         try wait("Only the private version offers removal") { removeItem.exists && removeItem.isHittable && removeItem.isEnabled }
-        XCTAssertFalse(models.buttons["Remove FLUX.2 klein from Resut"].exists)
+        XCTAssertFalse(app.menuItems["Remove FLUX.2 klein from Resut"].exists)
         removeItem.click()
         try wait("Removal explains the shared fallback") {
             self.staticText(in: self.panel(containingButton: "Remove"), containing: "stays available").exists
         }
         panel(containingButton: "Remove").buttons["Remove"].click()
         try wait("The shared model stays available after removal") {
-            !removeItem.exists && self.staticText(in: models, containing: "still ready from the shared").exists
+            !self.modelFact("8-bit").exists && self.staticText(in: models, containing: "still ready from the shared").exists
         }
     }
 
@@ -701,7 +738,7 @@ final class StudioJourneys: XCTestCase {
             self.staticText(in: self.mainWindow, containing: "Checking your models…").exists
         }
         app.typeKey("m", modifierFlags: [.command, .shift])
-        let models = modelsWindow
+        let models = modelsPanel
         let cancelCheck = models.buttons["Cancel Model Check"]
         try wait("The initial inventory is still checking") { cancelCheck.exists && cancelCheck.isHittable }
         let downloadRow = models.buttons["Download FLUX.2 klein"]
@@ -712,7 +749,9 @@ final class StudioJourneys: XCTestCase {
         }
         try scenario("models-missing")
         models.buttons["Refresh Models"].click()
+        try showModel("FLUX.2 klein")
         try wait("The completed inventory offers a download") { downloadRow.exists && downloadRow.isEnabled }
+        try backToModels()
         models.buttons["Add from Link"].click()
         let linkSheet = panel(containingButton: "Check Link")
         let source = linkSheet.textFields["Hugging Face link or owner/name"]
@@ -725,7 +764,7 @@ final class StudioJourneys: XCTestCase {
                 self.staticText(in: linkSheet, containing: "Apache-2.0").exists &&
                 self.staticText(in: linkSheet, containing: "shared Hugging Face cache").exists
         }
-        capture(models, named: "Download confirmation")
+        capture(linkSheet, named: "Download confirmation")
         let store = profile.appending(path: "store")
         XCTAssertFalse(files.fileExists(atPath: store.path))
         download.click()
@@ -734,15 +773,17 @@ final class StudioJourneys: XCTestCase {
             cancel.exists && cancel.isEnabled && cancel.isHittable &&
                 self.files.fileExists(atPath: store.appending(path: "partial").path)
         }
-        cancel.click()
+        try backToModels()
+        try showModel("FLUX.2 klein")
+        mainWindow.buttons["Engine and Models"].click()
+        try wait("The transfer survives closing the panel") { !models.exists }
+        app.typeKey("m", modifierFlags: [.command, .shift])
+        try control(cancel, in: models).click()
         let resume = models.buttons["Resume FLUX.2 klein"]
-        try wait("The download can be resumed") { !cancel.exists && resume.exists && resume.isEnabled && resume.isHittable }
-        resume.click()
-        try wait("Resume checks the remaining transfer") {
-            let sheet = self.panel(containingButton: "Download")
-            return sheet.buttons["Download"].isEnabled && self.staticText(in: sheet, containing: "Already downloaded").exists
+        try wait("Resume shows the remaining transfer") {
+            resume.exists && resume.isEnabled && resume.isHittable && self.staticText(in: models, containing: "Already downloaded").exists
         }
-        panel(containingButton: "Download").buttons["Download"].click()
+        resume.click()
         try wait("The shared version is ready without a private conversion") {
             self.modelActions("FLUX.2 klein").exists && self.modelActions("FLUX.2 klein").isEnabled &&
                 !downloadRow.exists && !resume.exists && !self.files.fileExists(atPath: store.appending(path: "partial").path)
@@ -844,7 +885,7 @@ final class StudioJourneys: XCTestCase {
     }
 
     private func modelFact(_ text: String) -> XCUIElement {
-        fact(text, in: modelsWindow)
+        fact(text, in: modelsPanel)
     }
 
     private func fact(_ text: String, in container: XCUIElement) -> XCUIElement {
@@ -853,7 +894,7 @@ final class StudioJourneys: XCTestCase {
     }
 
     private func modelActions(_ name: String) -> XCUIElement {
-        modelsWindow.descendants(matching: .any).matching(identifier: "More actions for \(name)").firstMatch
+        modelsPanel.descendants(matching: .any).matching(identifier: "More actions for \(name)").firstMatch
     }
 
     private func modelPopup() -> XCUIElement? {
@@ -900,10 +941,9 @@ final class StudioJourneys: XCTestCase {
         try scenario(value)
 
         let application = XCUIApplication()
-        // A Models window restored from an earlier run would cover the main window.
         application.launchArguments = ["-ApplePersistenceIgnoreState", "YES", "-NSQuitAlwaysKeepsWindows", "NO"]
         application.launchEnvironment["RESUT_STUDIO_REVIEW_PROFILE"] = profile.path
-        if review { application.launchEnvironment["RESUT_STUDIO_REVIEW_SCENE"] = value }
+        if review { application.launchEnvironment["RESUT_STUDIO_REVIEW_SCENE"] = "panel" }
         if connected { application.launchEnvironment["RESUT_STUDIO_UI_MOCK_CLI"] = executable.path }
         if darkAppearance { application.launchEnvironment["RESUT_STUDIO_REVIEW_APPEARANCE"] = "dark" }
         application.launch()
@@ -936,16 +976,9 @@ final class StudioJourneys: XCTestCase {
     }
 
     private func openStorageSettings() throws {
-        let tab = settingsWindow.descendants(matching: .any).matching(NSPredicate(
-            format: "label == %@ AND elementType IN %@", "Storage",
-            [XCUIElement.ElementType.button.rawValue, XCUIElement.ElementType.radioButton.rawValue,
-             XCUIElement.ElementType.tab.rawValue]
-        )).firstMatch
-        try wait("The Storage tab is available") { tab.exists && tab.isHittable }
-        tab.click()
         try wait("Storage lists the model and cache locations") {
-            self.storageSettingsWindow.buttons["Change Model store"].exists &&
-                self.storageSettingsWindow.buttons["Change Hugging Face cache"].exists
+            self.storageSettingsWindow.buttons["Change Studio’s own models"].exists &&
+                self.storageSettingsWindow.buttons["Change Shared models"].exists
         }
     }
 

@@ -4,8 +4,6 @@ import SwiftUI
 
 struct PromptBar: View {
     @Bindable var studio: StudioModel
-    @Environment(\.openWindow) private var openWindow
-    @Environment(\.openSettings) private var openSettings
     @FocusState private var focused: Bool
 
     var body: some View {
@@ -24,40 +22,19 @@ struct PromptBar: View {
                             if studio.canCreate { Task { await studio.generate() } }
                         }
                     }
-                if let model = studio.selectedModel, let info = model.catalog.information, info.isQwen {
-                    HStack(spacing: 5) {
-                        Text(info.imageUse).fontWeight(.medium)
-                        Link("Read terms", destination: info.licenseURL)
-                            .accessibilityLabel(info.licenseTitle)
-                    }
-                    .font(.callout)
-                    .help(model.license ?? info.licenseTitle)
-                } else if let notice = studio.selectedModel?.license {
-                    Text(notice).font(.caption)
-                }
                 if let hint = studio.selectedModel?.promptHint, !studio.generating {
                     Text(hint).font(.caption).foregroundStyle(.secondary)
                         .help(studio.selectedModel?.maxPromptTokens.map {
                             "Up to \($0.formatted()) tokens including formatting. Longer prompts take more time."
                         } ?? "Longer prompts take more time.")
                 }
-                HStack(spacing: 8) {
-                    modelMenu
-                    sizeButton
-                    optionsButton
-                    Spacer(minLength: 0)
-                    if studio.generating {
-                        Button(studio.cancelling ? "Cancelling…" : "Cancel") { Task { await studio.cancel() } }
-                            .disabled(!studio.canCancel)
-                    } else {
-                        Button("Create") { Task { await studio.generate() } }
-                            .buttonStyle(.glassProminent)
-                            .controlSize(.regular)
-                            .disabled(!studio.canCreate)
-                            .help("Create Image (Return or Command-Return)")
+                ViewThatFits(in: .horizontal) {
+                    controls(inline: true)
+                    VStack(alignment: .leading, spacing: 5) {
+                        controls(inline: false)
+                        terms
                     }
                 }
-                .controlSize(.small)
                 if studio.generating, !studio.showingCreation, let start = studio.startedAt {
                     TimelineView(.periodic(from: .now, by: 1)) { _ in
                         Text([studio.stageLabel, studio.stepLabel, "Elapsed \(studioDuration(start.duration(to: .now)))", studio.remainingTime]
@@ -88,7 +65,7 @@ struct PromptBar: View {
                     HStack {
                         Text("Studio couldn’t check your models.").font(.caption).foregroundStyle(.secondary)
                         Button("Try Again") { studio.retryModelCheck() }
-                        Button("Manage Models…") { openWindow(id: "models") }
+                        Button("Manage Models…") { studio.panelOpen = true }
                     }
                     .controlSize(.small)
                 }
@@ -101,6 +78,42 @@ struct PromptBar: View {
         .padding(.horizontal, 16)
         .padding(.bottom, 15)
         .padding(.top, 5)
+    }
+
+    @ViewBuilder private var terms: some View {
+        if let model = studio.selectedModel, let info = model.catalog.information, info.isQwen {
+            HStack(spacing: 5) {
+                Text(info.imageUse).foregroundStyle(.secondary)
+                Link("Terms", destination: info.licenseURL).tint(.accentColor).foregroundStyle(Color.accentColor).fixedSize()
+                    .accessibilityLabel(info.licenseTitle)
+            }
+            .font(.caption)
+            .fixedSize(horizontal: false, vertical: true)
+            .help(model.license ?? info.licenseTitle)
+        } else if let notice = studio.selectedModel?.license {
+            Text(notice).font(.caption)
+        }
+    }
+
+    private func controls(inline: Bool) -> some View {
+        HStack(spacing: 8) {
+            modelMenu
+            sizeButton
+            optionsButton
+            if inline { terms.fixedSize() }
+            Spacer(minLength: 0)
+            if studio.generating {
+                Button(studio.cancelling ? "Cancelling…" : "Cancel") { Task { await studio.cancel() } }
+                    .disabled(!studio.canCancel)
+            } else {
+                Button("Create") { Task { await studio.generate() } }
+                    .buttonStyle(.glassProminent)
+                    .controlSize(.regular)
+                    .disabled(!studio.canCreate)
+                    .help("Create Image (Return or Command-Return)")
+            }
+        }
+        .controlSize(.small)
     }
 
     @ViewBuilder
@@ -123,7 +136,7 @@ struct PromptBar: View {
                 if validation == nil, let retry = studio.retryAction {
                     Button("Try Again") { Task { await retry() } }.disabled(studio.busy)
                 } else if validation == nil, case .engineSettings = studio.issueAction {
-                    Button("Engine Settings…") { openSettings() }
+                    Button("Engine Settings…") { studio.panelOpen = true }
                 } else if validation == nil, case .smallerImage(let width, let height) = studio.issueAction,
                           studio.imageSelection.historyID == nil, let smaller = smallerSize(width, height) {
                     Button {
@@ -162,7 +175,7 @@ struct PromptBar: View {
 
     @ViewBuilder private var modelItems: some View {
         ModelChoices(studio: studio)
-        Button("Manage Models…") { openWindow(id: "models") }
+        Button("Manage Models…") { studio.panelOpen = true }
     }
 
     private var modelMenu: some View {

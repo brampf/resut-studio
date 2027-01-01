@@ -15,12 +15,13 @@ case "$scene" in
   models-repair-plan|models-unreadable|models-checking|models-verifying|\
   models-owned|models-mixed|models-packed|models-leftovers|models-plan|models-downloading|\
   models-resume|models-legacy|models-legacy-main|models-loading|models-unloading|models-trash|models-remove|disappearing|flux3-picker|\
-  full-model-picker|history-reduced) ;;
+  full-model-picker|history-reduced|panel|panel-off|panel-detail|settings|panel-attention) ;;
   *) echo "Unknown review scene" >&2; exit 2 ;;
 esac
 case "$appearance" in light|dark) ;; *) exit 2 ;; esac
 case "$frame" in default|small) ;; *) exit 2 ;; esac
-products="$PWD/build/DerivedData/Build/Products/UI Testing"
+products="$PWD/build/UI/Build/Products/UI Testing"
+if [ ! -x "$products/ResutStudioMockCLI" ]; then products="$PWD/build/DerivedData/Build/Products/UI Testing"; fi
 app="$products/Resut Studio.app/Contents/MacOS/Resut Studio"
 test -x "$app" && test -x "$products/ResutStudioMockCLI" || {
   echo "Build the Resut Studio UI Tests scheme for testing first." >&2
@@ -33,6 +34,27 @@ cp "$products/ResutStudioMockCLI" "$profile/mock-engine/resut"
 cp "$profile/mock-engine/resut" "$profile/mock-engine/resutd"
 : > "$profile/mock-engine/mlx.metallib"
 case "$scene" in
+  panel*|settings)
+    printf '%s\n' models-qwen-turbo-panel > "$profile/data/scenario"
+    for component in Metal Models Engine Contracts; do
+      mkdir -p "$profile/mock-engine/Resut_Resut$component.bundle"
+    done
+    if [ "$scene" != panel-off ]; then : > "$profile/data/running"; fi
+    sips -Z 384 design/ui/samples/fox-2.jpg --out "$profile/preview.jpg" >/dev/null
+    cat > "$profile/prompt-history.json" <<JSON
+{
+  "revision": 2,
+  "entries": [{
+    "id": "21A81325-2A13-41D6-B994-182713676B70",
+    "prompt": "A red fox sitting in fresh snow at sunrise, soft light",
+    "modelID": "Qwen/Qwen-Image-2.1-Turbo@fc13ba1986fcb905854dc8de2f52eee395f49b5b",
+    "width": 768, "height": 512, "steps": 8, "seed": "000000000000002a",
+    "lockSeed": false, "precision": "bf16",
+    "preview": "$(base64 -i "$profile/preview.jpg")"
+  }]
+}
+JSON
+    ;;
   full-model-picker|history-reduced) printf '%s\n' models-mixed > "$profile/data/scenario" ;;
   qwen-history) printf '%s\n' qwen-turbo-ready > "$profile/data/scenario" ;;
   *) printf '%s\n' "$scene" > "$profile/data/scenario" ;;

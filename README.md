@@ -55,9 +55,9 @@ for your Engine version.
   `Resut_ResutEngine.bundle` and `Resut_ResutContracts.bundle`.
 
 In Studio, click **Choose Engine…** on the first-run screen or **Change…**
-in **Settings → Engine → Location**. Pick the `resut` executable, typically
+in **Settings → Engine**. Pick the `resut` executable, typically
 in the Engine checkout’s `build/target/release` directory. Put any custom
-model store or cache location in **Settings → Storage**. **Engine → Advanced**
+model store or cache location in **Settings → Folders**. **Settings → Advanced**
 holds overrides for the data folder, runtime folder and memory limit.
 
 Studio supports Engine `>=0.3.0, <0.8.0` with CLI and discovery revision 1.
@@ -73,8 +73,8 @@ The Engine's catalog determines which models Studio offers.
 
 Direct cache management requires Engine `bb9fe9f` or later. Earlier 0.3.0
 builds can generate with existing full models and show an update message
-in Models. Settings shows the selected version and build, with the exact
-identity in its help text.
+in the panel. Settings shows the selected version. Hover over the Engine
+row for the build and over a folder for its full path.
 
 FLUX.2 Klein 4B and Z-Image-Turbo were exercised with BF16 on the reference
 Mac. Available models and their BF16 size limits come from the running Engine.
@@ -83,75 +83,72 @@ OS and hardware coverage are listed in the
 
 ## Manage models
 
-Open **Manage Models…** or press Command-Shift-M. **Ready** means you can
-choose the model in the prompt bar right away. The Engine verifies the exact
-revision and reads complete snapshots directly from the shared Hugging Face
-cache. No second copy is needed. Studio also uses existing full models in the private Resut store.
+Click the eye in the toolbar, choose **Model → Manage Models…** or press
+Shift-Command-M. The panel shows whether the Engine is running. Use the
+switch to start or stop it. Studio asks before stopping a busy Engine.
+Confirming a stop during creation cancels Studio’s current image.
 
-Models lists the Engine’s supported models. Each entry gives a prompt
-limit, image-use summary and license link for the tested release. Read
-the license before using images commercially. When the Engine is running,
-**On this Mac** shows the largest Studio preset within its reported memory
-budget and image limits for the full model. The estimate can change.
+**On this Mac** lists ready models and active downloads. A checkmark marks
+the model in use. Open a row to see the latest preview for that revision,
+its strengths, prompt limit, image terms and files. **Use This Model** makes
+the same selection as the prompt menu. Leaving a model page cancels its
+download check. An active transfer continues. Escape returns to the list, then
+closes the panel. With the Engine running, **largest here** estimates the
+largest preset within its reported memory budget and image limits.
 The Engine checks the actual request when you create an image.
 
-- **FLUX.2 klein** was fastest in our tests. Its QHD scenes held together
-  across the frame.
-- **Z-Image Turbo** took about three times as long at the sizes tested.
-  Fine detail can break down near the edges at QHD.
-- **FLUX 3 Image Klein** took about ten times as long. Try it for lettering
-  and detailed scenes. Describe the whole scene, including where things
-  belong. The prompt limit includes formatting.
-- **Qwen-Image-2.1 Turbo** requires Engine 0.5.0 or later. In tests it did
-  well on lettering (including Chinese), portraits and hands. On the
-  reference Mac it took 14 s at 640 × 640, 36–37 s at 1024 × 1024 and
-  about 2 min 54 s at 2048 × 2048. Engine 0.5.0 keeps follow-up images
-  as fast as the first with the same model and settings.
-- **Qwen-Image-2.1** is the slower 40-step model. At the two larger square
-  sizes it took 2 min 52 s and 14 min 13 s. Both Qwen models are for
-  **research and evaluation only**. If a direction or placement is wrong,
-  turn off **Keep the same seed** in **More Options** and create again.
-  Hover over **Speed in tests** or use VoiceOver for more sizes.
+With Engine 0.7 or later, the panel shows a measured time for 1024 × 1024.
+Hover over it or use VoiceOver for the other sizes and conditions. These
+are reference measurements with Engine 0.7.0 on an M5 Pro with 64 GB.
+Times vary by Mac and request.
 
-The [comparison and license sources](docs/validation/S14-model-info.md)
-explain the test sizes, limits and conditions. These ratios are rough
-comparisons with FLUX.2 klein. Timing varies by Mac and request.
+| Model | 512 × 512 | 1024 × 1024 | 2560 × 1440 | Measurement |
+| --- | ---: | ---: | ---: | --- |
+| FLUX.2 klein | 2.4 s | 9 s | 37 s | Warm median |
+| Z-Image Turbo | 5.4 s | 23 s | 111 s | Warm median |
+| Qwen-Image-2.1 Turbo | 7 s | 30 s | 134 s | Warm median |
+| FLUX 3 Image Klein | 13 s | 52 s | 484 s | First image after start |
+| Qwen-Image-2.1 | 28 s | 135 s | 633 s | First image after start |
+
+Both Qwen models are for **research and evaluation only**. The prompt bar
+keeps the restriction and terms link visible. If a direction or pose is
+wrong, turn off **Keep the same seed** in **More Options** and create again.
 
 The first check or a change to the files can take several seconds per model.
 You can type your prompt, cancel or retry. Studio checks again when you return
-to the app. In Models, press Command-R to refresh. Loading a model into
-memory or unloading it leaves it **Ready**. If the selected model
+to the app. In the panel, press Command-R to refresh. Loading a model into
+memory or unloading it leaves it ready. If the selected model
 disappears during creation, Studio waits until the job ends before changing
 the selection and telling you what changed.
 
 - **Not downloaded** means you need the full model, even if you have an older 8-bit or 4-bit copy.
-- For **Incomplete**, choose **Download Missing Files…** if offered. The
+- For **Incomplete**, choose **Download Missing Files** if offered. The
   plan shows how much remains. If a file conflicts with the required version,
   the Engine cannot replace it. Review **Move to Trash…** and its warning
   about other apps before downloading the model again.
 - For **Can’t be read**, check folder access and the Hub cache location in
-  **Settings → Storage**, then choose **Refresh**. Restart the Engine if it
+  **Settings → Folders**, then choose **Refresh**. Restart the Engine if it
   was started with a different folder.
 
 ### Getting models
 
-- For **FLUX.2 klein** and **Z-Image Turbo**, choose **Download…** or use
+- For **FLUX.2 klein** and **Z-Image Turbo**, open the model or use
   **Add from Link**, enter a Hugging Face link or `owner/name`, and click
   **Check Link**. Review the license, actual transfer and space needed before
-  confirming. The full size in Models can exceed the remaining download.
-  **Cancel** keeps completed work for **Resume…**. Closing Models leaves
+  confirming. The full size in the panel can exceed the remaining download.
+  **Cancel** keeps completed work for **Resume**. Closing the panel leaves
   the operation running. The Engine publishes verified files to the shared cache.
 - For **FLUX 3 Image Klein**, request access and accept the
   [FLUX Kommunity License v1.0 on Hugging Face](https://huggingface.co/black-forest-labs/flux-3-image-klein).
-  In Models, choose **Copy Command** and run it in Terminal with the
+  In the panel, choose **Copy Command** and run it in Terminal with the
   [Hugging Face CLI](https://huggingface.co/docs/huggingface_hub/en/guides/cli)
   signed in to your authorized account. It downloads the required revision
   to the shared cache and skips optional variants. Resut finds the model
   automatically when you return. Studio never asks for a token or downloads FLUX 3.
 - For **Qwen**, read the agreement for your model. If the terms allow
-  your use, choose **Copy Command** in Models and run it in Terminal
+  your use, choose **Copy Command** in the panel and run it in Terminal
   with the Hugging Face CLI. Use the same cache as Studio, then return
-  to Studio or press Command-R in Models.
+  to Studio or press Command-R in the panel.
 
   Turbo requires 18 files (32.45 GB). The command skips preview images.
   [Turbo research license](https://huggingface.co/Qwen/Qwen-Image-2.1-Turbo/blob/fc13ba1986fcb905854dc8de2f52eee395f49b5b/LICENSE)
@@ -169,10 +166,10 @@ the selection and telling you what changed.
 
 ### Storage and removal
 
-**Used by Resut** counts private model files and unfinished downloads.
-Models shows shared sizes by supported model. **Settings → Storage**
+The panel total includes the shared cache, private files and unfinished
+downloads. Each model page separates shared and private files. **Settings → Folders**
 shows the cache location and the size of the whole shared cache across apps.
-**Remove…** deletes a private version. Models lists existing 8-bit and
+The **More** menu lets you remove a private version. Studio lists 8-bit and
 4-bit versions with their sizes so you can reclaim their space. Engine 0.3
 and 0.4 can still create these versions through the CLI. Engine 0.5.0
 retired their creation and use. Studio 0.5.0 generates with full models (BF16)
@@ -195,7 +192,7 @@ disappears. Saved history remains available.
    and click **Create** or press Return or Command-Return. Option-Return adds a
    line. Create starts a stopped Engine and checks its available models
    before submitting. You can write a prompt while Studio verifies the models
-   for the first time. **Settings → Engine** also offers Start and Stop.
+   for the first time. The **Engine** menu also offers Start and Stop.
 2. Open **Aspect ratio and size** for presets, custom pixels or the swap
    control. Compatible Engine builds offer **QHD** at 2560 × 1440 and
    1440 × 2560. Studio blocks sizes above the model’s advertised pixel
@@ -211,7 +208,7 @@ disappears. Saved history remains available.
 4. Save the verified PNG with **Save PNG** or Command-S, drag it to Finder
    or another app, or use **Copy Image** or **Share**. **Details** shows the
    settings and reported performance, with memory in the same decimal units
-   as Models. **Technical Details** holds exact measurements and Engine information.
+   as the model panel. **Technical Details** holds exact measurements and Engine information.
 
 Studio remembers the exact model revision you select or recall from history.
 When ready models first appear after launch, Studio restores that choice if
@@ -273,7 +270,7 @@ Studio uses OS frameworks and the selected local CLI under your account.
 Choose an executable you trust. Compatibility checks cannot establish the
 origin or integrity of that executable. Studio sends no cloud telemetry and
 makes no update checks. It never downloads, builds, installs or updates the
-Engine. Model transfers require an explicit action in Models and run through
+Engine. Model transfers require an explicit action in the panel and run through
 the Engine CLI. Opening the Engine guide or publisher terms needs a browser and network connection.
 
 Studio calls the public CLI with argument arrays. The Engine manages the daemon,
@@ -289,7 +286,7 @@ The bundle identifier `de.brampf.resut.studio` keeps your preferences and
 Engine selection across builds. The Engine is updated separately.
 
 After rebuilding the Engine at the same path, return to Studio or click
-**Engine → Refresh Engine Status**. To switch paths, use **Settings → Engine → Location**.
+**Engine → Refresh Engine Status**. To switch paths, use **Settings → Engine**.
 If a different compatible daemon is already running, Studio displays both
 builds. Use **Stop** and then **Start** to switch the daemon. Studio asks for
 confirmation when work is queued or running. Quitting Studio leaves the daemon

@@ -170,35 +170,26 @@ final class ContractTests: XCTestCase {
         }
     }
 
-    func testModelSpeedShowsThreeExamplesAndAllMeasurementsInDetail() {
-        let german = Locale(identifier: "de_DE")
-        let examples = ModelInformation.qwen.representativeTimings
-        XCTAssertEqual(examples.count, 3)
-        XCTAssertEqual(examples.map(\.size), ["256 × 256", "1024 × 1024", "2048 × 2048"])
-        XCTAssertEqual(examples.last?.time(locale: german), "14 min 13 s")
-        let measurements = ModelInformation.qwenTimings
-        XCTAssertEqual(examples.last.map { $0.width * $0.height }, measurements.map { $0.width * $0.height }.max())
-        let detail = ModelInformation.qwen.speed(locale: german).components(separatedBy: "\n").dropFirst()
-        let spoken = ModelInformation.qwen.speedAccessibilityText(locale: german).components(separatedBy: "\n")
-        XCTAssertEqual(spoken.first, "Speed in tests")
-        XCTAssertEqual(Array(spoken.dropFirst().prefix(3)), examples.map { "\($0.size) in \($0.time(locale: german))" })
-        XCTAssertEqual(spoken.count, 10)
-        XCTAssertTrue(spoken.contains("Measured on a reference Mac. Times vary by Mac and prompt."))
-        for line in detail { XCTAssertEqual(spoken.filter { $0 == line }.count, 1, line) }
-        XCTAssertTrue(detail.contains("1920 × 1088 in 5 min 59 s"))
-        XCTAssertTrue(detail.contains("1440 × 2560 in 12 min 1 s"))
-        XCTAssertTrue(detail.contains("2560 × 1440 in 12 min 3 s"))
-        XCTAssertEqual(detail.count, measurements.count)
-        for sample in measurements {
-            XCTAssertTrue(detail.contains("\(sample.size) in \(sample.time(locale: german))"))
-        }
-        for model in [ModelInformation.klein, .zImage, .flux3] {
-            XCTAssertTrue(model.representativeTimings.isEmpty)
-            XCTAssertFalse(model.speed().isEmpty)
+    func testModelTimesRequireTheNewEngineAndIncludeMeasurementConditions() throws {
+        let expected: [(ModelInformation, String, String, String)] = [
+            (.klein, "2,4 s", "9 s", "37 s"), (.zImage, "5,4 s", "23 s", "1 min 51 s"),
+            (.qwenTurbo, "7 s", "30 s", "2 min 14 s"), (.flux3, "13 s", "52 s", "8 min 4 s"),
+            (.qwen, "28 s", "2 min 15 s", "10 min 33 s")
+        ]
+        for (model, small, medium, large) in expected {
+            XCTAssertNil(model.timing(engineVersion: nil))
+            XCTAssertNil(model.timing(engineVersion: "0.6.99"))
+            XCTAssertNotNil(model.timing(engineVersion: "0.10.0"))
+            let timing = try XCTUnwrap(model.timing(engineVersion: "0.7.0+local", locale: Locale(identifier: "de_DE")))
+            XCTAssertEqual(timing.time, medium)
+            XCTAssertTrue(timing.help.contains("Engine 0.7.0 on an M5 Pro with 64 GB"))
+            XCTAssertTrue(timing.help.hasPrefix([.flux3, .qwen].contains(model) ? "First image after start" : "Warm median"))
+            XCTAssertTrue(timing.help.hasSuffix("512 × 512 in \(small)\n1024 × 1024 in \(medium)\n2560 × 1440 in \(large)"))
+            XCTAssertEqual(model.summary.contains("research only"), model.isQwen)
         }
     }
 
-    func testTurboInformationUsesItsOwnPinAndEarlierLoaderEstimates() throws {
+    func testTurboInformationUsesItsOwnPin() throws {
         let catalog = CatalogModel(model: "Qwen/Qwen-Image-2.1-Turbo",
                                    revision: "fc13ba1986fcb905854dc8de2f52eee395f49b5b")
         let info = try XCTUnwrap(catalog.information)
@@ -207,13 +198,6 @@ final class ContractTests: XCTestCase {
         XCTAssertEqual(info.licenseURL.absoluteString,
             "https://huggingface.co/Qwen/Qwen-Image-2.1-Turbo/blob/fc13ba1986fcb905854dc8de2f52eee395f49b5b/LICENSE")
         XCTAssertEqual(info.imageUse, ModelInformation.qwen.imageUse)
-        XCTAssertEqual(info.representativeTimings.map(\.size), ["640 × 640", "1024 × 1024", "2048 × 2048"])
-        let spoken = info.speedAccessibilityText(locale: Locale(identifier: "en_US"))
-        for line in ["640 × 640 in 14 s", "1024 × 1024 in 37 s", "2048 × 2048 in 2 min 54 s",
-                     "1280 × 736 in up to 37 s", "1536 × 1024 in up to 1 min 1 s",
-                     "1920 × 1088 in up to 1 min 20 s", "2560 × 1440 in up to 2 min 34 s"] {
-            XCTAssertEqual(spoken.components(separatedBy: line).count, 2, line)
-        }
         let unknown = CatalogModel(model: catalog.model, revision: String(repeating: "a", count: 40))
         XCTAssertTrue(unknown.requiresLocalSnapshot)
         XCTAssertNil(unknown.information)
