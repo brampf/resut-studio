@@ -245,3 +245,41 @@ and steps. Recalling a base history entry requires the base revision.
 Hide **Memory while loading** in Details when the measured value is zero.
 Keep the exact measurement in Technical Details.
 [S17 DEBUG review scenes](PLAN.md#s17-debug-review-scenes)
+
+## S19 Engine and models panel (draft, not selected)
+
+**Status:** proposal of 2027-01-01, waiting for the user's decision. Demo:
+[design/manage/index.html](design/manage/index.html), scenes with
+`?scene=panel|closed|off|detail|missing|terms|downloading|attention|empty|settings`,
+`&theme=dark` and `&frame=small`. The demo's pictures, sizes and counts are samples.
+
+**Why.** The Models window reads like a data sheet and Settings like a control panel.
+Engine status appears in Settings, a menu and Models. Storage appears in Models and
+Settings. The only visible way to manage models is the last entry of a pop-up menu.
+
+1. **One status button.** It sits in the toolbar in every window size. The eye is closed
+   while the Engine is off and open while it is on. The label names the state: on, off,
+   starting, a download with its progress, or a problem. Text carries the meaning.
+2. **One panel.** The button opens a popover with the Engine switch, the models on this
+   Mac, more models, and the space used. It replaces the Models window. Menu commands
+   and the links in the prompt menu and empty states open the same panel.
+3. **One line per model.** Latest image made with it, name, what it is good at, and the
+   time for 1024 × 1024. A checkmark marks the model in use. Research-only models say so.
+4. **Detail on request.** Selecting a model shows three facts, its terms with a link, its
+   files and one main action: use, download, or the publisher's two steps. Back returns
+   to the same row.
+5. **Settings hold what is rarely changed.** One pane: Engine location, folders, history,
+   and Advanced. No status and no tabs.
+6. **The prompt field stays quiet.** A model's restriction is a caption beside the
+   controls. It and the terms link stay visible.
+
+Kept from S13 to S17: readiness rules, exact revisions, confirmations, stopping the
+Engine only with consent, repair of incomplete files, private versions, and full
+explanations in help and VoiceOver. These appear on the model's page.
+
+**Native mapping.** Toolbar item with `.popover`, `NavigationStack` or a simple page
+switch inside it, `Toggle` with the switch style, existing sheets and alerts. To prove
+in the app: the popover with a confirmation or file dialog on top, reopening on the
+same page during a download, VoiceOver order, and focus on return.
+
+**Needs a changed requirement:** UI-014 asks for a Models window.
