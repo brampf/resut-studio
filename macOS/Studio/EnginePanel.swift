@@ -85,6 +85,7 @@ struct EnginePanel: View {
 
     private var ring: some View {
         ProgressView(value: manager.progress).progressViewStyle(.circular).controlSize(.small)
+            .accessibilityHidden(true)
     }
 
     var body: some View {
@@ -310,12 +311,13 @@ struct EnginePanel: View {
                         }
                         Spacer(minLength: 0)
                         if downloading(row) {
-                            ring.accessibilityLabel(status)
+                            ring
                         } else if row.ready {
                             HStack(spacing: 6) {
                                 if let timing {
                                     Text(timing.time).font(.callout).foregroundStyle(.secondary)
-                                        .help(timing.help).accessibilityLabel(timing.help)
+                                        .help(timing.help)
+                                        .accessibilityLabel("\(timing.time) for 1024 × 1024")
                                 }
                                 if selected { Image(systemName: "checkmark").foregroundStyle(.tint).accessibilityLabel("In use") }
                             }.fixedSize()

@@ -378,6 +378,16 @@ private struct MockCLI {
         defer { interrupt.cancel() }
         try emit(fixture("model-operation-event", "resumed-file-progress"))
         try Data().write(to: partial)
+        if !staged && scenario == "models-cancel-resume" {
+            let deadline = ContinuousClock.now + .seconds(60)
+            while !cancelled.withLock({ $0 }) {
+                guard ContinuousClock.now < deadline else {
+                    return try modelFailure("unavailable", resource: "download_failed", events: true)
+                }
+                usleep(25_000)
+            }
+            return try modelFailure("cancelled", events: true)
+        }
         if !staged {
             for _ in 0..<(scenario == "models-downloading" ? 1_800 : 320) {
                 if cancelled.withLock({ $0 }) { return try modelFailure("cancelled", events: true) }

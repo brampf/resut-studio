@@ -604,3 +604,10 @@ or corpus exposure.
 
 Follow-up implementation used the user’s running-app observations, DESIGN,
 EnginePanel.swift and StudioJourneys.swift. No research handoff or corpus exposure.
+
+### S19 interface test follow-up, 2027-01-01
+
+Implementer/tester at f4cdff6. Inputs were the user’s recording observations,
+project instructions, README, PLAN, DESIGN, prior session record, Studio and
+core sources, mock CLI, download plan fixture, tests and Xcode configuration.
+No research handoff or corpus exposure.

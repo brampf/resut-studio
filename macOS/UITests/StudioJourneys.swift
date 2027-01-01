@@ -222,6 +222,13 @@ final class StudioJourneys: XCTestCase {
         app.descendants(matching: .any)["EnginePanel"].firstMatch
     }
 
+    private func engineToggle(in panel: XCUIElement) throws -> XCUIElement {
+        let toggle = panel.descendants(matching: .any).matching(NSPredicate(
+            format: "label == %@ AND elementType != %d", "Engine", XCUIElement.ElementType.staticText.rawValue
+        )).firstMatch
+        return try control(toggle, in: panel)
+    }
+
     private func showModel(_ name: String) throws {
         let models = modelsPanel
         try control(models.buttons["Show \(name)"], in: models).click()
@@ -576,11 +583,12 @@ final class StudioJourneys: XCTestCase {
         try wait("The larger model fits Large") { self.modelFact("Up to Large (1024 × 1024)").exists }
         capture(models, named: "Model information on a smaller Mac")
         try backToModels()
-        try control(models.switches["Engine"], in: models).click()
+        try engineToggle(in: models).click()
         try wait("The Engine is off") { models.staticTexts["The Engine is off"].exists }
         try showModel("FLUX 3 Image Klein")
         try wait("Stopping the Engine removes the estimates") {
-            !self.modelFact("Up to QHD").exists &&
+            models.staticTexts["FLUX 3 Image Klein"].exists &&
+                !self.modelFact("Up to QHD").exists &&
                 !self.modelFact("Up to Large").exists
         }
     }
@@ -686,14 +694,15 @@ final class StudioJourneys: XCTestCase {
         let download = models.buttons["Download FLUX.2 klein"]
         for live in [false, true] {
             if live {
-                try control(models.switches["Engine"], in: models).click()
+                try engineToggle(in: models).click()
                 try wait("The Engine is on") { models.staticTexts["The Engine is on"].exists }
             }
             try showModel("Z-Image Turbo")
             XCTAssertFalse(models.buttons["Download Z-Image Turbo"].exists)
             XCTAssertTrue(modelFact("4-bit").exists)
             try fileMenu("Z-Image Turbo")
-            XCTAssertTrue(app.menuItems["Remove Z-Image Turbo 4-bit"].isEnabled)
+            let removeTurbo = app.menuItems["Remove Z-Image Turbo 4-bit"]
+            try wait("The private 4-bit version can be removed") { removeTurbo.exists && removeTurbo.isEnabled }
             app.typeKey(.escape, modifierFlags: [])
             try backToModels()
             try showModel("FLUX.2 klein")
@@ -705,18 +714,26 @@ final class StudioJourneys: XCTestCase {
             XCTAssertFalse(modelFact("Can’t be read").exists || modelFact("Refresh to check").exists)
             try fileMenu("FLUX.2 klein")
             let remove = app.menuItems["Remove FLUX.2 klein 8-bit"]
-            XCTAssertTrue(remove.isEnabled)
+            try wait("The private 8-bit version can be removed") { remove.exists && remove.isEnabled && remove.isHittable }
             if live { remove.click() }
             else {
                 app.typeKey(.escape, modifierFlags: [])
                 try backToModels()
             }
         }
+        try wait("Private removal closes the panel and asks for confirmation") {
+            !models.exists && self.panel(containingButton: "Remove").buttons["Remove"].isHittable
+        }
         let panel = panel(containingButton: "Remove")
-        try wait("Private removal asks for confirmation") { panel.buttons["Remove"].isHittable }
+        XCTAssertTrue(staticText(in: panel, containing: "restart it afterward").exists)
         XCTAssertTrue(staticText(in: panel, containing: "Remove the 8-bit version of FLUX.2 klein?").exists)
         panel.buttons["Remove"].click()
-        try wait("The model still needs downloading after cleanup") { !self.modelFact("8-bit").exists && download.exists && download.isEnabled }
+        try wait("The panel reopens on Klein and offers a download after cleanup") {
+            models.buttons["Back to all models"].exists && download.exists && download.isEnabled &&
+                !self.modelFact("8-bit").exists
+        }
+        try backToModels()
+        try wait("The Engine restarted after cleanup") { models.staticTexts["The Engine is on"].exists }
         let log = try String(contentsOf: mockData.appending(path: "commands"), encoding: .utf8)
         XCTAssertTrue(log.contains("model list"))
         XCTAssertTrue(log.contains("capabilities --json"))
@@ -756,7 +773,7 @@ final class StudioJourneys: XCTestCase {
         try wait("Cancelled inventory does not imply a missing model") {
             self.staticText(in: models, containing: "Model check interrupted").exists && !downloadRow.exists
         }
-        try scenario("models-missing")
+        try scenario("models-cancel-resume")
         models.buttons["Refresh Models"].click()
         try showModel("FLUX.2 klein")
         try wait("The completed inventory offers a download") { downloadRow.exists && downloadRow.isEnabled }
@@ -792,14 +809,18 @@ final class StudioJourneys: XCTestCase {
         mainWindow.buttons["Engine and Models"].click()
         try wait("The transfer survives closing the panel") { !models.exists }
         app.typeKey("m", modifierFlags: [.command, .shift])
+        try wait("The panel reopens on the active download") { models.buttons["Back to all models"].exists }
         try control(cancel, in: models).click()
+        let remaining = ByteCountFormatter.string(fromByteCount: 16, countStyle: .file)
         let resume = models.buttons["Resume FLUX.2 klein"]
         try wait("Resume shows the remaining transfer") {
-            resume.exists && resume.isEnabled && resume.isHittable && self.staticText(in: models, containing: "Already downloaded").exists
+            resume.exists && resume.isEnabled && resume.isHittable &&
+                resume.value as? String == remaining && self.modelFact("Already downloaded").exists
         }
         resume.click()
         try wait("The shared version is ready without a private conversion") {
-            self.modelActions("FLUX.2 klein").exists && self.modelActions("FLUX.2 klein").isEnabled &&
+            self.modelFact("Shared Hugging Face cache").exists &&
+                self.modelActions("FLUX.2 klein").exists && self.modelActions("FLUX.2 klein").isEnabled &&
                 !downloadRow.exists && !resume.exists && !self.files.fileExists(atPath: store.appending(path: "partial").path)
         }
         XCTAssertFalse(files.fileExists(atPath: store.appending(path: "installed").path))
