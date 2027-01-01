@@ -6,7 +6,7 @@ final class ContractTests: XCTestCase {
     func testStudioMarketingVersion() throws {
         let products = Bundle(for: ContractTests.self).bundleURL.deletingLastPathComponent()
         let studio = try XCTUnwrap(Bundle(url: products.appending(path: "Resut Studio.app")))
-        XCTAssertEqual(studio.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String, "0.5.0")
+        XCTAssertEqual(studio.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String, "0.7.0")
     }
 
     func testElapsedTimeAcrossMinutesAndHours() {
