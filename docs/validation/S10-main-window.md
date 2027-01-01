@@ -125,7 +125,7 @@ loading took 16 s with FLUX.2 klein and 30 s with Z-Image Turbo. These
 are single-run observations.
 
 The reviewer supplied these rounded installed conversion sizes from the
-[S9 live run](../../PLAN.md#s9--model-manager). The Models rows show them
+[S9 live run](https://github.com/brampf/resut-studio/blob/6b05d4cc497a4242d3d7e9780c382518b9684e1a/PLAN.md#s9--model-manager). The Models rows show them
 as approximate values. Installation confirmation shows the byte count in
 the current Engine check.
 

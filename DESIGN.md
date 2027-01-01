@@ -239,7 +239,7 @@ reported step total, and Technical Details shows the recorded model
 and steps. Recalling a base history entry requires the base revision.
 Hide **Memory while loading** in Details when the measured value is zero.
 Keep the exact measurement in Technical Details.
-[S17 DEBUG review scenes](PLAN.md#s17-debug-review-scenes)
+[S17 DEBUG review scenes](https://github.com/brampf/resut-studio/blob/6b05d4cc497a4242d3d7e9780c382518b9684e1a/PLAN.md#s17-debug-review-scenes)
 
 ## S19 Engine and models panel
 

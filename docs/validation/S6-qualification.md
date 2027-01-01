@@ -1,7 +1,7 @@
 # S6 qualification
 
 Studio is a source-only release. The candidate and reviewer are named in
-[PLAN.md](../../PLAN.md#s6--qualification-and-source-release-g9-g10).
+[PLAN.md](https://github.com/brampf/resut-studio/blob/6b05d4cc497a4242d3d7e9780c382518b9684e1a/PLAN.md#s6--qualification-and-source-release-g9-g10).
 
 ## Checks run
 
@@ -98,7 +98,7 @@ from source and are not byte-identical across directories.
 | Mac mini M5 Pro, 64 GB, macOS 27.3 | [Final review result](#final-review-result): core, UI and real-Engine checks with FLUX.2 Klein 4B and Z-Image-Turbo in BF16, Standard and Minimal Engine builds, and a second account. | VoiceOver listening and system accessibility settings. |
 | Mac mini M5 Pro, 64 GB, macOS 27.2.1 | S2 generated both models with BF16. [S2 GPU evidence](S2-generation-client.md#gpu-core). | S6 candidate runtime. |
 | macOS 27.0, other macOS 27 builds and earlier Apple Silicon chips | Deployment target is 27.0. | Physical support unverified. Hosted macOS 27 is documented by GitHub and has no run result. |
-| Other configurations | FLUX.2 Klein 4B in U8 and U4 on the reference Mac, in the [S9 review](../../PLAN.md#s9--model-manager). | Z-Image-Turbo in U8 and U4, and Observable and Research Engines, remain unverified for Studio. Intel and macOS earlier than 27 are outside the build target. |
+| Other configurations | FLUX.2 Klein 4B in U8 and U4 on the reference Mac, in the [S9 review](https://github.com/brampf/resut-studio/blob/6b05d4cc497a4242d3d7e9780c382518b9684e1a/PLAN.md#s9--model-manager). | Z-Image-Turbo in U8 and U4, and Observable and Research Engines, remain unverified for Studio. Intel and macOS earlier than 27 are outside the build target. |
 
 S10 replaces the main window, Models and Settings. The runtime evidence above
 covers the earlier layouts. Updated journeys and the six eye variants are
@@ -218,7 +218,7 @@ checked with ImageIO metadata extraction and binary string searches.
   which is a device identifier. The screenshots in the current tree were converted
   to sRGB and stripped of profile and Exif metadata. On 2026-12-18, with the
   user's approval, their earlier versions were replaced in the branch history as
-  well. Commit IDs in this repository's documents refer to the rewritten history.
+  well. Commit IDs in this repository's documents refer to the current history.
 - The release tree contains no weight files, standalone Engine binaries,
   external source submodules or package lockfiles. Checked the current asset
   and dependency list against the source tree, build project and linked

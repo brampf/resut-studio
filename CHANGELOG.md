@@ -4,6 +4,7 @@
 
 [Release notes](docs/validation/0.7.0-release-notes.md) · Source only.
 
+- Shorten the plan and the session log. Lasting decisions moved to ADR 0012. The full versions stay in the Git history.
 - The README shows what Studio looks like and how to get started. The manual
   moved to [its own pages](docs/README.md).
 - The toolbar eye shows Engine status and download progress. Open it to

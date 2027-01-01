@@ -122,7 +122,7 @@ Studio owns app preferences. It consumes only public CLI outputs and artifacts f
 
 Repository `brampf/resut-studio`. Public application `Resut Studio.app` and bundle ID `de.brampf.resut.studio`. The name and icon are decided *(user, 2026-12-18)*. The icon is a closed eyelid in layered paper with lashes, drop and spiral after the Eye of Horus, following the project’s dream-related Egyptian naming theme. No formal trademark clearance was made.
 
-The bundle identifier prefix is `de.brampf.resut`. GitHub owner is `brampf` and this repository stays private until the user decides otherwise. Do not register names or publish releases without authorization. Initial product version is `0.1.0`, tagged `v0.1.0`. The document revision is independent of the product version. Internal implementation names may remain descriptive; the app and its interfaces use the product names in this section.
+The bundle identifier prefix is `de.brampf.resut`. GitHub owner is `brampf`. This repository is public since 1 January 2027 (user decision). Do not register names or publish releases without authorization. Initial product version is `0.1.0`, tagged `v0.1.0`. The document revision is independent of the product version. Internal implementation names may remain descriptive; the app and its interfaces use the product names in this section.
 
 ```text
 resut-studio/
@@ -211,7 +211,7 @@ These are deliberately deferred technical design choices, not unresolved product
 
 | ID | Decision / risk | Default or resolution |
 |---|---|---|
-| OD-01 | Identity and remaining release decisions | Resut and `brampf` are confirmed; `brampf/resut-studio` stays private until the user decides otherwise. Bundle identifier prefix `de.brampf.resut` and Studio app bundle ID `de.brampf.resut.studio` are confirmed. Final icon and legal name review remain open. |
+| OD-01 | Identity and remaining release decisions | Resut and `brampf` are confirmed; `brampf/resut-studio` is public since 2027-01-01. Bundle identifier prefix `de.brampf.resut` and Studio app bundle ID `de.brampf.resut.studio` are confirmed. Final icon and legal name review remain open. |
 | OD-02 | Supported macOS minimum and Apple Silicon coverage | G9/G10 physical validation; pin compatible dependencies and distinguish app compatibility from CLI availability. macOS 27 is the derived initial development target. |
 | OD-06 | CLI response compatibility, artifact paths and app timeout behavior | G4 fixtures; mapping to app state and error handling uses documented public CLI contracts. |
 | OD-11 | Clean-room legal adequacy, patents, dependency and asset redistribution | Review during provenance setup and G9; do not certify legal immunity. |
