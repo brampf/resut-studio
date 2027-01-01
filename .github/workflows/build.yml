@@ -15,7 +15,10 @@ jobs:
     # macOS runners are free for public repositories only. While this repository is
     # private the jobs are skipped, and the same checks run on the reference Mac.
     if: ${{ !github.event.repository.private }}
+    # This image offers Xcode 27.3 next to an older default.
     runs-on: xcode-27
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_27.3.app/Contents/Developer
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
