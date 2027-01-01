@@ -61,8 +61,8 @@ build the app with Xcode. There is no app download, updater or signing key.
 | S15 | Qwen-Image-2.1 and Engine 0.4 compatibility | S14, Engine revision 1 | `done` (2026-12-29) |
 | S16 | Full models only | S15 | `done` (2026-12-29) |
 | S17 | Qwen-Image-2.1 Turbo | S16, Engine T1 and P7 | `done` (2026-12-29) |
-| S18 | Engine 0.7 (native Swift) compatibility | S17, Engine SW7 | `review` (2027-01-01: core tests passed; engine journey, five cached models with Engine `585a329` and all 19 interface tests passed; VoiceOver listening not run) |
-| S19 | Engine and models panel, one-page Settings | S18, [DESIGN.md](DESIGN.md#s19-engine-and-models-panel) | `review` (2027-01-01: candidate `302e1d1`; core tests and all 20 interface tests passed there; engine journey and five cached models with Engine `585a329` passed at `064b8c1`; VoiceOver listening not run) |
+| S18 | Engine 0.7 (native Swift) compatibility | S17, Engine SW7 | `done` (merged 2027-01-01: core tests passed; engine journey, five cached models with Engine `585a329` and all 19 interface tests passed; VoiceOver listening not run) |
+| S19 | Engine and models panel, one-page Settings | S18, [DESIGN.md](DESIGN.md#s19-engine-and-models-panel) | `done` (merged 2027-01-01: candidate `302e1d1`; core tests and all 20 interface tests passed there; engine journey and five cached models with Engine `585a329` passed at `064b8c1`; VoiceOver listening not run) |
 
 Each milestone is implemented by a Codex **implementation** session on its own branch
 and closed by a Claude review before merge (AGENTS.md). The implementer makes the
