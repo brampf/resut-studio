@@ -246,9 +246,10 @@ Hide **Memory while loading** in Details when the measured value is zero.
 Keep the exact measurement in Technical Details.
 [S17 DEBUG review scenes](PLAN.md#s17-debug-review-scenes)
 
-## S19 Engine and models panel (draft, not selected)
+## S19 Engine and models panel
 
-**Status:** proposal of 2027-01-01, waiting for the user's decision. Demo:
+**Status:** selected by the user on 2027-01-01. It replaces the Models window, the
+Settings tabs and the toolbar of the earlier sections where they differ. Demo:
 [design/manage/index.html](design/manage/index.html), scenes with
 `?scene=panel|closed|off|detail|missing|terms|downloading|attention|empty|settings`,
 `&theme=dark` and `&frame=small`. The demo's pictures, sizes and counts are samples.
@@ -282,4 +283,4 @@ switch inside it, `Toggle` with the switch style, existing sheets and alerts. To
 in the app: the popover with a confirmation or file dialog on top, reopening on the
 same page during a download, VoiceOver order, and focus on return.
 
-**Needs a changed requirement:** UI-014 asks for a Models window.
+UI-014 in the requirements records the change.
