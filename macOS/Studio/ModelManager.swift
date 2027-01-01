@@ -52,9 +52,8 @@ final class ModelManager {
     private(set) var storeSpace: ModelVolumeSpace?
     private(set) var cacheSpace: ModelVolumeSpace?
     private(set) var inventoryCheck = ModelInventoryCheck.idle
+    private(set) var checks = ModelInventoryCheck.Session()
     var checkingStore: Bool { inventoryCheck.isRunning }
-    private(set) var inventoryProgress: Double?
-    private(set) var planProgress: Double?
     private(set) var inventoryError: String?
     private(set) var cacheError: String?
     private(set) var refreshing = false
@@ -114,11 +113,11 @@ final class ModelManager {
         guard inventoryTask == nil, let client = studio.client else { return }
         inventoryRevision += 1
         let current = inventoryRevision
+        let delay = checks.begin()
         inventoryCheck.begin()
-        inventoryProgress = nil
         inventoryError = nil
         let reveal = Task { [weak self] in
-            do { try await Task.sleep(for: ModelInventoryCheck.revealDelay) }
+            do { try await Task.sleep(for: delay) }
             catch { return }
             guard let self, current == inventoryRevision else { return }
             inventoryCheck.reveal()
@@ -126,11 +125,8 @@ final class ModelManager {
         inventoryTask = Task { [weak self] in
             defer { reveal.cancel() }
             do {
-                let inventory = try await client.modelInventory { [weak self] event in
-                    await self?.receiveInventory(event, revision: current)
-                }
+                let inventory = try await client.modelInventory()
                 guard let self, current == inventoryRevision, !Task.isCancelled else { return }
-                inventoryProgress = nil
                 studio.applyInventory(inventory)
                 finishStoreCheck(succeeded: true)
             } catch {
@@ -162,11 +158,6 @@ final class ModelManager {
     private func finishStoreCheck(succeeded: Bool) {
         inventoryTask = nil
         inventoryCheck.finish(succeeded: succeeded)
-        inventoryProgress = nil
-    }
-
-    private func receiveInventory(_ event: ModelOperationEvent.Event, revision: Int) {
-        if revision == inventoryRevision { inventoryProgress = Self.fraction(event) }
     }
 
     // Activation only needs Engine inventory. Recount repositories when
@@ -238,14 +229,11 @@ final class ModelManager {
         let input = source.trimmingCharacters(in: .whitespacesAndNewlines)
         invalidatePlan()
         planning = true
-        planProgress = nil
         let cancellation = ModelTransferCancellation()
         checkCancellation = cancellation
-        defer { planning = false; checkCancellation = nil; planProgress = nil }
+        defer { planning = false; checkCancellation = nil }
         do {
-            let prepared = try await client.modelDownloadPlan(source: input, cancellation: cancellation) { [weak self] event in
-                await self?.receivePlan(event)
-            }
+            let prepared = try await client.modelDownloadPlan(source: input, cancellation: cancellation)
             // Files may have arrived after the panel opened. Recheck a local
             // BF16 plan before offering to finish an interrupted download.
             if !cancellation.isRequested, prepared.transferBytes == 0,
@@ -272,13 +260,6 @@ final class ModelManager {
     func cancelPlanCheck() {
         checkCancellation?.interrupt()
         if planning && checkingStore { cancelStoreCheck() }
-    }
-
-    private func receivePlan(_ event: ModelOperationEvent.Event) { planProgress = Self.fraction(event) }
-
-    private static func fraction(_ event: ModelOperationEvent.Event) -> Double? {
-        guard let done = event.completedBytes, let total = event.totalBytes, total > 0 else { return nil }
-        return Double(done) / Double(total)
     }
 
     func begin(_ change: Change, using studio: StudioModel, consent: Bool = false, resolvingStop: Bool = false) {
@@ -316,6 +297,7 @@ final class ModelManager {
 
     func cancel() {
         guard let cancellation else { return }
+        progress = nil
         activity = "Cancelling…"
         cancellation.interrupt()
     }
@@ -396,6 +378,7 @@ final class ModelManager {
             }
         }
 
+        progress = nil
         if restart {
             activity = "Restarting the Engine…"
             do { studio.setMaintenanceStatus(try await client.start()) }
@@ -405,6 +388,7 @@ final class ModelManager {
                 errorDetail = error.localizedDescription
             }
         }
+        activity = nil
         await refresh(using: studio)
         if case .remove(let removed, _) = change, removedFiles {
             let verified = inventoryCheck == .idle ? inventory?.first { $0.id == removed.id } : nil
@@ -416,9 +400,7 @@ final class ModelManager {
 
     private func receive(_ event: ModelOperationEvent.Event) {
         guard cancellation?.isRequested == false else { return }
-        activity = event.phase?.label ?? "Working…"
-        if event.phase == .download, let transferred = transferProgress?.total, transferred > 0 {
-            let bytes = transferProgress?.update(event) ?? 0
+        if let bytes = transferProgress?.update(event), let transferred = transferProgress?.total {
             let done = ModelStorageText.bytes(bytes)
             let total = ModelStorageText.bytes(transferred)
             let parts = done.split(separator: " ")
@@ -426,7 +408,8 @@ final class ModelManager {
             activity = "\(count) of \(total)"
             progress = Double(bytes) / Double(transferred)
         } else {
-            progress = Self.fraction(event)
+            activity = event.phase?.label ?? "Working…"
+            progress = nil
         }
     }
 

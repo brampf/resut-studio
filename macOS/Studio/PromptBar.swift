@@ -4,7 +4,9 @@ import SwiftUI
 
 struct PromptBar: View {
     @Bindable var studio: StudioModel
+    @Environment(\.openSettings) private var openSettings
     @FocusState private var focused: Bool
+    @ScaledMetric(relativeTo: .caption) private var compactCountWidth = 100
 
     var body: some View {
         VStack(spacing: 8) {
@@ -22,12 +24,6 @@ struct PromptBar: View {
                             if studio.canCreate { Task { await studio.generate() } }
                         }
                     }
-                if let hint = studio.selectedModel?.promptHint, !studio.generating {
-                    Text(hint).font(.caption).foregroundStyle(.secondary)
-                        .help(studio.selectedModel?.maxPromptTokens.map {
-                            "Up to \($0.formatted()) tokens including formatting. Longer prompts take more time."
-                        } ?? "Longer prompts take more time.")
-                }
                 ViewThatFits(in: .horizontal) {
                     controls(inline: true)
                     VStack(alignment: .leading, spacing: 5) {
@@ -51,10 +47,12 @@ struct PromptBar: View {
                     Text(notice).font(.callout.weight(.medium))
                 }
                 if studio.models.inventoryCheck == .checking &&
-                    (studio.initialModelCheck != .checking || studio.image != nil || studio.selectedHistory != nil) {
+                    (studio.showingCreation || studio.image != nil || studio.selectedHistory != nil) {
                     HStack {
-                        ProgressView(value: studio.models.inventoryProgress) { Text("Checking your models…") }
-                        Button("Cancel Model Check") { studio.models.cancelStoreCheck() }
+                        ModelProgress()
+                        Text("Checking your models…")
+                        Button("Cancel") { studio.models.cancelStoreCheck() }
+                            .accessibilityLabel("Cancel model check")
                     }
                     .controlSize(.small)
                 }
@@ -96,12 +94,25 @@ struct PromptBar: View {
     }
 
     private func controls(inline: Bool) -> some View {
-        HStack(spacing: 8) {
+        let request = studio.promptRequest
+        let counting = studio.promptCounter.canCount(request)
+        let reserveCount = counting && studio.selectedModel?.isQwen == true
+        return HStack(spacing: 8) {
             modelMenu
             sizeButton
             optionsButton
             if inline { terms.fixedSize() }
-            Spacer(minLength: 0)
+            // Let the terms wrap before the first count arrives, including room for the warning icon.
+            Spacer(minLength: reserveCount ? compactCountWidth : 0)
+                .overlay(alignment: .trailing) {
+                    if counting, let count = studio.promptCounter.display(for: request) {
+                        ViewThatFits(in: .horizontal) {
+                            tokenCaption(count, compact: false)
+                            tokenCaption(count, compact: true)
+                            if !reserveCount { Color.clear.frame(width: 0, height: 0).accessibilityHidden(true) }
+                        }
+                    }
+                }
             if studio.generating {
                 Button(studio.cancelling ? "Cancelling…" : "Cancel") { Task { await studio.cancel() } }
                     .disabled(!studio.canCancel)
@@ -114,6 +125,19 @@ struct PromptBar: View {
             }
         }
         .controlSize(.small)
+    }
+
+    private func tokenCaption(_ count: PromptCount, compact: Bool) -> some View {
+        HStack(spacing: 3) {
+            if count.exceeded { Image(systemName: "exclamationmark.triangle.fill") }
+            Text(count.caption(compact: compact))
+        }
+        .font(.caption).monospacedDigit().fixedSize()
+        .foregroundStyle(count.exceeded ? Color.orange : Color.secondary)
+        .help(count.help)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(count.caption())
+        .accessibilityHint(count.help)
     }
 
     @ViewBuilder
@@ -142,7 +166,7 @@ struct PromptBar: View {
                 } else if validation == nil, let retry = studio.retryAction {
                     Button("Try Again") { Task { await retry() } }.disabled(studio.busy)
                 } else if validation == nil, case .engineSettings = studio.issueAction {
-                    Button("Engine Settings…") { studio.panelOpen = true }
+                    Button("Choose Engine…") { openSettings() }
                 } else if validation == nil, case .smallerImage(let width, let height) = studio.issueAction,
                           studio.imageSelection.historyID == nil, let smaller = smallerSize(width, height) {
                     Button {

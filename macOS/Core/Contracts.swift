@@ -38,7 +38,7 @@ enum Wire {
     }
 }
 
-public struct BuildIdentity: Codable, Sendable {
+public struct BuildIdentity: Codable, Equatable, Sendable {
     public let engineVersion: String
     public let gitCommit: String
     public let dirty: Bool
@@ -156,11 +156,6 @@ public struct ModelCapability: Codable, Identifiable, Sendable {
     public var highlights: String { catalog.highlights }
     public var fixedSteps: Int? { steps.flatMap { $0.min == $0.max ? $0.min : nil } }
     public var isQwen: Bool { catalog.information?.isQwen == true }
-
-    public var promptHint: String? {
-        guard model.lowercased() == CatalogModel.flux3 else { return nil }
-        return "Describe the full scene, including where things are, the lighting and any text in quotes."
-    }
 
     public static func whileStopped(_ model: StoreModel) -> Self {
         let rows = model.installedPrecisions ?? []

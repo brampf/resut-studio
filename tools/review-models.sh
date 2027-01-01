@@ -7,14 +7,15 @@ appearance=${2:-light}
 frame=${3:-default}
 case "$scene" in
   models-qwen|models-qwen-stopped|models-qwen-missing|models-qwen-incomplete|models-qwen-link|\
-  qwen-size|qwen-invalid|qwen-options|qwen-picker|qwen-slow|\
+  qwen-size|qwen-invalid|qwen-options|qwen-picker|qwen-slow|qwen-details|flux-details|\
   models-qwen-turbo|models-qwen-turbo-stopped|models-qwen-turbo-missing|models-qwen-turbo-link|\
   qwen-turbo-size|qwen-turbo-invalid|qwen-turbo-options|qwen-turbo-picker|qwen-turbo-slow|qwen-turbo-result|qwen-history|\
   models-info|models-info-stopped|models-info-small|models-info-menu|\
   models-cache|models-missing|models-terms|models-link|models-incomplete|models-conflict|\
-  models-repair-plan|models-unreadable|models-checking|models-verifying|\
+  models-repair-plan|models-unreadable|models-checking|models-verifying|engine-missing|\
   models-owned|models-mixed|models-packed|models-leftovers|models-plan|models-downloading|\
   models-resume|models-legacy|models-legacy-main|models-loading|models-unloading|models-trash|models-remove|disappearing|flux3-picker|\
+  prompt-count|prompt-ignored|prompt-refused|settings-build|settings-different|\
   full-model-picker|history-reduced|long-prompt|panel|panel-off|panel-detail|settings|panel-attention) ;;
   *) echo "Unknown review scene" >&2; exit 2 ;;
 esac
@@ -30,11 +31,15 @@ test -x "$app" && test -x "$products/ResutStudioMockCLI" || {
 profile="$(mktemp -d "$PWD/build/models-review.XXXXXX")"
 mkdir -p "$profile/data" "$profile/mock-engine" "$profile/hub" "$profile/store"
 cp -R tests/fixtures/engine/v1/fixtures "$profile/data/fixtures"
-cp "$products/ResutStudioMockCLI" "$profile/mock-engine/resut"
-cp "$profile/mock-engine/resut" "$profile/mock-engine/resutd"
-: > "$profile/mock-engine/mlx.metallib"
+if [ "$scene" != engine-missing ]; then
+  cp "$products/ResutStudioMockCLI" "$profile/mock-engine/resut"
+  cp "$profile/mock-engine/resut" "$profile/mock-engine/resutd"
+  : > "$profile/mock-engine/mlx.metallib"
+fi
 case "$scene" in
-  panel*|settings)
+  prompt-*) printf '%s\n' models-cache > "$profile/data/scenario" ;;
+  panel*|settings*)
+    if [ "$scene" = settings-different ]; then : > "$profile/data/different-build"; fi
     printf '%s\n' models-qwen-turbo-panel > "$profile/data/scenario"
     for component in Metal Models Engine Contracts; do
       mkdir -p "$profile/mock-engine/Resut_Resut$component.bundle"
@@ -56,12 +61,13 @@ case "$scene" in
 JSON
     ;;
   full-model-picker|history-reduced) printf '%s\n' models-mixed > "$profile/data/scenario" ;;
-  qwen-history) printf '%s\n' qwen-turbo-ready > "$profile/data/scenario" ;;
+  qwen-details|flux-details) printf '%s\n' qwen-details > "$profile/data/scenario" ;;
+  qwen-history|qwen-turbo-result) printf '%s\n' qwen-turbo-ready > "$profile/data/scenario" ;;
   *) printf '%s\n' "$scene" > "$profile/data/scenario" ;;
 esac
-if [ "$scene" = long-prompt ]; then
-  sips -s format png design/ui/samples/fox-2.jpg --out "$profile/data/review.png" >/dev/null
-fi
+case "$scene" in long-prompt|qwen-turbo-result|qwen-details|flux-details)
+  sips -s format png design/ui/samples/fox-2.jpg --out "$profile/data/review.png" >/dev/null ;;
+esac
 if [ "$scene" = history-reduced ]; then
   cat > "$profile/prompt-history.json" <<'JSON'
 {

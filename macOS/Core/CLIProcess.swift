@@ -46,7 +46,7 @@ public enum EngineFailure: LocalizedError, Sendable {
         case .missingCLI:
             "Studio needs the Resut Engine."
         case .missingExecutable:
-            "The selected file is missing. If the build moved or was deleted, rebuild the Engine or choose another resut file."
+            "Studio can’t find the Engine. It was moved or deleted. Choose it again, or build it anew."
         case .notExecutable:
             "The selected item isn’t an executable file. Choose the resut file from a complete Engine build."
         case .wrongCLI:
@@ -238,7 +238,7 @@ struct CLIProcess: Sendable {
 
     let executable: URL
     let environment: [String: String]
-    private let stamp: ExecutableStamp
+    let stamp: ExecutableStamp
 
     init(executable: URL, environment: [String: String]) throws {
         self.executable = executable
@@ -250,14 +250,14 @@ struct CLIProcess: Sendable {
         guard try ExecutableStamp(executable) == stamp else { throw EngineFailure.buildChanged }
     }
 
-    func run(_ arguments: [String], jsonl: Bool = false, limit: Int,
+    func run(_ arguments: [String], input: Data? = nil, jsonl: Bool = false, limit: Int,
              timeout: TimeInterval?, interrupt: ModelTransferCancellation? = nil) -> AsyncThrowingStream<Output, Error> {
         AsyncThrowingStream { continuation in
             let child = OSAllocatedUnfairLock(initialState: Child())
             continuation.onTermination = { _ in child.withLock { $0.terminate() } }
             DispatchQueue.global(qos: .userInitiated).async {
                 do {
-                    try execute(arguments, jsonl: jsonl, limit: limit,
+                    try execute(arguments, input: input, jsonl: jsonl, limit: limit,
                                 timeout: timeout, interrupt: interrupt, child: child, continuation: continuation)
                 } catch {
                     continuation.finish(throwing: error)
@@ -277,7 +277,7 @@ struct CLIProcess: Sendable {
         }
     }
 
-    private func execute(_ arguments: [String], jsonl: Bool, limit: Int, timeout: TimeInterval?,
+    private func execute(_ arguments: [String], input: Data?, jsonl: Bool, limit: Int, timeout: TimeInterval?,
                          interrupt: ModelTransferCancellation?,
                          child: OSAllocatedUnfairLock<Child>,
                          continuation: AsyncThrowingStream<Output, Error>.Continuation) throws {
@@ -286,7 +286,16 @@ struct CLIProcess: Sendable {
         process.executableURL = executable
         process.arguments = arguments
         process.environment = environment
-        process.standardInput = FileHandle.nullDevice
+        let stdin = input.map { _ in Pipe() }
+        if let stdin {
+            // An older CLI may exit without reading a single byte.
+            guard fcntl(stdin.fileHandleForWriting.fileDescriptor, F_SETNOSIGPIPE, 1) == 0 else {
+                throw EngineFailure.unavailable("Could not open the Engine input.")
+            }
+            process.standardInput = stdin
+        } else {
+            process.standardInput = FileHandle.nullDevice
+        }
         process.standardOutput = pipe
         process.standardError = FileHandle.nullDevice
 
@@ -319,6 +328,12 @@ struct CLIProcess: Sendable {
             interrupt?.detach()
         }
 
+        var inputError: Error?
+        if let input, let writer = stdin?.fileHandleForWriting {
+            defer { try? writer.close() }
+            // Read the exit status even if an unsupported command closes stdin early.
+            do { try writer.write(contentsOf: input) } catch { inputError = error }
+        }
         var pending = Data()
         var descriptor = pollfd(fd: pipe.fileHandleForReading.fileDescriptor, events: Int16(POLLIN), revents: 0)
         // availableData returns after a pipe write. A fixed-length read can hold
@@ -347,6 +362,7 @@ struct CLIProcess: Sendable {
         }
         process.waitUntilExit()
         if child.withLock({ $0.timedOut }) { throw EngineFailure.timeout }
+        if process.terminationStatus == 0, let inputError { throw inputError }
         if jsonl {
             guard pending.isEmpty else { throw EngineFailure.protocolError("Truncated Engine JSONL line.") }
         } else {

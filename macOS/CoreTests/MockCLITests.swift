@@ -9,6 +9,251 @@ final class MockCLITests: XCTestCase {
         CatalogModel(model: "Tongyi-MAI/Z-Image-Turbo", revision: "f332072aa78be7aecdf3ee76d5c247082da564a6")
     ]
 
+    @MainActor
+    func testPromptCountUsesOnlyStdinAndOnlyCurrentRefusalsBlock() async throws {
+        let harness = try Harness("models-cache")
+        defer { harness.remove() }
+        let models = try await harness.client.models()
+        let flux = try XCTUnwrap(models.first { $0.model == CatalogModel.flux3 }).catalog
+        let counter = PromptCounter()
+        func request(_ model: CatalogModel, _ text: String) -> PromptCounter.Request {
+            .init(client: harness.client, service: nil, model: model, prompt: text)
+        }
+
+        try Data().write(to: harness.data.appending(path: "record-commands"))
+        let long = String(repeating: "🌊 tide\n", count: 4500)
+        let refused = request(flux, long)
+        await counter.update(refused)
+        XCTAssertEqual(counter.display?.tokens, 9000)
+        XCTAssertNotNil(counter.blocker(for: refused))
+        let log = try String(contentsOf: harness.data.appending(path: "commands"), encoding: .utf8)
+        XCTAssertEqual(log, "prompt count --model \(flux.model) --revision \(flux.revision) --json\n")
+        let edited = request(flux, "short")
+        let ignored = request(legacyModels[0], long)
+        XCTAssertEqual(counter.display(for: edited)?.tokens, 9000)
+        XCTAssertNil(counter.display(for: ignored))
+        XCTAssertNil(counter.blocker(for: edited))
+        XCTAssertNil(counter.blocker(for: ignored))
+        XCTAssertNil(counter.limit(for: ignored))
+        let pending = Task { await counter.update(edited) }
+        await Task.yield()
+        XCTAssertEqual(counter.display?.tokens, 9000)
+        pending.cancel()
+        await pending.value
+        await counter.update(ignored)
+        XCTAssertEqual(counter.display?.overLimit, .ignored)
+        XCTAssertNil(counter.blocker(for: ignored))
+        XCTAssertEqual(counter.limit(for: edited)?.maxTokens, 8178)
+        await counter.update(nil)
+        XCTAssertNil(counter.display)
+        XCTAssertNil(counter.blocker(for: refused))
+    }
+
+    @MainActor
+    func testPromptCountRetriesOnceAndKeepsThePreviousCountUntilAnswered() async throws {
+        let harness = try Harness()
+        defer { harness.remove() }
+        let counter = PromptCounter()
+        let model = legacyModels[0]
+        await counter.update(.init(client: harness.client, service: nil, model: model, prompt: "one"))
+        try harness.scenario("prompt-missing")
+        try Data().write(to: harness.data.appending(path: "record-commands"))
+        var delays: [Duration] = []
+        counter.sleep = { [weak counter] delay in
+            delays.append(delay)
+            XCTAssertEqual(counter?.display?.tokens, 1)
+            if delay == .seconds(2) { try harness.scenario("default") }
+        }
+        await counter.update(.init(client: harness.client, service: nil, model: model, prompt: "two words"))
+        XCTAssertEqual(delays, [.milliseconds(300), .seconds(2)])
+        XCTAssertEqual(try harness.promptCalls(), 2)
+        XCTAssertEqual(counter.display?.tokens, 2)
+    }
+
+    @MainActor
+    func testPromptCountStopsAfterThreeFailures() async throws {
+        let harness = try Harness("prompt-missing")
+        defer { harness.remove() }
+        try Data().write(to: harness.data.appending(path: "record-commands"))
+        let counter = PromptCounter()
+        var delays: [Duration] = []
+        counter.sleep = { delays.append($0) }
+        let request = PromptCounter.Request(client: harness.client, service: nil, model: legacyModels[0], prompt: "one")
+        await counter.update(request)
+        XCTAssertEqual(delays, [.milliseconds(300), .seconds(2), .seconds(5)])
+        XCTAssertEqual(try harness.promptCalls(), 3)
+        XCTAssertNil(counter.display)
+        XCTAssertTrue(counter.canCount(request))
+    }
+
+    @MainActor
+    func testChangingModelWhileWaitingStopsTheOldPromptRetry() async throws {
+        let harness = try Harness()
+        defer { harness.remove() }
+        let counter = PromptCounter()
+        let first = legacyModels[0]
+        await counter.update(.init(client: harness.client, service: nil, model: first, prompt: "one"))
+        try harness.scenario("prompt-missing")
+        try Data().write(to: harness.data.appending(path: "record-commands"))
+        let next = PromptCounter.Request(client: harness.client, service: nil, model: legacyModels[1], prompt: "new model")
+        counter.sleep = { [weak counter] delay in
+            guard delay == .seconds(2), let counter else { return }
+            try harness.scenario("default")
+            counter.sleep = { [weak counter] _ in XCTAssertNil(counter?.display) }
+            await counter.update(next)
+        }
+        await counter.update(.init(client: harness.client, service: nil, model: first, prompt: "edited"))
+        XCTAssertEqual(try harness.promptCalls(), 2)
+        XCTAssertEqual(counter.display?.tokens, 2)
+        XCTAssertEqual(counter.display?.model, next.model.model)
+    }
+
+    @MainActor
+    func testCancellingPromptDuringRetryDelayStopsAfterOneCall() async throws {
+        let harness = try Harness("prompt-missing")
+        defer { harness.remove() }
+        try Data().write(to: harness.data.appending(path: "record-commands"))
+        let counter = PromptCounter()
+        let request = PromptCounter.Request(client: harness.client, service: nil, model: legacyModels[0], prompt: "one")
+        let task = Task { await counter.update(request) }
+        counter.sleep = { delay in
+            if delay == .seconds(2) { task.cancel() }
+        }
+        await task.value
+        XCTAssertTrue(task.isCancelled)
+        XCTAssertEqual(try harness.promptCalls(), 1)
+        XCTAssertNil(counter.display)
+    }
+
+    @MainActor
+    func testStructuredUnknownPromptCommandIsCalledOnlyOnce() async throws {
+        let old = try Harness("prompt-old")
+        defer { old.remove() }
+        try Data().write(to: old.data.appending(path: "record-commands"))
+        let counter = PromptCounter()
+        counter.sleep = { XCTAssertEqual($0, .milliseconds(300)) }
+        for text in ["one", "two"] {
+            await counter.update(.init(client: old.client, service: nil, model: legacyModels[0], prompt: text))
+        }
+        XCTAssertEqual(try old.promptCalls(), 1)
+    }
+
+    @MainActor
+    func testUnknownPromptCommandIsRememberedOnlyForThatExecutable() async throws {
+        let old = try Harness("prompt-usage")
+        defer { old.remove() }
+        let current = try Harness("prompt-missing")
+        defer { current.remove() }
+        let counter = PromptCounter()
+        counter.sleep = { _ in }
+        let model = legacyModels[0]
+        try Data().write(to: old.data.appending(path: "record-commands"))
+        let first = PromptCounter.Request(client: old.client, service: nil, model: model, prompt: String(repeating: "🌊", count: 60000))
+        XCTAssertFalse(counter.canCount(nil))
+        XCTAssertTrue(counter.canCount(first))
+        await counter.update(first)
+        XCTAssertFalse(counter.canCount(first))
+        await counter.update(.init(client: old.client, service: nil, model: legacyModels[1], prompt: "new"))
+        let log = try String(contentsOf: old.data.appending(path: "commands"), encoding: .utf8)
+        XCTAssertEqual(log.components(separatedBy: "prompt count").count, 2)
+        XCTAssertNil(counter.display)
+        let request = PromptCounter.Request(client: current.client, service: nil, model: model, prompt: "new")
+        XCTAssertTrue(counter.canCount(request))
+        await counter.update(request)
+        XCTAssertNil(counter.display)
+        XCTAssertTrue(counter.canCount(request))
+        try current.scenario("prompt-wrong")
+        await counter.update(request)
+        XCTAssertNil(counter.display)
+        try current.scenario("prompt-size")
+        await counter.update(request)
+        XCTAssertNil(counter.display)
+        try current.scenario("default")
+        await counter.update(request)
+        XCTAssertEqual(counter.display?.tokens, 1)
+        XCTAssertNil(counter.limit(for: .init(client: old.client, service: nil, model: model, prompt: "")))
+    }
+
+    func testPromptTimeoutWhileWritingLargeInputLeavesTheCLIUsable() async throws {
+        let harness = try Harness("prompt-timeout")
+        defer { harness.remove() }
+        let model = legacyModels[0]
+        let start = ContinuousClock.now
+        do {
+            _ = try await harness.client.promptCount(Data(repeating: 65, count: 196_608), model: model)
+            XCTFail("Expected a timeout")
+        } catch EngineFailure.timeout {}
+        XCTAssertGreaterThanOrEqual(ContinuousClock.now - start, .seconds(10))
+        try harness.scenario("default")
+        let answer = try await harness.client.promptCount(Data("a fox".utf8), model: model)
+        XCTAssertEqual(answer?.tokens, 2)
+    }
+
+    @MainActor
+    func testPendingPromptAndModelPageCountsAreSerialAndStaleAnswersAreDiscarded() async throws {
+        let harness = try Harness("prompt-slow")
+        defer { harness.remove() }
+        try Data().write(to: harness.data.appending(path: "record-commands"))
+        let counter = PromptCounter()
+        let first = PromptCounter.Request(client: harness.client, service: nil, model: legacyModels[0], prompt: "one")
+        let page = PromptCounter.Request(client: harness.client, service: nil, model: legacyModels[1], prompt: "")
+        let task = Task { await counter.update(first) }
+        let deadline = ContinuousClock.now + .seconds(4)
+        while !FileManager.default.fileExists(atPath: harness.data.appending(path: "counting").path) {
+            guard ContinuousClock.now < deadline else { return XCTFail("No count in flight") }
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        task.cancel()
+        await counter.loadLimit(page)
+        await task.value
+        XCTAssertEqual(try harness.promptCalls(), 2)
+        XCTAssertNil(counter.display)
+        XCTAssertNil(counter.limit(for: first))
+        XCTAssertEqual(counter.limit(for: page)?.maxTokens, 500)
+    }
+
+    func testBuildDetailsNameTheRightBinariesAndCopyOnlyReportedValues() async throws {
+        let harness = try Harness("dirty")
+        defer { harness.remove() }
+        let cli = try await harness.client.version()
+        let stopped = EngineBuildDetails(chosen: cli, daemon: try await harness.client.status())
+        let cliHash = String(repeating: "b", count: 64)
+        let serviceHash = String(repeating: "d", count: 64)
+        XCTAssertEqual(stopped.summary, "Engine 0.5.0+mock.1 · aaaaaaaa")
+        XCTAssertEqual(stopped.caption, "The service's checksum appears once the Engine is on.")
+        XCTAssertEqual(stopped.groups.first?.rows[1].help, "Built from source files that differ from this commit.")
+        XCTAssertEqual(stopped.copyText, """
+            Version: 0.5.0+mock.1
+            Build: aaaaaaaa · modified
+            Variant: Standard
+            Checksum of resut: \(cliHash)
+            """)
+        let running = EngineBuildDetails(chosen: cli, daemon: try await harness.client.start())
+        XCTAssertNil(running.caption)
+        XCTAssertEqual(running.copyText, stopped.copyText + "\nChecksum of resutd: \(serviceHash)")
+        XCTAssertEqual(running.groups.first?.rows.last?.help, serviceHash)
+
+        try harness.scenario("other-daemon")
+        let different = EngineBuildDetails(chosen: cli, daemon: try await harness.client.status())
+        XCTAssertEqual(different.summary, "Engine 0.5.0+mock.1 · eeeeeeee")
+        XCTAssertEqual(different.caption, "A different Engine is still running. Turn it off and on to use the chosen one.")
+        XCTAssertEqual(different.copyText, """
+            Running now
+            Version: 0.5.0+mock.1
+            Build: eeeeeeee
+            Variant: Standard
+            Checksum of resutd: \(serviceHash)
+            Chosen
+            \(stopped.copyText)
+            """)
+        var older = try XCTUnwrap(JSONSerialization.jsonObject(with: Wire.encode(cli)) as? [String: Any])
+        older.removeValue(forKey: "binary_sha256")
+        let decoder = JSONDecoder()
+        decoder.keyDecodingStrategy = .convertFromSnakeCase
+        let identity = try decoder.decode(BuildIdentity.self, from: JSONSerialization.data(withJSONObject: older))
+        XCTAssertFalse(EngineBuildDetails(chosen: identity, daemon: nil).copyText.contains("Checksum"))
+    }
+
     func testCatalogTracksTheEngineIncludingLegacyAndUnknownModels() async throws {
         let harness = try Harness("size-qhd")
         defer { harness.remove() }
@@ -31,7 +276,6 @@ final class MockCLITests: XCTestCase {
                 XCTAssertEqual(live.filter(\.canGenerate).count, 3)
             default:
                 XCTAssertEqual(catalog.first?.name, "example/synthetic-model")
-                XCTAssertNil(live.first?.promptHint)
             }
         }
     }
@@ -49,7 +293,6 @@ final class MockCLITests: XCTestCase {
         let rows = try await harness.client.modelInventory().rows
         XCTAssertEqual(rows.map(\.catalog.information), [.klein, .qwenTurbo, .zImage, .flux3, .qwen])
         XCTAssertEqual(rows.map(\.availability), [.ready, .ready, .ready, .ready, .missing])
-        XCTAssertTrue(rows.allSatisfy { $0.catalog.information?.timing(engineVersion: version) != nil })
     }
 
     func testSharedCatalogWorksStoppedAndLiveWithoutAcquisition() async throws {
@@ -106,10 +349,6 @@ final class MockCLITests: XCTestCase {
                            ["2560x1440", "2560x1440", scene == "models-info-small" ? "1024x1024" : "2560x1440"])
             for model in models.prefix(2) {
                 let catalog = model.inventoryRow.catalog
-                XCTAssertEqual(catalog.promptLimit(reportedTokens: model.maxPromptTokens), "\(16_384.formatted()) prompt characters")
-                XCTAssertEqual(catalog.promptLimit(reportedTokens: nil, locale: Locale(identifier: "en_US")), "16,384 prompt characters")
-                XCTAssertEqual(catalog.promptLimit(reportedTokens: nil, locale: Locale(identifier: "de_DE")), "16.384 prompt characters")
-                XCTAssertEqual(catalog.promptLimit(reportedTokens: 256), "256 tokens")
                 XCTAssertEqual(catalog.information?.licenseTitle, "Apache 2.0")
                 XCTAssertEqual(catalog.information?.imageUse, "Commercial use allowed.")
             }
@@ -288,10 +527,6 @@ final class MockCLITests: XCTestCase {
             XCTAssertTrue(model.isQwen)
             XCTAssertEqual(model.fixedSteps, 40)
             XCTAssertNil(model.guidance)
-            XCTAssertEqual(model.inventoryRow.catalog.promptLimit(reportedTokens: model.maxPromptTokens,
-                locale: Locale(identifier: "en_US")), "8,191 tokens")
-            XCTAssertEqual(model.inventoryRow.catalog.promptLimit(reportedTokens: 8205,
-                locale: Locale(identifier: "de_DE")), "8.191 tokens")
             let sizes = SizePreset.choices(for: model)
             XCTAssertEqual(sizes.filter { $0.ratio == "16:9" }.map(\.id),
                            ["640x352", "1280x736", "1536x864", "1920x1088", "2560x1440"])
@@ -502,7 +737,6 @@ final class MockCLITests: XCTestCase {
         let model = try XCTUnwrap(live.models.first { $0.model == CatalogModel.flux3 })
         XCTAssertEqual(model.fixedSteps, 16)
         XCTAssertNil(model.guidance)
-        XCTAssertNotNil(model.promptHint)
         XCTAssertEqual(model.maxPromptTokens, 8_192)
         XCTAssertEqual(model.bf16?.precision, "bf16")
         let presets = SizePreset.choices(for: model)
@@ -1226,8 +1460,9 @@ final class MockCLITests: XCTestCase {
         let bin = executable.deletingLastPathComponent()
         let nonExecutable = bin.appending(path: "non-executable")
         try Data().write(to: nonExecutable)
+        let missing = "Studio can’t find the Engine. It was moved or deleted. Choose it again, or build it anew."
         for (url, message) in [(bin, "isn’t an executable"), (nonExecutable, "isn’t an executable"),
-                               (bin.appending(path: "missing"), "selected file is missing"),
+                               (bin.appending(path: "missing"), missing),
                                (bin.appending(path: "resutd"), "isn’t the Resut Engine")] {
             var configuration = harness.configuration
             configuration.cliPath = url.path
@@ -1247,7 +1482,7 @@ final class MockCLITests: XCTestCase {
         try FileManager.default.removeItem(at: bin.appending(path: "resutd"))
         try await assertSelectionProblem(harness.configuration, session: session, contains: "resutd")
         try FileManager.default.removeItem(at: executable)
-        try await assertSelectionProblem(harness.configuration, session: session, contains: "selected file is missing")
+        try await assertSelectionProblem(harness.configuration, session: session, contains: missing)
     }
 
     func testUnrelatedProgramReceivesOnlyVersionQueries() async throws {
@@ -1737,6 +1972,23 @@ final class MockCLITests: XCTestCase {
         XCTAssertEqual(try harness.attempts(), 1)
     }
 
+    func testDetailsReviewResultsUseTheSelectedModel() async throws {
+        let harness = try Harness("qwen-details")
+        defer { harness.remove() }
+        let live = try await harness.client.prepareGeneration(GenerationLaunch())
+        for (name, count) in [(legacyModels[0].model, 4), (CatalogModel.qwen, 40)] {
+            let model = try XCTUnwrap(live.models.first { $0.model == name })
+            let request = try GenerationRequest(model: model, prompt: "An owl", width: 768, height: 512,
+                                                seed: "000000000000002a", steps: count, guidance: nil)
+            let result = try await harness.client.generate(request) { _ in }
+            let details = TechnicalDetails(result, locale: Locale(identifier: "en_US"))
+            XCTAssertEqual(details.time.first { $0.label == "Drawing" }?.secondary, "\(count) steps, 3.4 s each")
+            XCTAssertEqual(details.memory.count, 8)
+            XCTAssertEqual(details.parts.count, 5)
+            XCTAssertEqual(details.calculation.contains { $0.label == "Guidance" }, count == 4)
+        }
+    }
+
     func testMinimalResultStagesPNGWithMissingMeasurements() async throws {
         let harness = try Harness("minimal")
         defer { harness.remove() }
@@ -2080,6 +2332,11 @@ private struct Harness {
 
     func attempts() throws -> Int {
         try XCTUnwrap(Int(String(contentsOf: data.appending(path: "attempts"), encoding: .utf8)))
+    }
+
+    func promptCalls() throws -> Int {
+        let log = try String(contentsOf: data.appending(path: "commands"), encoding: .utf8)
+        return log.split(separator: "\n").filter { $0.hasPrefix("prompt count ") }.count
     }
 
     func scenario(_ value: String) throws {

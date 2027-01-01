@@ -80,9 +80,9 @@ struct StudioCanvas: View {
                     }
                     if let error = studio.error { Text(error).font(.callout).foregroundStyle(.secondary) }
                 }
-            } else if studio.initialModelCheck == .checking || studio.initialModelCheck == .failed {
+            } else if studio.models.inventoryCheck == .checking || studio.initialModelCheck == .failed {
                 modelCheck
-            } else if studio.needsModel {
+            } else if studio.needsModel && studio.selectionError == nil {
                 VStack(spacing: 8) {
                     StudioEye(progress: 0, compact: compact)
                     if studio.models.legacyEngine {
@@ -101,7 +101,7 @@ struct StudioCanvas: View {
                     Text("What would you like to see?").font(.title2.weight(.semibold))
                     if let error = studio.selectionError {
                         Text(error).foregroundStyle(.secondary)
-                        Button("Engine Settings…") { studio.panelOpen = true }
+                        Button("Choose Engine…") { openSettings() }
                     } else {
                         Text("Describe it below. Everything is created on this Mac.").foregroundStyle(.secondary)
                     }
@@ -113,14 +113,16 @@ struct StudioCanvas: View {
     private var modelCheck: some View {
         VStack(spacing: 8) {
             StudioEye(progress: 0, compact: compact)
-            if studio.initialModelCheck == .checking {
+            if studio.models.inventoryCheck == .checking {
                 Text("Checking your models…").font(.title2.weight(.semibold))
-                Text("The first check verifies all files. You can write your prompt now.")
-                    .foregroundStyle(.secondary)
-                ProgressView(value: studio.models.inventoryProgress)
-                    .frame(width: 210)
-                    .accessibilityLabel("Model check progress")
-                Button("Cancel Model Check") { studio.models.cancelStoreCheck() }
+                if studio.models.checks.first {
+                    Text("This reads every model file once and can take a few minutes. You can write your description now.")
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                ModelProgress()
+                Button("Cancel") { studio.models.cancelStoreCheck() }
+                    .accessibilityLabel("Cancel model check")
             } else {
                 Text("Studio couldn’t check your models.").font(.title2.weight(.semibold))
                 HStack {

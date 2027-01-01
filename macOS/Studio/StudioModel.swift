@@ -55,6 +55,7 @@ final class StudioModel {
     var canCancel: Bool { creationStatus.canCancel }
     private var imagePrecision: String?
     private(set) var displayedDuration: Duration?
+    var showTechnicalDetails = false
     var reviewWindowSize: CGSize? {
         #if DEBUG
         guard reviewRoot != nil else { return nil }
@@ -102,6 +103,17 @@ final class StudioModel {
             }
             return
         }
+        if let scene = reviewScene, scene.hasPrefix("prompt-") {
+            await models.waitForInventory()
+            let chosen: ModelInformation = scene == "prompt-refused" ? .flux3 : .klein
+            modelID = availableModels.first { $0.catalog.information == chosen }?.id
+            prompt = "A red fox in fresh morning snow"
+            if scene == "prompt-ignored" || scene == "prompt-refused" {
+                let sentence = "A red fox in fresh morning snow under pine trees. "
+                prompt = String(repeating: sentence, count: scene == "prompt-ignored" ? 62 : 900)
+            }
+            return
+        }
         if reviewScene == "models-checking" {
             prompt = "A red fox sitting in fresh snow at sunrise, soft light"
             return
@@ -122,7 +134,7 @@ final class StudioModel {
         ]
         guard let scene = reviewScene, !needsEngine,
               sizeScenes[scene] != nil || scene.hasPrefix("qwen-") || scene.hasPrefix("flux3-") ||
-              ["result", "long-prompt", "generating", "error", "models-downloading"].contains(scene) else { return }
+              ["result", "flux-details", "long-prompt", "generating", "error", "models-downloading"].contains(scene) else { return }
         let deadline = ContinuousClock.now.advanced(by: .seconds(5))
         while client == nil || connecting {
             guard !Task.isCancelled, ContinuousClock.now < deadline else { return }
@@ -152,8 +164,11 @@ final class StudioModel {
             if scene.hasSuffix("-invalid") { settings.height = "720"; promptControls = .size }
             if scene.hasSuffix("-options") { promptControls = .options }
             if scene.hasSuffix("-picker") { reviewModelPicker = true }
-            if scene.hasSuffix("-slow") || scene.hasSuffix("-result") { await generate() }
+            if scene == "qwen-details" || scene.hasSuffix("-slow") || scene.hasSuffix("-result") { await generate() }
             return
+        }
+        if scene == "flux-details" {
+            modelID = availableModels.first { $0.model == "black-forest-labs/FLUX.2-klein-4B" }?.id
         }
         if scene.hasPrefix("flux3-") {
             guard let flux = availableModels.first(where: { $0.model == CatalogModel.flux3 && $0.canGenerate }) else { return }
@@ -182,6 +197,20 @@ final class StudioModel {
     private(set) var selection = EngineSelection.firstRun
     var client: EngineClient? { selection.client }
     var identity: BuildIdentity? { selection.identity }
+    var buildDetails: EngineBuildDetails? {
+        identity.map { EngineBuildDetails(chosen: $0, daemon: daemon) }
+    }
+    let promptCounter = PromptCounter()
+    func countRequest(for model: CatalogModel, text: String = "") -> PromptCounter.Request? {
+        guard let client else { return nil }
+        return .init(client: client, service: daemon?.state == .stopped ? nil : daemon?.engine,
+                     model: model, prompt: text)
+    }
+
+    var promptRequest: PromptCounter.Request? {
+        guard !generating, hasPrompt, let model = selectedModel else { return nil }
+        return countRequest(for: model.catalog, text: prompt)
+    }
     private(set) var capabilities: Capabilities?
     private(set) var daemon: DaemonStatus?
     private var connectionError: String?
@@ -273,7 +302,7 @@ final class StudioModel {
     var busy: Bool { connecting || generating || cancelling || modelMaintenance }
     var needsEngine: Bool { configuration.cliPath.isEmpty }
     var needsModel: Bool {
-        guard models.inventoryCheck != .checking, !connecting, models.inventoryCheck != .failed else { return false }
+        guard models.inventoryCheck != .checking, !connecting, initialModelCheck != .failed else { return false }
         if let capabilities { return !capabilities.models.contains(where: \.canGenerate) }
         return models.inventory.map { !$0.contains(where: \.ready) } ?? false
     }
@@ -290,7 +319,8 @@ final class StudioModel {
     private var hasPrompt: Bool { !prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
 
     var canGenerate: Bool {
-        !busy && client != nil && selectedModel != nil && daemon?.maintenanceLocked != true && hasPrompt
+        !busy && client != nil && selectedModel != nil && daemon?.maintenanceLocked != true && hasPrompt &&
+            promptCounter.blocker(for: promptRequest) == nil
     }
 
     var canCreate: Bool { canGenerate && validationMessage == nil }
@@ -305,7 +335,7 @@ final class StudioModel {
         if selectedModel == nil, initialModelCheck == .idle {
             return "Choose a ready model to create an image."
         }
-        return nil
+        return promptCounter.blocker(for: promptRequest)
     }
 
     init() {

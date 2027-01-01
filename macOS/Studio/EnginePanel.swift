@@ -1,6 +1,16 @@
 import ResutStudioCore
 import SwiftUI
 
+struct ModelProgress: View {
+    var value: Double?
+
+    var body: some View {
+        ProgressView(value: value).progressViewStyle(.circular).controlSize(.small)
+            .frame(width: 16, height: 16)
+            .accessibilityHidden(true)
+    }
+}
+
 struct EnginePanel: View {
     @Bindable var studio: StudioModel
     let compact: Bool
@@ -65,16 +75,14 @@ struct EnginePanel: View {
         return studio.needsEngine || studio.selectionError != nil || (!studio.connecting && studio.daemon == nil)
     }
 
-    private var engineVersion: String? {
-        studio.capabilities?.engine.engineVersion ?? studio.identity?.engineVersion
-    }
-
     private var status: String {
-        if manager.operation?.isDownload == true { return "Downloading \(Int(((manager.progress ?? 0) * 100).rounded())) %" }
+        if let progress = manager.progress { return "Downloading \(Int((progress * 100).rounded())) %" }
+        if let activity = manager.activity { return activity }
         if starting { return "Starting…" }
         if stopping { return "Stopping…" }
         if attention || manager.inventoryCheck == .failed || manager.awaitingStop != nil || manager.error != nil { return "Needs attention" }
-        if studio.connecting || manager.inventoryCheck == .checking || manager.planning { return "Checking models…" }
+        if manager.planning { return "Checking files…" }
+        if studio.connecting || manager.inventoryCheck == .checking { return "Checking models…" }
         if studio.needsModel { return "Add a model" }
         return running ? "Engine on" : "Engine off"
     }
@@ -83,20 +91,20 @@ struct EnginePanel: View {
         PaperEye(opening: starting ? 0.45 : running ? 1 : 0, small: true).accessibilityHidden(true)
     }
 
-    private var ring: some View {
-        ProgressView(value: manager.progress).progressViewStyle(.circular).controlSize(.small)
-            .accessibilityHidden(true)
-    }
-
     var body: some View {
         Button {
             studio.panelOpen.toggle()
         } label: {
             HStack(spacing: 5) {
-                if manager.operation?.isDownload == true { ring }
-                else { eye.frame(width: 29, height: 20) }
-                Text(status).font(.callout.weight(.medium)).monospacedDigit().fixedSize()
-                    .foregroundStyle(status == "Needs attention" && activeState != .inactive ? Color.orange : .primary)
+                if manager.activity != nil || manager.planning || manager.inventoryCheck == .checking {
+                    ModelProgress(value: manager.progress)
+                } else { eye.frame(width: 29, height: 20) }
+                ZStack(alignment: .leading) {
+                    if manager.operation?.isDownload == true { Text("Downloading 100 %").hidden() }
+                    Text(status)
+                }
+                .font(.callout.weight(.medium)).monospacedDigit().fixedSize()
+                .foregroundStyle(status == "Needs attention" && activeState != .inactive ? Color.orange : .primary)
             }
         }
         .help("Engine and Models")
@@ -245,11 +253,13 @@ struct EnginePanel: View {
 
     private var notices: some View {
         Group {
-            if manager.inventoryCheck == .checking || (manager.checkingStore && manager.inventory == nil) {
+            if manager.inventoryCheck == .checking {
                 HStack {
-                    ProgressView(value: manager.inventoryProgress) { Text("Checking your models…") }
-                    Button("Cancel Model Check") { manager.cancelStoreCheck() }
+                    ModelProgress()
+                    Text("Checking your models…").foregroundStyle(.secondary)
                 }
+                .padding(.leading, 44 + 8) // Header eye and spacing
+                .frame(maxWidth: .infinity, alignment: .leading)
             } else if manager.inventoryCheck == .failed {
                 Text("Model check interrupted. Refresh to check again.")
             } else if manager.legacyEngine {
@@ -259,13 +269,13 @@ struct EnginePanel: View {
             }
             if manager.planning && studio.panelModelID == nil {
                 HStack {
-                    ProgressView(value: manager.planProgress) { Text("Checking files…") }
+                    checkingFiles
                     Button("Cancel Check") { manager.cancelPlanCheck() }
                 }
             }
             if let change = manager.awaitingStop { stopRow(change) }
             if case .remove = manager.operation, let activity = manager.activity {
-                ProgressView(value: manager.progress) { Text(activity) }
+                HStack { ModelProgress(); Text(activity) }
             }
             if let error = studio.selectionError { Text(error).foregroundStyle(.secondary) }
             if let error = manager.error, manager.awaitingStop == nil {
@@ -285,8 +295,12 @@ struct EnginePanel: View {
         .fixedSize(horizontal: false, vertical: true)
     }
 
+    private var checkingFiles: some View {
+        HStack { ModelProgress(); Text("Checking files…") }
+    }
+
     private func downloading(_ row: StoreModel) -> Bool {
-        if case .download(let plan) = manager.operation { return plan.catalog == row.catalog }
+        if case .download(let plan) = manager.operation { return manager.activity != nil && plan.catalog == row.catalog }
         return false
     }
 
@@ -297,7 +311,6 @@ struct EnginePanel: View {
             ForEach(rows) { row in
                 let model = row.catalog
                 let selected = studio.selectedModel?.id == row.id
-                let timing = model.information?.timing(engineVersion: engineVersion)
                 Button {
                     studio.panelModelID = row.id
                 } label: {
@@ -311,16 +324,9 @@ struct EnginePanel: View {
                         }
                         Spacer(minLength: 0)
                         if downloading(row) {
-                            ring
+                            ModelProgress(value: manager.progress)
                         } else if row.ready {
-                            HStack(spacing: 6) {
-                                if let timing {
-                                    Text(timing.time).font(.callout).foregroundStyle(.secondary)
-                                        .help(timing.help)
-                                        .accessibilityLabel("\(timing.time) for 1024 × 1024")
-                                }
-                                if selected { Image(systemName: "checkmark").foregroundStyle(.tint).accessibilityLabel("In use") }
-                            }.fixedSize()
+                            if selected { Image(systemName: "checkmark").foregroundStyle(.tint).accessibilityLabel("In use") }
                         } else {
                             Text(row.availability == .missing ? "Get" : "Check")
                                 .font(.callout.weight(.medium)).foregroundStyle(.tint)
@@ -364,11 +370,19 @@ struct EnginePanel: View {
         HStack(spacing: 12) {
             let used = StoreModel.usedBytes(in: manager.inventory ?? [])
             let free = manager.cacheSpace ?? manager.storeSpace
-            Text([used > 0 ? "\(ModelStorageText.bytes(used)) used" : nil,
-                  free.map { "\(ModelStorageText.bytes($0.freeBytes)) free" }].compactMap { $0 }.joined(separator: " · "))
-                .font(.caption).monospacedDigit()
-                .help("Used space includes only the listed models in the shared Hugging Face cache and Resut store. Free space is for the download folder.")
-            Spacer()
+            let available = free.map { "\(ModelStorageText.bytes($0.freeBytes)) free" }
+            ViewThatFits(in: .horizontal) {
+                Text([used > 0 ? "\(ModelStorageText.bytes(used)) used" : nil, available]
+                    .compactMap { $0 }.joined(separator: " · ")).fixedSize()
+                if let available { Text(available) }
+            }
+            .font(.caption).monospacedDigit()
+            .help("Used space includes only the listed models in the shared Hugging Face cache and Resut store. Free space is for the download folder.")
+            Spacer(minLength: 0)
+            if let details = studio.buildDetails {
+                Button(details.summary, action: showSettings)
+                    .font(.caption).lineLimit(1).layoutPriority(1).help("Settings")
+            }
             Button("Add from Link", systemImage: "plus", action: studio.addFromLink)
                 .help("Add from Link").disabled(changesBlocked || manager.inventory == nil)
             Button("Settings", systemImage: "gearshape", action: showSettings).help("Settings")
@@ -428,7 +442,7 @@ struct EnginePanel: View {
                         if canAcquire(row) {
                             if model.requiresLocalSnapshot { publisherSteps(model) }
                             else if manager.planning {
-                                ProgressView(value: manager.planProgress) { Text("Checking files…") }
+                                checkingFiles
                             } else if let plan = manager.plan, plan.catalog == model {
                                 if plan.localOnly { Text("This Engine can’t download the requested model.") }
                                 else { planSummary(plan, showModel: false) }
@@ -473,11 +487,19 @@ struct EnginePanel: View {
 
     @ViewBuilder private func action(_ row: StoreModel, cached: HuggingFaceCache.Repository?) -> some View {
         let model = row.catalog
-        if downloading(row) {
-            HStack {
-                ProgressView(value: manager.progress) { Text(manager.activity ?? "Preparing…") }
-                Button("Cancel") { manager.cancel() }.accessibilityLabel("Cancel Model Change")
-                    .disabled(manager.cancellation?.isRequested != false)
+        if downloading(row), let activity = manager.activity {
+            VStack(spacing: 5) {
+                ProgressView(value: manager.progress ?? 0)
+                    .progressViewStyle(.linear)
+                    .accessibilityLabel(activity)
+                    .opacity(manager.progress == nil ? 0 : 1)
+                    .accessibilityHidden(manager.progress == nil)
+                HStack {
+                    if manager.progress == nil { ModelProgress() }
+                    Text(activity).monospacedDigit().frame(maxWidth: .infinity, alignment: .leading)
+                    Button("Cancel") { manager.cancel() }.accessibilityLabel("Cancel Model Change")
+                        .disabled(manager.cancellation?.isRequested != false)
+                }
             }.controlSize(.regular)
         } else if !manager.legacyEngine && manager.inventoryCheck == .idle && manager.awaitingStop == nil {
             if row.ready {
@@ -522,34 +544,30 @@ struct EnginePanel: View {
         let model = row.catalog
         let live = running ? studio.capabilities?.models.first { $0.id == model.id } : nil
         let info = model.information
-        let timing = info?.timing(engineVersion: engineVersion)
+        let request = studio.countRequest(for: model)
+        let limit = studio.promptCounter.limit(for: request)?.fact()
         let preset = live.flatMap(SizePreset.largestFitting)
         let tip = info?.isQwen == true ? "If Qwen gets a direction or placement wrong, try a different seed." : ""
         return VStack(alignment: .leading, spacing: 10) {
             Text(model.highlights).foregroundStyle(.secondary).help(tip).accessibilityHint(tip)
-            HStack(spacing: 10) {
-                if let timing {
-                    fact(timing.time, "for 1024 × 1024", timing.help)
-                }
-                if let preset {
-                    if timing != nil { Divider() }
-                    fact(preset.name, "largest here", "Up to \(preset.name) (\(preset.width) × \(preset.height)). Estimated from the running Engine’s memory budget. The Engine checks each request.")
-                }
-                if let limit = model.promptLimit(reportedTokens: live?.maxPromptTokens) {
-                    let hint = info?.isQwen == true
-                        ? "Counts retained tokens, including turn delimiters. The Engine adds \(14.formatted()) system tokens and refuses longer prompts."
-                        : limit.hasSuffix("characters") ? "Some characters count more than once. The Engine counts Unicode scalars."
-                        : "The token limit includes prompt formatting."
-                    if timing != nil || preset != nil { Divider() }
-                    fact(String(limit.prefix { $0 != " " }), limit.hasSuffix("characters") ? "prompt characters" : "prompt tokens", "\(limit). \(hint)")
-                }
-            }.fixedSize(horizontal: false, vertical: true)
+            if preset != nil || limit != nil {
+                HStack(spacing: 10) {
+                    if let preset {
+                        fact(preset.name, "largest here", "Up to \(preset.name) (\(preset.width) × \(preset.height)). Estimated from the running Engine’s memory budget. The Engine checks each request.")
+                    }
+                    if let limit {
+                        if preset != nil { Divider() }
+                        fact(limit.value, limit.label, limit.help)
+                    }
+                }.fixedSize(horizontal: false, vertical: true)
+            }
             if let info {
                 imageUse(info, name: model.name, notice: row.license, revision: model.revision)
             } else if let notice = row.license ?? (manager.plan?.catalog == model ? manager.plan?.licenseLabel : nil) {
                 Text(notice).font(.caption).textSelection(.enabled)
             }
         }
+        .task(id: request) { await studio.promptCounter.loadLimit(request) }
     }
 
     private func fact(_ value: String, _ label: String, _ help: String) -> some View {
@@ -743,7 +761,7 @@ struct EnginePanel: View {
             }
             if manager.planning {
                 HStack {
-                    ProgressView(value: manager.planProgress) { Text("Checking files…") }
+                    checkingFiles
                     Button("Cancel Check") { manager.cancelPlanCheck() }
                 }
             }

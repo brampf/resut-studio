@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- The prompt field shows how many tokens your description uses and how many the model allows. It warns you
+  when a description is too long. This needs Engine 0.7.1. The writing tip for FLUX 3 is gone.
+- **Technical Details** are sorted into time, memory, calculation and origin, with one line per fact.
+  **Copy All Details** copies every measured value.
+- The details sit below the toolbar, and its buttons no longer float over them.
+- The Engine panel shows which Engine is running. **Settings → Build Details** has its version, build and checksums.
+- Models show how fast they are compared with each other. Times from our test Mac are gone, because yours will differ.
+- The model check shows a spinner instead of a bar that jumped back and forth, and one **Cancel** button.
+- If the Engine is missing, **Choose Engine…** takes you straight to the right setting.
 - The question before stopping the Engine now says that your own image will be cancelled.
 - A note appears when a description was too long and the model read only its beginning. This needs Engine 0.7.1.
 

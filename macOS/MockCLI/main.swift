@@ -61,7 +61,7 @@ private struct MockCLI {
         self.root = root
         scenario = try String(contentsOf: root.appending(path: "scenario"), encoding: .utf8)
             .trimmingCharacters(in: .whitespacesAndNewlines)
-        png = (["review-result", "long-prompt", "flux3-result", "qwen-ready", "qwen-turbo-ready"].contains(scenario) ? try? Data(contentsOf: root.appending(path: "review.png")) : nil)
+        png = (["review-result", "qwen-details", "long-prompt", "flux3-result", "qwen-ready", "qwen-turbo-ready"].contains(scenario) ? try? Data(contentsOf: root.appending(path: "review.png")) : nil)
             ?? Data(base64Encoded: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGPwmG4PAAJJAR+AOmYmAAAAAElFTkSuQmCC")!
     }
 
@@ -115,10 +115,44 @@ private struct MockCLI {
             if scenario == "models-live-check" { sleep(30) }
             try emit(capabilities())
         default:
+            if arguments.first == "prompt" { return try promptCount() }
             if arguments.first == "model" { return try modelCommand() }
             guard exists("running") else { return try failure("unavailable") }
             return try jobOrArtifactCommand()
         }
+        return 0
+    }
+
+    private func promptCount() throws -> Int32 {
+        if scenario == "prompt-old" {
+            return try failure("invalid_input", message: "unknown or malformed command; see resut --help")
+        }
+        if scenario == "prompt-usage" { return EX_USAGE }
+        if scenario == "prompt-size" {
+            try emit(fixture("structured-error", "size_limit_exceeded"))
+            return 2
+        }
+        if scenario == "prompt-timeout" { sleep(15) }
+        guard arguments.count == 7, arguments.prefix(3) == ["prompt", "count", "--model"],
+              arguments[4] == "--revision", arguments[6] == "--json" else { return 2 }
+        let name = arguments[3]
+        let input = FileHandle.standardInput.readDataToEndOfFile()
+        if scenario == "prompt-missing" { return try failure("not_found") }
+        if scenario == "prompt-slow" {
+            let marker = state("counting")
+            let descriptor = open(marker.path, O_WRONLY | O_CREAT | O_EXCL, 0o600)
+            guard descriptor >= 0 else { return 5 }
+            close(descriptor)
+            usleep(650_000)
+            try files.removeItem(at: marker)
+        }
+        let refused = name == flux || isQwen(name)
+        let text = String(decoding: input, as: UTF8.self)
+        try emit(["prompt_count_revision": 1, "model": name,
+                  "revision": scenario == "prompt-wrong" ? zRevision : arguments[5],
+                  "tokens": text.split(whereSeparator: \.isWhitespace).count,
+                  "max_tokens": refused ? 8_178 : 500,
+                  "over_limit": refused ? "refused" : "ignored"])
         return 0
     }
 
@@ -127,7 +161,8 @@ private struct MockCLI {
         if arguments.prefix(2) == ["model", "list"] {
             if events {
                 try modelProgress("rehash")
-                if ["models-list-wait", "models-checking", "models-verifying"].contains(scenario) { sleep(30) }
+                if scenario == "models-checking" { sleep(120) }
+                if ["models-list-wait", "models-verifying"].contains(scenario) { sleep(30) }
             }
             if catalogScene {
                 let rows = try inventory()
@@ -758,7 +793,7 @@ private struct MockCLI {
     private func daemonIdentity() throws -> Object {
         var value = try identity()
         value["binary_sha256"] = String(repeating: "d", count: 64)
-        if scenario == "other-daemon", !exists("selected-start") {
+        if (scenario == "other-daemon" || exists("different-build")), !exists("selected-start") {
             value["git_commit"] = String(repeating: "e", count: 40)
         }
         return value
@@ -872,6 +907,13 @@ private struct MockCLI {
             if scenario == "long-prompt" {
                 outcome["warnings"] = ["prompt_truncated: This model reads only the first 512 tokens of a description. The rest was ignored."]
             }
+            if scenario == "qwen-details" {
+                if name == klein { effective["scheduler"] = "flow_match_euler" }
+                effective["precision"] = ["text_encoder", "denoiser", "scheduler", "vae", "pixels"].map {
+                    ["component": $0, "weights": "bf16", "arithmetic": $0 == "scheduler" ? "f32" : "bf16", "accumulator": "f32"]
+                }
+                outcome["measurements"] = detailMeasurements(steps: defaultSteps(for: name))
+            }
             if scenario == "metrics" || scenario == "long" {
                 let method: Object = ["aggregation": "instant", "clock": "none"]
                 outcome["measurements"] = [
@@ -888,6 +930,29 @@ private struct MockCLI {
         return value
     }
 
+    private func detailMeasurements(steps: Int) -> [Object] {
+        func timing(_ stage: String, _ ms: Int) -> Object {
+            ["metric": "stage_time", "stage": stage, "unit": "nanoseconds", "source": "host",
+             "observation": ["availability": "measured", "value": ms * 1_000_000,
+                             "method": ["aggregation": "duration", "clock": "host_monotonic"]]]
+        }
+        var samples = [timing("queue", 200), timing("model_load", 4500), timing("text_encoder", 800)]
+        for step in 1...steps { samples.append(timing("denoising_step_\(step)", 3400)) }
+        samples += [timing("vae", 400), timing("pixels", 80), timing("png", 20)]
+        for (metric, mb) in [("estimated_peak_bytes", 32500), ("resident_weights_bytes", 26000),
+                             ("activation_allowance_bytes", 6500), ("estimated_headroom_bytes", 7000),
+                             ("retained_other_model_bytes", 4000), ("unloaded_other_model_bytes", 8000),
+                             ("process_peak_rss_bytes", 29000), ("os_swap_used_bytes", 256)] {
+            let planned = !metric.hasPrefix("process_") && !metric.hasPrefix("os_")
+            var observation: Object = ["availability": planned ? "estimated" : "measured", "value": mb * 1_000_000,
+                                       "method": ["aggregation": "instant", "clock": "none"]]
+            if planned { observation["reason"] = "Includes a safety margin." }
+            samples.append(["metric": metric, "unit": "bytes", "source": planned ? "admission_plan" : "host",
+                            "observation": observation])
+        }
+        return samples
+    }
+
     private func snapshot(state jobState: String) throws -> Object {
         var value = try fixture("job-snapshot", "queued")
         value["engine"] = try daemonIdentity()
@@ -899,7 +964,8 @@ private struct MockCLI {
 
     private func event(_ payload: Object, sequence: Int, elapsedSteps: Int = 0) -> Object {
         // Only completed drawing steps advance the simulated slow clock.
-        let elapsed = qwenScene ? elapsedSteps * (scenario.hasPrefix("qwen-turbo-") ? 4_000 : 30_000) : 0
+        let elapsed = scenario == "qwen-details" ? 6_000 + elapsedSteps * 3_400 :
+            qwenScene ? elapsedSteps * (scenario.hasPrefix("qwen-turbo-") ? 4_000 : 30_000) : 0
         return ["event_revision": 1, "job_id": job, "sequence": sequence,
                 "timestamp_unix_ms": 1_760_000_000_000 + elapsed + sequence, "event": payload]
     }

@@ -16,25 +16,25 @@ closes the panel. With the Engine running, **largest here** estimates the
 largest preset within its reported memory budget and image limits.
 The Engine checks the actual request when you create an image.
 
-With Engine 0.7 or later, the panel shows a measured time for 1024 × 1024.
-Hover over it or use VoiceOver for the other sizes and conditions. These
-are reference measurements with Engine 0.7.0 on an M5 Pro with 64 GB.
-“Warm median” is the typical time when the model is already loaded.
-Times vary by Mac and request.
+From fastest to slowest: FLUX.2 klein, Z-Image Turbo, Qwen-Image-2.1 Turbo, FLUX 3 Image Klein, Qwen-Image-2.1.
+Studio shows no seconds, because they depend on your Mac.
+[Measured times on our test Mac](https://github.com/brampf/resut-engine/blob/main/docs/performance.md)
 
-| Model | 512 × 512 | 1024 × 1024 | 2560 × 1440 | Measurement |
-| --- | ---: | ---: | ---: | --- |
-| FLUX.2 klein | 2.4 s | 9 s | 37 s | Warm median |
-| Z-Image Turbo | 5.4 s | 23 s | 111 s | Warm median |
-| Qwen-Image-2.1 Turbo | 7 s | 30 s | 134 s | Warm median |
-| FLUX 3 Image Klein | 13 s | 52 s | 484 s | First image after start |
-| Qwen-Image-2.1 | 28 s | 135 s | 633 s | First image after start |
+**How long may a description be?** Models count *tokens*, which are pieces of words. English text has about four tokens
+for every three words. This needs Engine 0.7.1 or later.
+
+| Model | Tokens | English words, roughly | Longer descriptions |
+| --- | ---: | ---: | --- |
+| FLUX.2 klein | 500 | 400 | The end is ignored |
+| Z-Image Turbo | 504 | 400 | The end is ignored |
+| FLUX 3 Image Klein | 8,184 | 6,000 | Refused |
+| Qwen-Image-2.1 and Turbo | 8,183 | 6,000 | Refused |
 
 Both Qwen models are for **research and evaluation only**. The prompt bar
 keeps the restriction and terms link visible. If a direction or pose is
 wrong, turn off **Keep the same seed** in **More Options** and create again.
 
-The first check or a change to the files can take several seconds per model.
+The first check reads every model file once and can take a few minutes. Later checks are quick.
 You can type your prompt, cancel or retry. Studio checks again when you return
 to the app. In the panel, press Command-R to refresh. Loading a model into
 memory or unloading it leaves it ready. If the selected model

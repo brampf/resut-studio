@@ -70,8 +70,8 @@ The Engine's catalog determines which models Studio offers.
 
 Direct cache management requires an Engine built from source revision `bb9fe9f` or later. Earlier 0.3.0
 builds can generate with existing full models and show an update message
-in the panel. Settings shows the selected version. Hover over the Engine
-row for the build and over a folder for its full path.
+in the panel. **Settings → Engine → Build Details** shows version, build and checksums of the Engine.
+Hover over a folder for its full path.
 
 Available models and their size limits come from the running Engine.
 [What we have tested](testing.md#tested-so-far)

@@ -2,16 +2,27 @@ import Foundation
 import os
 
 public enum ModelInventoryCheck: Equatable, Sendable {
-    case idle, pending, checking, failed
+    case idle, pending, retrying, checking, failed
 
-    public static let revealDelay = Duration.milliseconds(500)
+    public struct Session {
+        private var started = false
+        public private(set) var first = false
 
-    public var isRunning: Bool { self == .pending || self == .checking }
+        public init() {}
 
-    public mutating func begin() { self = .pending }
+        public mutating func begin() -> Duration {
+            first = !started
+            started = true
+            return first ? .milliseconds(500) : .seconds(1)
+        }
+    }
+
+    public var isRunning: Bool { self == .pending || self == .retrying || self == .checking }
+
+    public mutating func begin() { self = self == .failed ? .retrying : .pending }
 
     public mutating func reveal() {
-        if self == .pending { self = .checking }
+        if self == .pending || self == .retrying { self = .checking }
     }
 
     public mutating func finish(succeeded: Bool) {
@@ -19,7 +30,9 @@ public enum ModelInventoryCheck: Equatable, Sendable {
     }
 
     public func initialStatus(hasInventory: Bool) -> Self {
-        hasInventory ? .idle : self
+        if hasInventory { return .idle }
+        // Keep the previous failure visible during a quick retry.
+        return self == .retrying ? .failed : self
     }
 }
 
@@ -68,21 +81,6 @@ public struct CatalogModel: Codable, Identifiable, Equatable, Sendable {
         information?.highlights ?? "Image model from \(model.split(separator: "/").first.map(String.init) ?? model)."
     }
 
-    public func promptLimit(reportedTokens: Int?, locale: Locale = .autoupdatingCurrent) -> String? {
-        let format = IntegerFormatStyle<Int>.number.locale(locale)
-        if information?.isQwen == true {
-            // The Engine advertises the complete rendering, including 14 system tokens.
-            let retained = max(0, (reportedTokens ?? ModelInformation.qwenRenderedTokenLimit) - 14)
-            return "\(retained.formatted(format)) tokens"
-        }
-        if let tokens = reportedTokens ?? (information == .flux3 ? 8_192 : nil) {
-            let estimate = information == .flux3 && tokens == 8_192 ? ", roughly \(6_000.formatted(format)) words" : ""
-            return "\(tokens.formatted(format)) tokens\(estimate)"
-        }
-        guard information == .klein || information == .zImage else { return nil }
-        return "\(16_384.formatted(format)) prompt characters"
-    }
-
     public var modelPage: URL? { URL(string: "https://huggingface.co/\(model)") }
 
     public var flux3DownloadCommand: String? {
@@ -109,7 +107,7 @@ public struct CatalogModel: Codable, Identifiable, Equatable, Sendable {
     }
 }
 
-/// Observations, S19 timings and publisher terms apply only to these exact releases.
+/// Observations and publisher terms apply only to these exact releases.
 public enum ModelInformation: String, Sendable {
     case klein = "black-forest-labs/FLUX.2-klein-4B@e7b7dc27f91deacad38e78976d1f2b499d76a294"
     case zImage = "Tongyi-MAI/Z-Image-Turbo@f332072aa78be7aecdf3ee76d5c247082da564a6"
@@ -130,11 +128,11 @@ public enum ModelInformation: String, Sendable {
 
     public var summary: String {
         switch self {
-        case .klein: "Fast, for everyday images"
-        case .zImage: "Fine detail"
-        case .flux3: "Lettering and detailed scenes"
-        case .qwenTurbo: "Lettering and portraits · research only"
-        case .qwen: "40 steps, slow · research only"
+        case .klein: "Fastest, for everyday images"
+        case .zImage: "Fast, with fine detail"
+        case .flux3: "Slower, lettering and detailed scenes"
+        case .qwenTurbo: "Medium speed, lettering and portraits · research only"
+        case .qwen: "Slowest, 40 steps · research only"
         }
     }
 
@@ -146,25 +144,6 @@ public enum ModelInformation: String, Sendable {
         case .qwenTurbo: "Good at lettering, portraits and hands. If a pose goes wrong, try another seed."
         case .qwen: "The original 40-step model. Choose Turbo for everyday use."
         }
-    }
-
-    // Only validated Engine versions reach the panel.
-    public func timing(engineVersion: String?, locale: Locale = .autoupdatingCurrent) -> (time: String, help: String)? {
-        guard let engineVersion, engineVersion.compare("0.7.0", options: .numeric) != .orderedAscending else { return nil }
-        let seconds: [Double] = switch self {
-        case .klein: [2.4, 9, 37]
-        case .zImage: [5.4, 23, 111]
-        case .qwenTurbo: [7, 30, 134]
-        case .flux3: [13, 52, 484]
-        case .qwen: [28, 135, 633]
-        }
-        let method = self == .flux3 || self == .qwen ? "First image after start" : "Warm median"
-        let times = seconds.map { value in
-            value < 10 ? "\(value.formatted(.number.locale(locale))) s" : studioDuration(.seconds(value), locale: locale)
-        }
-        let sizes = ["512 × 512", "1024 × 1024", "2560 × 1440"]
-        let samples = zip(sizes, times).map { "\($0) in \($1)" }
-        return (times[1], (["\(method) with Engine 0.7.0 on an M5 Pro with 64 GB."] + samples).joined(separator: "\n"))
     }
 
     public var imageUse: String {
@@ -489,10 +468,12 @@ public struct ModelTransferProgress {
         total = plan.transferBytes
     }
 
-    public mutating func update(_ event: ModelOperationEvent.Event) -> UInt64 {
+    public mutating func update(_ event: ModelOperationEvent.Event) -> UInt64? {
+        // Other phases count bytes in a single file, with no overall total.
+        guard event.phase == .download, total > 0 else { return nil }
         // Wire counters include a resumed prefix. Credit it only once, and retain
         // earlier file progress when the CLI switches to the next file.
-        if event.phase == .download, let name = event.file, let file = files[name], let count = event.completedBytes {
+        if let name = event.file, let file = files[name], let count = event.completedBytes {
             if let previous, previous != name { transferred[previous] = files[previous]?.transferBytes }
             previous = name
             transferred[name] = max(transferred[name] ?? 0,

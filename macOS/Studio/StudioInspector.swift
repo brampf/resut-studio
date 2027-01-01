@@ -1,9 +1,10 @@
+import AppKit
 import ResutStudioCore
 import SwiftUI
 
 struct StudioInspector: View {
-    let studio: StudioModel
-    @State private var showTechnicalDetails = false
+    @Bindable var studio: StudioModel
+    @State private var scrollerStyle = NSScroller.preferredScrollerStyle
 
     var body: some View {
         Form {
@@ -27,13 +28,13 @@ struct StudioInspector: View {
                     }
                     Button("Use These Settings") { studio.useDisplayedSettings() }
                 }
-                if studio.displayedDuration != nil || !performance.isEmpty {
+                let performance = TechnicalDetails.performance(studio.measurements ?? [], duration: studio.displayedDuration)
+                if !performance.isEmpty {
                     Section("Performance") {
-                        if let duration = studio.displayedDuration {
-                            LabeledContent("Total time", value: studioDuration(duration))
-                        }
-                        ForEach(performance, id: \.offset) { _, sample in
-                            LabeledContent(measurementName(sample.metric), value: measurementValue(sample))
+                        cardRows(performance) { row in
+                            LabeledContent(row.label, value: row.value)
+                                .help(row.help)
+                                .accessibilityHint(row.help)
                         }
                     }
                 }
@@ -45,109 +46,119 @@ struct StudioInspector: View {
                 }
                 if let result = studio.result {
                     Section {
-                        DisclosureRow(isExpanded: $showTechnicalDetails, label: Text("Technical Details"))
-                        if showTechnicalDetails { technicalDetails(result) }
+                        DisclosureRow(isExpanded: $studio.showTechnicalDetails, label: Text("Technical Details"))
                     }
+                    if studio.showTechnicalDetails { technicalDetails(TechnicalDetails(result)) }
                 }
             } else {
                 Text("Details appear when the image is finished.").foregroundStyle(.secondary)
             }
         }
         .formStyle(.grouped)
+        .contentMargins(.trailing, scrollerStyle == .legacy ? 16 : nil, for: .scrollContent)
+        .onReceive(NotificationCenter.default.publisher(for: NSScroller.preferredScrollerStyleDidChangeNotification)) { _ in
+            scrollerStyle = NSScroller.preferredScrollerStyle
+        }
         .accessibilityLabel("Details")
     }
 
-    private var performance: [(offset: Int, element: JobMeasurement)] {
-        Array((studio.measurements ?? []).enumerated()).filter {
-            $0.element.appearsInPerformanceSummary(hasDuration: studio.displayedDuration != nil)
-        }
+    // Give each nonempty section a fixed first row. A lone ForEach can lose the card background.
+    @ViewBuilder
+    private func cardRows<Item, Content: View>(_ items: [Item], @ViewBuilder content: @escaping (Item) -> Content) -> some View {
+        content(items[0])
+        ForEach(items.dropFirst().enumerated(), id: \.offset) { _, item in content(item) }
     }
 
     @ViewBuilder
-    private func technicalDetails(_ result: GenerationResult) -> some View {
-        if let settings = result.outcome.effectiveSettings {
-            LabeledContent("Model", value: settings.model)
-            LabeledContent("Model revision", value: settings.revision)
-            LabeledContent("Size", value: "\(settings.width) × \(settings.height)")
-            LabeledContent("Seed", value: settings.seed)
-            LabeledContent("Profile", value: settings.profile)
-            LabeledContent("Steps", value: settings.steps.formatted())
-            if !CatalogModel.isQwenRepository(settings.model) {
-                LabeledContent("Guidance", value: settings.guidance.formatted())
-            }
-            LabeledContent("Scheduler", value: settings.scheduler)
-            LabeledContent("Hardware path", value: settings.hardwarePath)
-            ForEach(settings.precision, id: \.component) { precision in
-                LabeledContent(precision.component, value: [
-                    "Weights \(precision.weights)", "Arithmetic \(precision.arithmetic)",
-                    precision.accumulator.map { "Accumulator \($0)" }
-                ].compactMap { $0 }.joined(separator: " · "))
-            }
-            ForEach(settings.optimizations.keys.sorted(), id: \.self) { name in
-                LabeledContent(name, value: settings.optimizations[name] == true ? "On" : "Off")
+    private func technicalDetails(_ details: TechnicalDetails) -> some View {
+        if !details.time.isEmpty {
+            Section("Time") { rows(details.time) }
+        }
+        if !details.memory.isEmpty {
+            Section {
+                rows(details.memory)
+            } header: {
+                Text("Memory")
+            } footer: {
+                Text(TechnicalDetails.memoryCaption).font(.caption).foregroundStyle(.secondary)
             }
         }
-        LabeledContent("Job ID", value: result.jobId)
-        LabeledContent("Engine", value: "\(result.engine.engineVersion) · \(result.engine.variant)")
-        LabeledContent("Engine commit", value: result.engine.gitCommit)
-        if let digest = result.engine.binarySha256 { LabeledContent("Engine SHA-256", value: digest) }
-        if let digest = result.outcome.outputs?.first(where: { $0.mediaType == "image/png" })?.sha256 {
-            LabeledContent("PNG SHA-256", value: digest)
+        if !details.calculation.isEmpty {
+            Section("Calculation") {
+                rows(details.calculation)
+                if !details.parts.isEmpty { precisionGrid(details.parts) }
+                if !details.optimizations.isEmpty { rows(details.optimizations) }
+            }
         }
-        if let warnings = result.outcome.warnings, !warnings.isEmpty {
-            LabeledContent("Engine warnings", value: warnings.joined(separator: "\n"))
-        }
-        if let elapsed = studio.displayedDuration {
-            LabeledContent("Reported elapsed", value: studioDuration(elapsed))
-        }
-        if let samples = studio.measurements, !samples.isEmpty {
-            ForEach(Array(samples.enumerated()), id: \.offset) { _, sample in
-                let stage = sample.stage.flatMap { name -> String? in
-                    switch GenerationStage(name) {
-                    case .switching: "Model switch"
-                    case .loading: "Model load"
-                    case .prompt: "Prompt processing"
-                    case .drawing: "Image creation"
-                    case .finishing: "Image finishing"
-                    case .other: nil
-                    }
+        Section("Origin") { rows(details.origin, copyable: true) }
+        if !details.notes.isEmpty {
+            Section("Notes") {
+                cardRows(details.notes) { note in
+                    Text(note).lineLimit(1).help(note).accessibilityHint(note)
                 }
-                LabeledContent([sample.metric, stage].compactMap { $0 }.joined(separator: " · "),
-                               value: measurementValue(sample, technical: true))
-                if let reason = sample.observation.reason {
-                    Text(reason).foregroundStyle(.secondary).font(.caption)
-                }
-                Text("\(sample.source) · \(sample.unit)").font(.caption).foregroundStyle(.secondary)
             }
-        } else {
-            Text("No measurements reported").foregroundStyle(.secondary)
+        }
+        Section {
+            Button("Copy All Details") {
+                studio.copy(details.plainText(prompt: studio.displayedPrompt, precision: studio.displayedPrecision,
+                                              duration: studio.displayedDuration))
+            }
         }
     }
 
-    private func measurementName(_ metric: String) -> String {
-        switch metric {
-        case "total_time": "Total time"
-        case "wall_time": "Elapsed time"
-        case "admission_peak": "Memory needed"
-        case "peak_memory": "Peak memory"
-        case "mlx_model_load_peak_bytes": "Memory while loading"
-        default: metric
+    private func rows(_ rows: [TechnicalDetails.Row], copyable: Bool = false) -> some View {
+        cardRows(rows) { row in
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(alignment: .firstTextBaseline, spacing: 4) {
+                    Text(row.label).layoutPriority(copyable ? 1 : 0)
+                    Spacer(minLength: 0)
+                    Text("\(row.text)\(Text(row.hash ?? "").monospaced())")
+                        .font(.body)
+                        .foregroundStyle(.secondary)
+                        .truncationMode(.middle)
+                        .layoutPriority(copyable ? 0 : 1)
+                }
+                if let secondary = row.secondary {
+                    Text(secondary).font(.caption).foregroundStyle(.secondary)
+                }
+            }
+            .padding(.leading, row.indented ? 10 : 0)
+            .lineLimit(1)
+            .minimumScaleFactor(copyable ? 1 : 0.75)
+            .accessibilityElement(children: .combine)
+            .help(row.help)
+            .accessibilityHint(row.help)
+            .contextMenu {
+                if copyable { Button("Copy") { studio.copy(row.fullValue) } }
+            }
         }
     }
 
-    private func measurementValue(_ measurement: JobMeasurement, technical: Bool = false) -> String {
-        guard let value = measurement.observation.value else { return "Unavailable" }
-        let display = switch measurement.unit {
-        case "nanoseconds": "\((value / 1_000_000).formatted()) ms"
-        case "bytes":
-            if technical {
-                Int64(exactly: value).map { "\($0.formatted()) bytes" } ?? "\(value) bytes"
-            } else {
-                Int64(exactly: value).flatMap(UInt64.init(exactly:)).map(ModelStorageText.bytes) ?? "\(value) bytes"
+    private func precisionGrid(_ parts: [TechnicalDetails.Part]) -> some View {
+        Grid(alignment: .trailing, horizontalSpacing: 5, verticalSpacing: 7) {
+            GridRow {
+                Text("Part").gridColumnAlignment(.leading)
+                Text("Weights").frame(maxWidth: .infinity, alignment: .trailing)
+                Text("Math").frame(maxWidth: .infinity, alignment: .trailing)
+                Text("Sums").frame(maxWidth: .infinity, alignment: .trailing)
             }
-        case "ratio": value.formatted(.percent)
-        default: value.formatted()
+            .font(.caption)
+            .foregroundStyle(.secondary)
+            .accessibilityHidden(true)
+            ForEach(parts, id: \.name) { part in
+                GridRow {
+                    Text(part.name)
+                    Text(part.weights).foregroundStyle(.secondary)
+                    Text(part.math).foregroundStyle(.secondary)
+                    Text(part.sums).foregroundStyle(.secondary)
+                }
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(part.sentence)
+            }
         }
-        return measurement.observation.availability == .estimated ? "\(display) (estimated)" : display
+        .font(.callout)
+        .lineLimit(1)
+        .minimumScaleFactor(0.75)
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }

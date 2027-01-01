@@ -9,6 +9,8 @@
    line. Create starts a stopped Engine and checks its available models
    before submitting. You can write a prompt while Studio verifies the models
    for the first time. The **Engine** menu also offers Start and Stop.
+   The number next to **Create** shows how long your description is and
+   [how long it may be](models.md). It turns orange when the description is too long.
 2. Open **Aspect ratio and size** for presets, custom pixels or the swap
    control. Compatible Engine builds offer **QHD** at 2560 × 1440 and
    1440 × 2560. Once the Engine reports the model’s limits, Studio blocks sizes
@@ -24,7 +26,8 @@
 4. Save the verified PNG with **Save PNG** or Command-S, drag it to Finder
    or another app, or use **Copy Image** or **Share**. **Details** shows the
    settings and reported performance, with memory in the same decimal units
-   as the model panel. **Technical Details** holds exact measurements and Engine information.
+   as the model panel. **Technical Details** shows where the time and memory went, how the picture was
+   calculated and which Engine made it. **Copy All Details** copies every measured value.
 
 ## What Studio remembers
 

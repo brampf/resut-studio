@@ -1,0 +1,75 @@
+[
+  {
+    "label": "empty",
+    "valid": true,
+    "instance": {
+      "prompt_count_revision": 1,
+      "model": "example/model",
+      "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "tokens": 0,
+      "max_tokens": 500,
+      "over_limit": "ignored"
+    }
+  },
+  {
+    "label": "past-limit",
+    "valid": true,
+    "instance": {
+      "prompt_count_revision": 1,
+      "model": "example/model",
+      "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "tokens": 8185,
+      "max_tokens": 8184,
+      "over_limit": "refused"
+    }
+  },
+  {
+    "label": "unknown-revision",
+    "valid": false,
+    "instance": {
+      "prompt_count_revision": 2,
+      "model": "example/model",
+      "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "tokens": 0,
+      "max_tokens": 500,
+      "over_limit": "ignored"
+    }
+  },
+  {
+    "label": "negative-count",
+    "valid": false,
+    "instance": {
+      "prompt_count_revision": 1,
+      "model": "example/model",
+      "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "tokens": -1,
+      "max_tokens": 500,
+      "over_limit": "ignored"
+    }
+  },
+  {
+    "label": "unknown-policy",
+    "valid": false,
+    "instance": {
+      "prompt_count_revision": 1,
+      "model": "example/model",
+      "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "tokens": 0,
+      "max_tokens": 500,
+      "over_limit": "truncated"
+    }
+  },
+  {
+    "label": "unknown-field",
+    "valid": false,
+    "instance": {
+      "prompt_count_revision": 1,
+      "model": "example/model",
+      "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "tokens": 0,
+      "max_tokens": 500,
+      "over_limit": "ignored",
+      "prompt": ""
+    }
+  }
+]

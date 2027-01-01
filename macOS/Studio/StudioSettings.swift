@@ -9,6 +9,7 @@ struct StudioSettings: View {
     }
     @Bindable var studio: StudioModel
     @State private var advanced = false
+    @State private var showingBuild = false
     @State private var editing: OverrideEditor?
     @State private var draft = ""
     @State private var error: String?
@@ -23,6 +24,10 @@ struct StudioSettings: View {
                 locationRow(name, path: path, display: path.isEmpty ? "No Engine selected" : path, build: studio.identity?.displayName) {
                     Button("Change…") { Task { await studio.chooseEngine() } }
                         .accessibilityLabel("Change Engine Location")
+                }
+                if let details = studio.buildDetails {
+                    DisclosureRow(isExpanded: $showingBuild, label: Text("Build Details"))
+                    if showingBuild { buildDetails(details) }
                 }
                 if let issue = studio.selectionError {
                     Text(issue).foregroundStyle(.secondary).help(studio.issueDetail ?? issue)
@@ -57,7 +62,14 @@ struct StudioSettings: View {
             }
         }
         .formStyle(.grouped)
-        .frame(width: 520, height: advanced ? 660 : 470)
+        .frame(width: 520)
+        .frame(maxHeight: NSScreen.main.map { $0.visibleFrame.height - 60 })
+        .fixedSize(horizontal: false, vertical: true)
+        #if DEBUG
+        .onAppear {
+            if ["settings-build", "settings-different"].contains(studio.reviewScene) { showingBuild = true }
+        }
+        #endif
         .disabled(applying)
         .task(id: studio.configuration) {
             if !studio.models.locksConfiguration { await studio.models.refresh(using: studio) }
@@ -69,6 +81,32 @@ struct StudioSettings: View {
             Text("Prompts and previews will be removed. Images you saved stay where they are.")
         }
         .sheet(item: $editing) { editOverride($0.setting) }
+    }
+
+    private func buildDetails(_ details: EngineBuildDetails) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Grid(alignment: .leading, horizontalSpacing: 14, verticalSpacing: 4) {
+                ForEach(details.groups, id: \.title) { group in
+                    if let title = group.title { Text(title).fontWeight(.semibold).padding(.vertical, 4) }
+                    ForEach(group.rows, id: \.label) { row in
+                        GridRow {
+                            Text(row.label).foregroundStyle(.secondary).fixedSize()
+                            Text(row.value)
+                                .monospaced(row.digest)
+                                .lineLimit(1).truncationMode(.middle)
+                                .textSelection(.enabled)
+                                .help(row.help ?? row.value)
+                        }
+                    }
+                }
+            }
+            if let caption = details.caption {
+                Text(caption).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            }
+            Button("Copy") { studio.copy(details.copyText) }
+                .frame(maxWidth: .infinity, alignment: .trailing)
+        }
+        .font(.callout)
     }
 
     private var locked: Bool { studio.busy || studio.models.locksConfiguration }

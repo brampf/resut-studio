@@ -16,14 +16,18 @@ struct StudioWindow: View {
             HistorySidebar(studio: studio)
                 .navigationSplitViewColumnWidth(min: 200, ideal: 248, max: 300)
         } detail: {
-            StudioDetail(studio: studio, compact: compact)
-                .navigationTitle(title)
-                .navigationSubtitle(subtitle)
-                .toolbar { toolbar }
-        }
-        .inspector(isPresented: $details) {
-            StudioInspector(studio: studio)
-                .inspectorColumnWidth(min: 245, ideal: 270, max: 340)
+            NavigationStack {
+                StudioDetail(studio: studio, compact: compact)
+                    .inspector(isPresented: $details) {
+                        StudioInspector(studio: studio)
+                            .accessibilityElement(children: .contain)
+                            .accessibilityIdentifier("StudioInspector")
+                            .inspectorColumnWidth(min: 245, ideal: studio.reviewSmallWindow ? 245 : 270, max: 340)
+                    }
+                    .navigationTitle(title)
+                    .navigationSubtitle(subtitle)
+                    .toolbar { toolbar }
+            }
         }
         .onGeometryChange(for: Bool.self, of: { $0.size.width <= 810 }) { compact in
             self.compact = compact
@@ -34,6 +38,14 @@ struct StudioWindow: View {
             if state == .ready, studio.historyImageState == .engineStopped, !studio.openingHistory,
                let id = studio.imageSelection.historyID {
                 Task { await studio.selectHistory(id, action: .reloadImage) }
+            }
+        }
+        .task(id: studio.promptRequest) { [request = studio.promptRequest] in
+            await studio.promptCounter.update(request)
+        }
+        .onChange(of: studio.promptCounter.display?.exceeded) { before, after in
+            if let after, before != nil || after, let count = studio.promptCounter.display {
+                AccessibilityNotification.Announcement(count.caption()).post()
             }
         }
         .focusedSceneValue(\.studioDetails, $details)
@@ -61,12 +73,16 @@ struct StudioWindow: View {
             await studio.connect()
             #if DEBUG
             switch studio.reviewScene {
-            case "models-checking", "models-legacy-main": break
+            case "models-legacy-main": break
             case let scene? where scene.hasPrefix("models") || scene.hasPrefix("panel"): studio.panelOpen = true
-            case "settings", "settings-storage": openSettings()
+            case let scene? where scene.hasPrefix("settings"): openSettings()
             default: break
             }
             await studio.populateReviewScene()
+            if ["qwen-details", "flux-details"].contains(studio.reviewScene) {
+                studio.showTechnicalDetails = true
+                details = true
+            }
             if ["history-reduced", "qwen-history", "qwen-turbo-result"].contains(studio.reviewScene) { details = true }
             #endif
             await studio.monitorEngine()
@@ -242,7 +258,7 @@ struct StudioCommands: Commands {
                 .disabled(!studio.canRequestStop)
             Button("Refresh Engine Status") { Task { await studio.connect() } }
                 .disabled(studio.busy)
-            Button("Engine Settings…") { showPanel() }
+            Button("Engine and Models") { showPanel() }
         }
         CommandGroup(after: .sidebar) {
             Button("Details") { details?.wrappedValue.toggle() }

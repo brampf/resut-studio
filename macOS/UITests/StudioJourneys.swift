@@ -149,6 +149,57 @@ final class StudioJourneys: XCTestCase {
         capture(storageSettingsWindow, named: "Storage settings")
     }
 
+    func testDetailsStartsBelowTheToolbarAtMinimumWindowSize() throws {
+        try launch(scenario: "review-result", connected: true, smallWindow: true)
+        replace(prompt, with: "A pear on a windowsill overlooking a garden in the early morning light")
+        mainWindow.buttons["Create"].click()
+        try wait("The image is ready") { self.mainWindow.images["Generated image"].exists }
+        XCTAssertEqual(mainWindow.frame.width, 780, accuracy: 1)
+        let toolbar = mainWindow.toolbars.firstMatch
+        let details = toolbar.buttons["Details"]
+        let inspector = mainWindow.descendants(matching: .any)["StudioInspector"].firstMatch
+        let closed = try control(details, in: toolbar).frame
+        details.click()
+        try wait("The inspector opens") {
+            inspector.exists && !inspector.frame.isEmpty && inspector.buttons["Use These Settings"].exists
+        }
+        XCTAssertGreaterThanOrEqual(inspector.frame.minY, toolbar.frame.maxY)
+        XCTAssertGreaterThan(details.frame.midX, inspector.frame.minX)
+        XCTAssertEqual(details.frame, closed)
+        details.click()
+        try wait("The inspector closes") { !inspector.exists }
+        XCTAssertEqual(details.frame, closed)
+    }
+
+    func testTechnicalDetailsExpandAndCopyAtMinimumWindowSize() throws {
+        try launch(scenario: "qwen-details", connected: true, smallWindow: true)
+        let description = "An owl in a tree"
+        replace(prompt, with: description)
+        mainWindow.buttons["Create"].click()
+        try wait("The image is ready") { self.mainWindow.images["Generated image"].exists }
+        let details = mainWindow.toolbars.firstMatch.buttons["Details"]
+        let inspector = mainWindow.descendants(matching: .any)["StudioInspector"].firstMatch
+        details.click()
+        let disclosure = inspector.disclosureTriangles["Technical Details"]
+        let copy = inspector.buttons["Copy All Details"]
+        try wait("The inspector opens") { inspector.exists && inspector.buttons["Use These Settings"].exists }
+        inspector.scroll(byDeltaX: 0, deltaY: -1200)
+        let drawing = inspector.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Drawing'")).firstMatch
+        XCTAssertFalse(drawing.exists)
+        try control(disclosure, in: inspector).click()
+        try wait("The time breakdown opens") { drawing.exists }
+        XCTAssertFalse(staticText(in: inspector, containing: "denoising_step_").exists)
+        details.click()
+        try wait("The inspector closes") { !inspector.exists }
+        details.click()
+        try wait("The inspector reopens") { inspector.exists }
+        inspector.scroll(byDeltaX: 0, deltaY: -2400)
+        try checkCopy(try control(copy, in: inspector)) { text in
+            text.contains(description) && text.contains("Drawing:") && text.contains("Engine checksum:") &&
+            text.contains("stage=denoising_step_4 ") && text.contains("availability=measured")
+        }
+    }
+
     func testSizePresetAndPromptHistoryRestore() throws {
         try launch(connected: true)
         try engineCommand("Start Engine")
@@ -268,9 +319,10 @@ final class StudioJourneys: XCTestCase {
         XCTAssertTrue(live.exists && live.frame.midY > actions.frame.midY && live.frame.midY < license.frame.midY)
         XCTAssertTrue(models.buttons["In Use"].exists || models.buttons["Use This Model"].exists)
         XCTAssertTrue(modelFact(restriction).exists)
-        XCTAssertTrue(modelFact("\(8_191.formatted()) tokens").exists)
+        try wait("The model reports its description limit") {
+            self.modelFact("About \(6_150.formatted()) English words. This model refuses longer descriptions.").exists
+        }
         XCTAssertTrue(modelFact("Choose Turbo for everyday use").exists)
-        XCTAssertFalse(modelFact("M5 Pro").exists)
         XCTAssertFalse(models.buttons["Download \(qwen)"].exists)
         capture(models, named: "Qwen model card")
         actions.click()
@@ -327,7 +379,6 @@ final class StudioJourneys: XCTestCase {
         let models = modelsPanel
         try showModel(turbo)
         XCTAssertTrue(modelFact("Good at lettering").exists)
-        XCTAssertFalse(modelFact("M5 Pro").exists)
         XCTAssertTrue(models.links["\(turbo) license, \(terms)"].exists)
         XCTAssertFalse(models.buttons["Download \(turbo)"].exists)
         let copy = try control(models.buttons["Copy Command"], in: models)
@@ -354,7 +405,7 @@ final class StudioJourneys: XCTestCase {
         }
     }
 
-    func testPanelSelectionAndMeasuredTimes() throws {
+    func testPanelSelectionAndModelInformationWithoutReferenceTimes() throws {
         try launch(scenario: "models-qwen-turbo-panel", connected: true)
         let button = mainWindow.buttons["Engine and Models"]
         try wait("The status is labelled") { button.value as? String == "Engine off" && self.mainWindow.buttons["Aspect ratio and size"].isEnabled }
@@ -362,16 +413,25 @@ final class StudioJourneys: XCTestCase {
         let models = modelsPanel
         try wait("Both Qwen rows are available") { models.buttons["Show \(self.qwen)"].exists }
         XCTAssertLessThan(models.buttons["Show \(turbo)"].frame.minY, models.buttons["Show \(qwen)"].frame.minY)
-        try showModel(turbo)
-        for sample in ["512 × 512 in 7 s", "1024 × 1024 in 30 s", "2560 × 1440 in 2 min 14 s", "Warm median with Engine 0.7.0"] {
-            XCTAssertTrue(modelFact(sample).exists)
+        func checkInformation(_ element: any XCUIElementSnapshot) {
+            for text in [element.label, element.title, element.value as? String ?? ""] {
+                XCTAssertFalse(text.contains("M5 Pro"))
+                XCTAssertNil(text.range(of: #"\d\s*(s|sec|seconds?|min|minutes?)\b"#, options: .regularExpression), text)
+            }
+            for child in element.children { checkInformation(child) }
+        }
+        checkInformation(try models.snapshot())
+        for name in fourModels + [turbo] {
+            try showModel(name)
+            checkInformation(try models.snapshot())
+            if name != turbo { try backToModels() }
         }
         try control(models.buttons["Use This Model"], in: models).click()
         try wait("The prompt bar uses Turbo") { self.mainWindow.links[self.terms].exists && !models.exists }
         app.typeKey("m", modifierFlags: [.command, .shift])
         try showModel(qwen)
-        for sample in ["512 × 512 in 28 s", "1024 × 1024 in 2 min 15 s", "2560 × 1440 in 10 min 33 s", "First image after start"] {
-            XCTAssertTrue(modelFact(sample).exists)
+        try wait("The model reports its description limit") {
+            self.modelFact("About \(6_150.formatted()) English words. This model refuses longer descriptions.").exists
         }
         try backToModels()
         app.typeKey(.escape, modifierFlags: [])
@@ -379,6 +439,10 @@ final class StudioJourneys: XCTestCase {
     }
 
     private func checkQwenCopy(_ button: XCUIElement, command: String) throws {
+        try checkCopy(button) { $0 == command }
+    }
+
+    private func checkCopy(_ button: XCUIElement, matches: @escaping (String) -> Bool) throws {
         let board = NSPasteboard.general
         let before = board.changeCount
         // Materialize every representation before Studio takes ownership, including promised data.
@@ -391,14 +455,14 @@ final class StudioJourneys: XCTestCase {
             }
             saved.append(copy)
         }
-        guard before == board.changeCount else { return XCTFail("Pasteboard changed before Copy Command.") }
+        guard before == board.changeCount else { return XCTFail("Pasteboard changed before copying.") }
         defer {
             board.clearContents()
             if !saved.isEmpty { XCTAssertTrue(board.writeObjects(saved)) }
         }
         button.click()
-        try wait("Copy Command writes exactly the pinned one-line command") {
-            board.changeCount != before && board.string(forType: .string) == command
+        try wait("The clipboard contains the expected text") {
+            board.changeCount != before && board.string(forType: .string).map(matches) == true
         }
     }
 
@@ -547,11 +611,15 @@ final class StudioJourneys: XCTestCase {
         XCTAssertFalse(models.buttons["Create smaller version…"].exists)
         XCTAssertFalse(self.modelFact("Up to QHD").exists)
         XCTAssertFalse(models.staticTexts["For Resut"].exists)
-        XCTAssertTrue(modelFact("\(16_384.formatted()) prompt characters").exists)
+        try wait("The limit explains truncation") {
+            self.modelFact("About 400 English words. This model ignores everything beyond the limit.").exists
+        }
         XCTAssertTrue(models.links["FLUX.2 klein license, Apache 2.0"].exists)
         try backToModels()
         try showModel("FLUX 3 Image Klein")
-        XCTAssertTrue(modelFact("\(8_192.formatted()) tokens, roughly \(6_000.formatted()) words").exists)
+        try wait("The model reports its description limit") {
+            self.modelFact("About \(6_150.formatted()) English words. This model refuses longer descriptions.").exists
+        }
         XCTAssertTrue(modelFact("Mostly non-commercial use.").exists)
         let license = models.links["FLUX 3 Image Klein license, Read the FLUX Kommunity License"]
         try wait("The entire FLUX 3 license link is visible") {
@@ -630,6 +698,124 @@ final class StudioJourneys: XCTestCase {
         app.typeKey(.escape, modifierFlags: [])
         try wait("Escape dismisses the warning and keeps the model page") {
             !self.staticText(in: self.app, containing: "Move FLUX.2 klein to the Trash?").exists && trash.exists && trash.isHittable
+        }
+    }
+
+    func testCounterAndCreateAtMinimumWidth() throws {
+        try launch(scenario: "models-cache", connected: true, smallWindow: true, scene: "prompt-ignored")
+        let create = mainWindow.buttons["Create"]
+        try wait("Only the end of the description will be ignored") {
+            self.fact("620 of 500 tokens · the end will be ignored", in: self.mainWindow).exists && create.isEnabled
+        }
+        replace(prompt, with: "A red fox in fresh morning snow")
+        try wait("The count follows the edit") {
+            self.fact("7 of 500 tokens", in: self.mainWindow).exists && create.isHittable
+        }
+        let height = prompt.frame.height
+        replace(prompt, with: " ")
+        try wait("Blank text hides the count without resizing the field") {
+            !self.fact("of 500 tokens", in: self.mainWindow).exists && self.prompt.frame.height == height
+        }
+    }
+
+    func testQwenCounterWithInspectorKeepsTermsBelowControls() throws {
+        try launch(scenario: "qwen-ready", connected: true, scene: "qwen-ready")
+        let window = mainWindow
+        let license = window.links[terms]
+        let create = window.buttons["Create"]
+        let options = window.buttons["More options"]
+        try control(license, in: window)
+        window.toolbars.firstMatch.buttons["Details"].click()
+        try wait("The inspector opens beside the prompt") {
+            window.descendants(matching: .any)["StudioInspector"].firstMatch.exists && license.isHittable
+        }
+        replace(prompt, with: " ")
+        try wait("The count clears") { !self.fact("of \(8_178.formatted()) tokens", in: window).exists }
+        replace(prompt, with: "A pear")
+        let controls = create.frame
+        let count = fact("2 of \(8_178.formatted()) tokens", in: window)
+        try wait("The counter fits beside Create with the Qwen notice below") {
+            count.exists && !count.frame.isEmpty && count.frame.minX >= options.frame.maxX &&
+            count.frame.maxX <= create.frame.minX && abs(count.frame.midY - create.frame.midY) < 5 &&
+            license.isHittable && license.frame.minY >= create.frame.maxY
+        }
+        XCTAssertEqual(create.frame, controls)
+        XCTAssertTrue(staticText(in: window, containing: restriction).exists)
+    }
+
+    func testRefusedPromptDisablesCreateUntilEdited() throws {
+        try launch(scenario: "models-cache", connected: true, smallWindow: true, scene: "prompt-refused")
+        let create = mainWindow.buttons["Create"]
+        let message = "Shorten your description. This model reads at most \(8_178.formatted()) tokens."
+        try wait("FLUX 3 refuses the longer description") {
+            self.fact("\(9_000.formatted()) of \(8_178.formatted()) tokens · too long", in: self.mainWindow).exists &&
+            self.staticText(in: self.mainWindow, containing: message).exists && !create.isEnabled
+        }
+        replace(prompt, with: "A fox")
+        try wait("Create is available after shortening the prompt") {
+            create.isEnabled && !self.staticText(in: self.mainWindow, containing: message).exists
+        }
+    }
+
+    func testPanelBuildOpensCollapsedDetailsAndShowsBothChecksums() throws {
+        try launch(scenario: "models-qwen", connected: true, review: true)
+        try control(modelsPanel.buttons["Engine 0.4.0 · aaaaaaaa"], in: modelsPanel).click()
+        let settings = settingsWindow
+        let details = settings.disclosureTriangles["Build Details"]
+        try wait("Build Details starts closed") { details.isHittable && !settings.buttons["Copy"].exists }
+        details.click()
+        try wait("Both executables are identified") {
+            settings.staticTexts["Checksum of resut"].exists && settings.staticTexts["Checksum of resutd"].exists &&
+            settings.buttons["Copy"].isHittable && settings.disclosureTriangles["Advanced"].isHittable
+        }
+        try checkSettingsHeight(settings)
+    }
+
+    func testDifferentBuildsShareValueColumn() throws {
+        try launch(scenario: "models-qwen", connected: true, scene: "settings-different")
+        let settings = settingsWindow
+        let running = settings.staticTexts["eeeeeeee"]
+        let chosen = settings.staticTexts["aaaaaaaa"]
+        try wait("Running now and Chosen show their respective commits") { running.exists && chosen.exists }
+        XCTAssertEqual(running.frame.minX, chosen.frame.minX, accuracy: 1)
+        try checkSettingsHeight(settings)
+    }
+
+    private func checkSettingsHeight(_ settings: XCUIElement) throws {
+        let advanced = settings.disclosureTriangles["Advanced"]
+        let details = settings.disclosureTriangles["Build Details"]
+        let footer = staticText(in: settings, containing: "Restart the Engine after changing these options.")
+        func checkBottom(_ last: XCUIElement) throws {
+            try wait("Settings fits its last row without clipping or excess space") {
+                last.exists && settings.frame.contains(last.frame) && settings.frame.maxY - last.frame.maxY < 60
+            }
+        }
+        try checkBottom(advanced)
+        advanced.click()
+        // Both sections together can reach the screen-height cap on a smaller display.
+        try wait("Advanced opens") { settings.buttons["Change Memory limit in bytes"].exists }
+        if let screen = NSScreen.main, settings.frame.height >= screen.visibleFrame.height - 60 {
+            settings.scroll(byDeltaX: 0, deltaY: -1200)
+        }
+        try checkBottom(footer)
+        if !details.isHittable { settings.scroll(byDeltaX: 0, deltaY: 1200) }
+        try control(details, in: settings).click()
+        try wait("Build Details closes") { !settings.buttons["Copy"].exists }
+        try checkBottom(footer)
+        advanced.click()
+        try wait("Advanced closes") { !footer.exists }
+        try checkBottom(advanced)
+    }
+
+    func testMissingEngineOpensSettings() throws {
+        try launch(scenario: "engine-missing")
+        let message = "Studio can’t find the Engine. It was moved or deleted. Choose it again, or build it anew."
+        try wait("Studio explains the missing Engine") {
+            self.staticText(in: self.mainWindow, containing: message).exists
+        }
+        try control(mainWindow.buttons["Choose Engine…"], in: mainWindow).click()
+        try wait("Choose Engine opens Settings directly") {
+            self.settingsWindow.exists && self.settingsWindow.buttons["Change Engine Location"].isHittable && !self.modelsPanel.exists
         }
     }
 
@@ -758,23 +944,65 @@ final class StudioJourneys: XCTestCase {
         }
     }
 
+    func testLaterSlowCheckKeepsOneCancelWithoutFirstCheckExplanation() throws {
+        try launch(scenario: "models-cache", connected: true)
+        try wait("The first check finished") { self.mainWindow.buttons["Aspect ratio and size"].isEnabled }
+        try scenario("models-list-wait")
+        try engineCommand("Refresh Engine Status")
+        let cancel = mainWindow.buttons["Cancel model check"]
+        try wait("The later check can be cancelled") { cancel.isHittable }
+        XCTAssertEqual(app.buttons.matching(identifier: "Cancel model check").count, 1)
+        XCTAssertFalse(staticText(in: mainWindow, containing: "a few minutes").exists)
+        cancel.click()
+        try wait("Cancelling returns to the empty canvas") {
+            self.mainWindow.staticTexts["What would you like to see?"].exists
+        }
+    }
+
+    func testModelCheckWithAnImageCanBeCancelledFromThePrompt() throws {
+        try launch(connected: true)
+        replace(prompt, with: "A pear")
+        mainWindow.buttons["Create"].click()
+        let image = mainWindow.images["Generated image"]
+        try wait("The canvas shows the image") { image.exists && self.mainWindow.buttons["Create"].isEnabled }
+        try scenario("models-live-check")
+        try engineCommand("Engine and Models")
+        try wait("The panel shows the check") { self.modelFact("Checking your models…").exists }
+        XCTAssertFalse(modelsPanel.buttons["Cancel model check"].exists)
+        app.typeKey(.escape, modifierFlags: [])
+        try wait("The panel closes") { !self.modelsPanel.exists }
+        let cancel = try control(mainWindow.buttons["Cancel model check"], in: mainWindow)
+        XCTAssertGreaterThan(cancel.frame.minY, prompt.frame.maxY)
+        cancel.click()
+        try wait("Cancelling keeps the image") { !cancel.exists && image.exists }
+    }
+
     func testModelCheckPlanCancelAndResume() throws {
         try launch(scenario: "models-list-wait", connected: true)
+        let explanation = "This reads every model file once and can take a few minutes. You can write your description now."
         try wait("Studio explains the first model check in the main window") {
-            self.staticText(in: self.mainWindow, containing: "Checking your models…").exists
+            self.staticText(in: self.mainWindow, containing: "Checking your models…").exists &&
+                self.staticText(in: self.mainWindow, containing: explanation).exists
         }
+        let cancelCheck = try control(mainWindow.buttons["Cancel model check"], in: mainWindow)
+        XCTAssertLessThan(cancelCheck.frame.maxY, prompt.frame.minY)
         app.typeKey("m", modifierFlags: [.command, .shift])
         let models = modelsPanel
-        let cancelCheck = models.buttons["Cancel Model Check"]
-        try wait("The initial inventory is still checking") { cancelCheck.exists && cancelCheck.isHittable }
+        try wait("The panel shows the same check") { self.modelFact("Checking your models…").exists }
+        XCTAssertEqual(app.buttons.matching(identifier: "Cancel model check").count, 1)
+        XCTAssertFalse(models.buttons["Cancel"].exists)
+        XCTAssertFalse(models.buttons["Cancel model check"].exists)
         let downloadRow = models.buttons["Download FLUX.2 klein"]
         XCTAssertFalse(downloadRow.exists)
+        app.typeKey(.escape, modifierFlags: [])
+        try wait("The canvas Cancel is reachable") { !models.exists && cancelCheck.isHittable }
         cancelCheck.click()
         try wait("Cancelled inventory does not imply a missing model") {
-            self.staticText(in: models, containing: "Model check interrupted").exists && !downloadRow.exists
+            self.mainWindow.staticTexts["Studio couldn’t check your models."].exists &&
+                !self.mainWindow.buttons["Choose a Model…"].exists
         }
         try scenario("models-cancel-resume")
-        models.buttons["Refresh Models"].click()
+        mainWindow.buttons["Manage Models…"].click()
         try showModel("FLUX.2 klein")
         try wait("The completed inventory offers a download") { downloadRow.exists && downloadRow.isEnabled }
         try backToModels()
@@ -800,7 +1028,9 @@ final class StudioJourneys: XCTestCase {
         download.click()
         let cancel = models.buttons["Cancel Model Change"]
         try wait("The Engine reports download progress") {
-            cancel.exists && cancel.isEnabled && cancel.isHittable &&
+            models.progressIndicators.allElementsBoundByIndex.contains { $0.frame.width > models.frame.width * 0.7 } &&
+                cancel.exists && cancel.isEnabled && cancel.isHittable &&
+                self.mainWindow.buttons["Engine and Models"].value as? String == "Downloading 75 %" &&
                 self.files.fileExists(atPath: store.appending(path: "partial").path)
         }
         try backToModels()
@@ -951,7 +1181,8 @@ final class StudioJourneys: XCTestCase {
     }
 
     private func launch(scenario value: String = "default", connected: Bool = false,
-                        darkAppearance: Bool = false, review: Bool = false) throws {
+                        darkAppearance: Bool = false, review: Bool = false, smallWindow: Bool = false,
+                        scene: String? = nil) throws {
         continueAfterFailure = false
         let workspace = files.temporaryDirectory.appending(path: "StudioUI-\(UUID().uuidString)")
         try files.createDirectory(at: workspace, withIntermediateDirectories: false,
@@ -967,7 +1198,8 @@ final class StudioJourneys: XCTestCase {
         if ["models-qwen", "models-qwen-turbo-missing", "qwen-ready", "qwen-turbo-ready"].contains(value) {
             try Data().write(to: mockData.appending(path: "running"))
         }
-        if ["review-result", "qwen-ready", "qwen-turbo-ready"].contains(value) {
+        if scene == "settings-different" { try Data().write(to: mockData.appending(path: "different-build")) }
+        if ["review-result", "qwen-ready", "qwen-turbo-ready", "qwen-details"].contains(value) {
             let photo = try Data(contentsOf: resources.appending(path: "pear-1.jpg"))
             let bitmap = try XCTUnwrap(NSBitmapImageRep(data: photo))
             let png = try XCTUnwrap(bitmap.representation(using: .png, properties: [:]))
@@ -978,9 +1210,12 @@ final class StudioJourneys: XCTestCase {
         let application = XCUIApplication()
         application.launchArguments = ["-ApplePersistenceIgnoreState", "YES", "-NSQuitAlwaysKeepsWindows", "NO"]
         application.launchEnvironment["RESUT_STUDIO_REVIEW_PROFILE"] = profile.path
+        if value == "engine-missing" { application.launchEnvironment["RESUT_STUDIO_REVIEW_SCENE"] = value }
         if review { application.launchEnvironment["RESUT_STUDIO_REVIEW_SCENE"] = "panel" }
+        if let scene { application.launchEnvironment["RESUT_STUDIO_REVIEW_SCENE"] = scene }
         if connected { application.launchEnvironment["RESUT_STUDIO_UI_MOCK_CLI"] = executable.path }
         if darkAppearance { application.launchEnvironment["RESUT_STUDIO_REVIEW_APPEARANCE"] = "dark" }
+        if smallWindow { application.launchEnvironment["RESUT_STUDIO_REVIEW_FRAME"] = "small" }
         application.launch()
         app = application
         let marker = profile.appending(path: "session/ui-test-ready")

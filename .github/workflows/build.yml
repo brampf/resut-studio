@@ -29,6 +29,7 @@ jobs:
         run: |
           awk '/^`{3}text$/ { block=1; next } /^`{3}$/ { block=0 } block { print }' SOURCE.md |
             shasum -c
+          shasum -c prompt-count.sha256
       - name: Build Release
         run: |
           xcodebuild -project 'macOS/Resut Studio.xcodeproj' -scheme 'Resut Studio' \

@@ -56,7 +56,11 @@ public struct ImageSelection {
     public mutating func select(_ id: UUID?, warnings: [String] = []) {
         historyID = id
         revision += 1
-        promptNotice = warnings.contains { $0 == "prompt_truncated" || $0.hasPrefix("prompt_truncated:") }
+        promptNotice = warnings.lazy.compactMap(Self.promptWarning).first
+    }
+
+    static func promptWarning(_ warning: String) -> String? {
+        warning == "prompt_truncated" || warning.hasPrefix("prompt_truncated:")
             ? "This model read only the beginning of your description. Shorten it, or put the most important things first."
             : nil
     }
@@ -72,8 +76,9 @@ public struct ImageSelection {
 
 extension JobMeasurement {
     public func appearsInPerformanceSummary(hasDuration: Bool) -> Bool {
-        switch metric {
-        case "total_time", "wall_time": !hasDuration
+        guard observation.availability != .unavailable, observation.value != nil else { return false }
+        return switch metric {
+        case "total_time", "wall_time": !hasDuration && stage == nil
         case "peak_memory", "admission_peak": true
         case "mlx_model_load_peak_bytes":
             // Staged loading can allocate nothing during the separate load phase.

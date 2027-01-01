@@ -9,8 +9,11 @@ People come to describe an image, see it and take it with them. The image gets t
 else stays out of the way until it is needed.
 
 1. **One canvas.** The image fills the window. History is a sidebar. Details open in an inspector, closed by default.
+   One toolbar spans the canvas and inspector, with its buttons at the right. The inspector starts below it.
+   The sidebar keeps the full height.
 2. **One prompt field.** It floats below the image, with model, size and more options. Return or Command-Return creates.
    **Create** is the only tinted button and becomes **Cancel** while working.
+   The token count beside **Create** warns when the model will ignore the end or refuse the description.
 3. **The Engine stays in the background.** Creating an image starts it when needed.
 4. **History restores the prompt** and, when the same model revision is ready, compatible settings. New Image clears the canvas.
 5. **Problems offer the way out.** A message sits above the prompt field with one action, such as a smaller size.
@@ -19,17 +22,25 @@ else stays out of the way until it is needed.
 
 ## Engine and models panel
 
-One button in the toolbar, the eye, opens one popover. Menu commands and links in other places open the same panel.
+The eye in the toolbar and **Engine and Models** in the Engine menu open the same panel.
+If Studio can’t use the chosen Engine, **Choose Engine…** opens Settings.
 
 - **Engine switch** with its state: on, off, starting, a download with progress, or a problem.
-- **One line per model:** the latest image made with it, its name, what it is good at, and the time for 1024 × 1024. A checkmark marks
+- **One line per model:** the latest image made with it, its name, relative speed and strengths. A checkmark marks
   the model in use. Research-only models say so.
-- **A page per model:** three facts, terms with a link, files and one main action: use, download, or the
+- **A page per model:** largest fitting size when known, description length, terms with a link, files and one main action: use, download, or the
   publisher's two steps. Back returns to the same line.
-- **Times** appear only with Engine 0.7 or later and name the Mac they were measured on.
+- The panel shows the running Engine build or, when off, the chosen build. **Build Details** in Settings lets you copy both builds and their checksums.
 - **Settings** hold what rarely changes, on one page: Engine location, folders, history and Advanced.
 
 ## Models
+
+The first check explains why it can take a few minutes. Later checks appear on the canvas after one second.
+**Cancel** sits below the spinner, or beside the prompt if the canvas shows an image. The panel shows only
+a small spinner and **Checking your models…**.
+
+A download with a known total shows a bar on the model page and a ring in the toolbar and list. Both count all files together.
+For checks, conversion and removal, a small spinner takes their place.
 
 | State | What the user sees |
 |---|---|
@@ -58,6 +69,9 @@ One button in the toolbar, the eye, opens one popover. Menu commands and links i
 - Stage in plain words (**Loading model…**, **Reading prompt…**, **Finishing image…**), elapsed time and Cancel.
 - During drawing, completed steps and an estimate such as **About 19 min left**, after two measured steps.
 - The same information stays visible while the user looks at history. Cancelling shows **Cancelling…** until the Engine confirms.
+
+**Technical Details** starts closed and remembers its state until Studio quits. It groups time, memory, calculation, origin and notes.
+Drawing shows the total and the median time per step. **Copy All Details** includes the prompt and all measurements.
 
 ## Look
 

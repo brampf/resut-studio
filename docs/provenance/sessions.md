@@ -27,3 +27,4 @@ Name each source read outside the repository with its revision and access date. 
 - 2027-01-01 · Reviewer. Shortened this log and the plan. No product code, no exposure.
 - 2027-01-01 · Reviewer. Rewrote design, decisions and agent instructions to the current state. No product code, no exposure.
 - 2027-01-01 · Implementer · Base `0f859ef` plus staged edits. Checked supplied findings against Studio code, tests and docs. No outside sources or exposure.
+- 2027-01-01 · Implementer on `8feb80f`, then reviewer. Token counter, technical details, build details, toolbar and model check, after the owner tried the app. Inputs: Studio code and public Engine formats. Checked with the real Engine. No exposure.

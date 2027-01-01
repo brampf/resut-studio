@@ -15,7 +15,7 @@ final class ContractTests: XCTestCase {
         XCTAssertEqual(studioDuration(.seconds(3661)), "1 h 1 min 1 s")
     }
 
-    func testLoadMemorySummaryOmitsOnlyMeasuredZero() {
+    func testLoadMemorySummaryOmitsMeasuredZeroAndUnavailable() {
         func appearsInSummary(_ observation: JobMeasurement.Observation) -> Bool {
             JobMeasurement(metric: "mlx_model_load_peak_bytes", stage: nil, unit: "bytes",
                            source: "mlx", observation: observation)
@@ -24,7 +24,7 @@ final class ContractTests: XCTestCase {
 
         XCTAssertFalse(appearsInSummary(.init(availability: .measured, value: 0, reason: nil)))
         XCTAssertTrue(appearsInSummary(.init(availability: .measured, value: 4096, reason: nil)))
-        XCTAssertTrue(appearsInSummary(.init(availability: .unavailable, value: nil, reason: "Unavailable")))
+        XCTAssertFalse(appearsInSummary(.init(availability: .unavailable, value: nil, reason: "Unavailable")))
         XCTAssertTrue(appearsInSummary(.init(availability: .estimated, value: 0, reason: nil)))
     }
 
@@ -42,6 +42,50 @@ final class ContractTests: XCTestCase {
         plan["precisions"] = .array([.string("bf16")])
         let conflicting = try Wire.decode(ModelDownloadPlan.self, from: JSONEncoder().encode(plan))
         XCTAssertFalse(conflicting.isBF16Plan)
+    }
+
+    func testOnlyDownloadsWithAnOverallTotalReportProgressAndNeverGoBackwards() {
+        func transfer(total: UInt64) -> ModelTransferProgress {
+            let files: [ModelDownloadPlan.File] = [
+                .init(file: "a", transferBytes: 16, stagedBytes: 16, cacheBytes: 0),
+                .init(file: "b", transferBytes: 32, stagedBytes: 0, cacheBytes: 0)
+            ]
+            return ModelTransferProgress(plan: .init(
+                supported: true, model: "example/model", revision: "example", license: "MIT", precisions: ["bf16"],
+                files: total == 0 ? [] : files, transferBytes: total, cacheBytes: 0, stagedBytes: total == 0 ? 0 : 16,
+                originalBytesNeeded: total, conversionBytesNeeded: 0, requiredFreeBytes: total, freeBytes: 64))
+        }
+        func event(_ phase: ModelOperationEvent.Phase, _ file: String, _ bytes: UInt64) -> ModelOperationEvent.Event {
+            .init(type: .progress, phase: phase, file: file, completedBytes: bytes, totalBytes: 32, result: nil)
+        }
+
+        var local = transfer(total: 0)
+        XCTAssertNil(local.update(event(.download, "a", 16)))
+        var progress = transfer(total: 48)
+        XCTAssertNil(progress.update(event(.rehash, "a", 16)))
+        XCTAssertEqual(progress.update(event(.download, "a", 24)), 8)
+        XCTAssertEqual(progress.update(event(.download, "a", 20)), 8)
+        XCTAssertNil(progress.update(event(.rehash, "b", 32)))
+        XCTAssertEqual(progress.update(event(.download, "b", 2)), 18)
+        XCTAssertEqual(progress.update(event(.download, "b", 32)), 48)
+        XCTAssertNil(progress.update(event(.convert, "b", 4)))
+        XCTAssertNil(progress.update(event(.import, "b", 1)))
+    }
+
+    func testOnlyFirstCheckExplainsTheDelayAndLaterChecksWaitAFullSecond() {
+        var session = ModelInventoryCheck.Session()
+        XCTAssertEqual(session.begin(), .milliseconds(500))
+        XCTAssertTrue(session.first)
+        for success in [true, false, true] {
+            var check = ModelInventoryCheck.idle
+            XCTAssertEqual(session.begin(), .seconds(1))
+            XCTAssertFalse(session.first)
+            check.begin()
+            XCTAssertEqual(check, .pending)
+            check.finish(succeeded: success)
+            check.reveal()
+            XCTAssertEqual(check, success ? .idle : .failed)
+        }
     }
 
     func testInitialInventoryCheckStaysHiddenForQuickSuccess() {
@@ -66,7 +110,10 @@ final class ContractTests: XCTestCase {
         XCTAssertEqual(check.initialStatus(hasInventory: false), .failed)
         XCTAssertEqual(check.initialStatus(hasInventory: true), .idle)
         check.begin()
-        XCTAssertEqual(check.initialStatus(hasInventory: false), .pending)
+        XCTAssertTrue(check.isRunning)
+        XCTAssertEqual(check.initialStatus(hasInventory: false), .failed)
+        check.reveal()
+        XCTAssertEqual(check.initialStatus(hasInventory: false), .checking)
     }
 
     func testStandardPresetNamesAreAvailableBeforeTheModelIsKnown() {
@@ -88,8 +135,9 @@ final class ContractTests: XCTestCase {
     func testEveryPinnedFixtureMatchesItsLabel() throws {
         let files = try FileManager.default.contentsOfDirectory(at: Self.directory, includingPropertiesForKeys: nil)
             .filter { $0.pathExtension == "json" }
-        XCTAssertEqual(files.count, 21)
+        XCTAssertEqual(files.count, 22)
         let types: [String: any ContractDocument.Type] = [
+            PromptCount.schemaName: PromptCount.self,
             BuildIdentity.schemaName: BuildIdentity.self,
             Capabilities.schemaName: Capabilities.self,
             DaemonStatus.schemaName: DaemonStatus.self,
@@ -170,22 +218,20 @@ final class ContractTests: XCTestCase {
         }
     }
 
-    func testModelTimesRequireTheNewEngineAndIncludeMeasurementConditions() throws {
-        let expected: [(ModelInformation, String, String, String)] = [
-            (.klein, "2,4 s", "9 s", "37 s"), (.zImage, "5,4 s", "23 s", "1 min 51 s"),
-            (.qwenTurbo, "7 s", "30 s", "2 min 14 s"), (.flux3, "13 s", "52 s", "8 min 4 s"),
-            (.qwen, "28 s", "2 min 15 s", "10 min 33 s")
+    func testModelInformationDescribesRelativeSpeedWithoutReferenceTimes() {
+        let expected: [(ModelInformation, String)] = [
+            (.klein, "Fastest, for everyday images"),
+            (.zImage, "Fast, with fine detail"),
+            (.qwenTurbo, "Medium speed, lettering and portraits · research only"),
+            (.flux3, "Slower, lettering and detailed scenes"),
+            (.qwen, "Slowest, 40 steps · research only")
         ]
-        for (model, small, medium, large) in expected {
-            XCTAssertNil(model.timing(engineVersion: nil))
-            XCTAssertNil(model.timing(engineVersion: "0.6.99"))
-            XCTAssertNotNil(model.timing(engineVersion: "0.10.0"))
-            let timing = try XCTUnwrap(model.timing(engineVersion: "0.7.0+local", locale: Locale(identifier: "de_DE")))
-            XCTAssertEqual(timing.time, medium)
-            XCTAssertTrue(timing.help.contains("Engine 0.7.0 on an M5 Pro with 64 GB"))
-            XCTAssertTrue(timing.help.hasPrefix([.flux3, .qwen].contains(model) ? "First image after start" : "Warm median"))
-            XCTAssertTrue(timing.help.hasSuffix("512 × 512 in \(small)\n1024 × 1024 in \(medium)\n2560 × 1440 in \(large)"))
-            XCTAssertEqual(model.summary.contains("research only"), model.isQwen)
+        for (model, summary) in expected {
+            XCTAssertEqual(model.summary, summary)
+            for text in [model.summary, model.highlights, model.imageUse, model.licenseTitle] {
+                XCTAssertFalse(text.contains("M5 Pro"))
+                XCTAssertNil(text.range(of: #"\d\s*(s|sec|seconds?|min|minutes?)\b"#, options: .regularExpression))
+            }
         }
     }
 
@@ -411,21 +457,41 @@ final class ContractTests: XCTestCase {
         XCTAssertFalse(reducedPrimary.exceedsAdmissibleSquare(width: 2048, height: 2048))
     }
 
-    func testModelInformationIsBoundToTheValidatedPinAndPrefersLiveLimits() throws {
-        let flux = CatalogModel(model: CatalogModel.flux3, revision: "3b767ff9b5261d71645e2ec49d87d298d955238d")
-        XCTAssertEqual(flux.information, .flux3)
+    func testTokenCaptionsAndModelFactsUseOnlyTheUnformattedLimit() throws {
         let english = Locale(identifier: "en_US")
         let german = Locale(identifier: "de_DE")
-        XCTAssertEqual(flux.promptLimit(reportedTokens: nil, locale: english), "8,192 tokens, roughly 6,000 words")
-        XCTAssertEqual(flux.promptLimit(reportedTokens: 8192, locale: german), "8.192 tokens, roughly 6.000 words")
-        XCTAssertEqual(flux.promptLimit(reportedTokens: 512), "512 tokens")
+        func count(_ used: Int, limit: Int, policy: PromptCount.Policy) -> PromptCount {
+            PromptCount(model: "example/model", revision: String(repeating: "a", count: 40),
+                        tokens: used, maxTokens: limit, overLimit: policy)
+        }
+        let full = count(500, limit: 500, policy: .refused)
+        XCTAssertFalse(full.exceeded)
+        XCTAssertNil(full.blocker())
+        XCTAssertEqual(full.caption(locale: english), "500 of 500 tokens")
+        XCTAssertEqual(full.fact(locale: english).help, "About 400 English words. This model refuses longer descriptions.")
+        let ignored = count(620, limit: 500, policy: .ignored)
+        XCTAssertTrue(ignored.exceeded)
+        XCTAssertNil(ignored.blocker())
+        XCTAssertEqual(ignored.caption(locale: english), "620 of 500 tokens · the end will be ignored")
+        XCTAssertEqual(ignored.help, "Tokens are pieces of words. English text has about 4 tokens for every 3 words. This model ignores everything beyond the limit.")
+        let refused = count(9000, limit: 8178, policy: .refused)
+        XCTAssertEqual(refused.caption(locale: english), "9,000 of 8,178 tokens · too long")
+        XCTAssertEqual(refused.caption(compact: true, locale: german), "9.000 / 8.178")
+        XCTAssertEqual(refused.blocker(locale: english), "Shorten your description. This model reads at most 8,178 tokens.")
+        let fact = refused.fact(locale: german)
+        XCTAssertEqual(fact.value, "8.178")
+        XCTAssertEqual(fact.label, "tokens per description")
+        XCTAssertEqual(fact.help, "About 6.150 English words. This model refuses longer descriptions.")
+    }
+
+    func testModelInformationIsBoundToTheValidatedPin() throws {
+        let flux = CatalogModel(model: CatalogModel.flux3, revision: "3b767ff9b5261d71645e2ec49d87d298d955238d")
+        XCTAssertEqual(flux.information, .flux3)
         XCTAssertTrue(try XCTUnwrap(flux.information).licenseURL.absoluteString.contains("/\(flux.revision)/LICENSE.md"))
         for model in [CatalogModel(model: "example/future", revision: flux.revision),
                       CatalogModel(model: flux.model, revision: String(repeating: "a", count: 40))] {
             XCTAssertNil(model.information)
             XCTAssertTrue(model.highlights.hasPrefix("Image model from "))
-            XCTAssertNil(model.promptLimit(reportedTokens: nil))
-            XCTAssertEqual(model.promptLimit(reportedTokens: 512), "512 tokens")
         }
     }
 

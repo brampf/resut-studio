@@ -90,6 +90,7 @@ public enum EngineSelection: Sendable {
 
 public struct EngineClient: Sendable {
     private let cli: CLIProcess
+    var executableStamp: ExecutableStamp { cli.stamp }
     private let checked = OSAllocatedUnfairLock<Result<BuildIdentity, EngineFailure>?>(initialState: nil)
     public let session: Session
 
@@ -619,10 +620,26 @@ public struct EngineClient: Sendable {
         return response.reply
     }
 
-    private func collect(_ arguments: [String], limit: Int, timeout: TimeInterval) async throws -> (bytes: Data, exit: Int32?) {
+    func promptCount(_ input: Data, model: CatalogModel) async throws -> PromptCount? {
+        try await checkSelection()
+        let arguments = ["prompt", "count", "--model", model.model, "--revision", model.revision, "--json"]
+        let (bytes, exit) = try await collect(arguments, input: input, limit: 1_048_576, timeout: 10)
+        if (exit == 2 || exit == EX_USAGE) && bytes.isEmpty { return nil }
+        // With fixed arguments and UTF-8 input, invalid_input means the command is unknown.
+        if exit == 2, let error = try? Wire.decode(StructuredError.self, from: bytes),
+           error.code == .invalidInput { return nil }
+        guard exit == 0 else { throw EngineFailure.unavailable("Prompt count failed.") }
+        let count = try Wire.decode(PromptCount.self, from: bytes)
+        guard count.model == model.model, count.revision == model.revision else {
+            throw EngineFailure.protocolError("Unexpected prompt count model.")
+        }
+        return count
+    }
+
+    private func collect(_ arguments: [String], input: Data? = nil, limit: Int, timeout: TimeInterval) async throws -> (bytes: Data, exit: Int32?) {
         var bytes = Data()
         var exit: Int32?
-        for try await output in cli.run(arguments, limit: limit, timeout: timeout) {
+        for try await output in cli.run(arguments, input: input, limit: limit, timeout: timeout) {
             switch output {
             case .data(let data): bytes = data
             case .exit(let code): exit = code

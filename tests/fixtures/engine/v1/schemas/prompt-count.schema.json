@@ -1,0 +1,60 @@
+{
+  "$id": "urn:de.brampf.resut.engine:schema:v1:prompt-count",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "PromptCount",
+  "type": "object",
+  "properties": {
+    "prompt_count_revision": {
+      "$ref": "#/$defs/Revision1"
+    },
+    "model": {
+      "$ref": "#/$defs/ModelId"
+    },
+    "revision": {
+      "$ref": "#/$defs/GitHash"
+    },
+    "tokens": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "max_tokens": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "over_limit": {
+      "type": "string",
+      "enum": [
+        "ignored",
+        "refused"
+      ]
+    }
+  },
+  "required": [
+    "prompt_count_revision",
+    "model",
+    "revision",
+    "tokens",
+    "max_tokens",
+    "over_limit"
+  ],
+  "additionalProperties": false,
+  "$defs": {
+    "GitHash": {
+      "type": "string",
+      "maxLength": 40,
+      "minLength": 40,
+      "pattern": "^[a-f0-9]{40}$"
+    },
+    "ModelId": {
+      "type": "string",
+      "maxLength": 256,
+      "minLength": 3,
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]*/[A-Za-z0-9][A-Za-z0-9_.-]*$"
+    },
+    "Revision1": {
+      "type": "integer",
+      "maximum": 1,
+      "minimum": 1
+    }
+  }
+}

@@ -50,19 +50,19 @@ Metal for Apple silicon.
 </p>
 
 Click the eye in the toolbar. You see whether the Engine is running and which models are on
-your Mac. Each has a page with what it is good at, how long a picture takes and what you may use it
+your Mac. Each has a page with what it is good at, how long a description may be and what you may use it
 for.
 
-| Model | Good at | Time for 1024 × 1024¹ | You may use it for |
-|---|---|---:|---|
-| FLUX.2 klein | Speed, everyday pictures | 9 s | Anything, Apache 2.0 |
-| Z-Image Turbo | Fine surfaces and light | 23 s | Anything, Apache 2.0 |
-| Qwen-Image-2.1 Turbo | Lettering, portraits, hands | 30 s | Research and evaluation only |
-| FLUX 3 Image Klein | Lettering, detailed scenes | 52 s | Mostly non-commercial |
-| Qwen-Image-2.1 | The original 40-step Qwen model | 2 min 15 s | Research and evaluation only |
+| Model | Good at | Speed | You may use it for |
+|---|---|---|---|
+| FLUX.2 klein | Everyday pictures | Fastest | Anything, Apache 2.0 |
+| Z-Image Turbo | Fine surfaces and light | Fast | Anything, Apache 2.0 |
+| Qwen-Image-2.1 Turbo | Lettering, portraits, hands | Medium | Research and evaluation only |
+| FLUX 3 Image Klein | Lettering, detailed scenes | Slower | Mostly non-commercial |
+| Qwen-Image-2.1 | The original 40-step Qwen model | Slowest | Research and evaluation only |
 
-¹ Measured with Engine 0.7.0 on an M5 Pro with 64 GB. Your Mac will differ.
-[All measurements](https://github.com/brampf/resut-engine/blob/main/docs/performance.md)
+How many seconds that means depends on your Mac.
+[Measured times on our test Mac](https://github.com/brampf/resut-engine/blob/main/docs/performance.md)
 
 If you already use Hugging Face models, Studio finds the ones it supports. Nothing is copied.
 
