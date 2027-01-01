@@ -25,7 +25,9 @@ stopping an image that is being drawn.
 - Once Engine and models are in place, creating images works offline.
 - Studio sends no usage data and does not look for updates.
 - Studio downloads a model only when you ask for it. It never asks for your Hugging Face token.
-- Prompts and small previews stay in a private file in Studio's Application Support folder. Saved files stay where you put them.
+- Studio stores prompts and optional previews in a private history file in Application Support.
+- **File names contain the first words of your prompt**, when you save, drag or share a picture. If the prompt is
+  private, save the picture under another name and share that file.
 - Opening the Engine guide or a publisher's terms needs a browser and a connection.
 
 Studio runs the `resut` program you choose, with your account's rights. Choose one you trust.
@@ -46,9 +48,10 @@ Studio clears its temporary copies at launch.
 
 ## Limits
 
-- Text to image only. No editing, no reference images, no LoRAs.
-- Studio keeps up to 200 finished images in its history, and shows one job at a time.
-- macOS 27 and Apple silicon are required. [Tested systems](validation/S6-qualification.md#support-matrix)
+- Text to image only. No editing, reference images or LoRAs (small add-ons for a style).
+- Studio shows one job at a time. History keeps up to 200 entries with small previews.
+  The full picture can be reopened as long as the Engine still has it, normally 30 days.
+- macOS 27 and Apple silicon are required. [Tested systems](testing.md#tested-so-far)
 - English only.
 - No ready-made app. You build it with Xcode.
 - The Engine decides what fits into memory. Its [limits](https://github.com/brampf/resut-engine/blob/main/docs/limitations.md) apply here too.

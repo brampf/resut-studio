@@ -1,6 +1,5 @@
 # 0002 Verify exported session images
 
-Status: verified against the mock CLI and the Engine E3 release CLI.
 Requirements UI-005 and DAT-003.
 
 Studio places each export in an empty private child of its session directory. The

@@ -35,7 +35,7 @@ Use `-configuration Release` in the build command for an optimized app under
 Studio** shows the version.
 
 The test command runs the contract, core and mock CLI suite on CPU by default.
-Run it, and the separate [UI test command](validation/S6-qualification.md#reviewer-checks),
+Run it, and the separate [UI test command](testing.md#interface),
 in a logged-in macOS session. Xcode's test service is unavailable in a terminal
 opened with `su`.
 
@@ -56,7 +56,8 @@ in **Settings → Engine**. Pick the `resut` executable, for example
 model store or cache location in **Settings → Folders**. **Settings → Advanced**
 holds overrides for the data folder, runtime folder and memory limit.
 
-Studio supports Engine `>=0.3.0, <0.8.0` with CLI and discovery revision 1.
+Studio works with Engine 0.3 to 0.7. Test versions of a new minor release, such as `0.7.0-rc.1`,
+are refused.
 The Engine's catalog determines which models Studio offers.
 
 | Engine | Models |
@@ -67,15 +68,13 @@ The Engine's catalog determines which models Studio offers.
 | 0.6.x | The 0.5.x catalog. Z-Image Turbo’s default nine-step schedule reports eight drawing evaluations |
 | 0.7.x | The 0.6.x catalog and schedule on the native Swift Engine |
 
-Direct cache management requires Engine `bb9fe9f` or later. Earlier 0.3.0
+Direct cache management requires an Engine built from source revision `bb9fe9f` or later. Earlier 0.3.0
 builds can generate with existing full models and show an update message
 in the panel. Settings shows the selected version. Hover over the Engine
 row for the build and over a folder for its full path.
 
-FLUX.2 Klein 4B and Z-Image-Turbo were exercised with BF16 on the reference
-Mac. Available models and their BF16 size limits come from the running Engine.
-OS and hardware coverage are listed in the
-[qualification matrix](validation/S6-qualification.md#support-matrix).
+Available models and their size limits come from the running Engine.
+[What we have tested](testing.md#tested-so-far)
 
 ## Update or remove Studio
 
@@ -86,10 +85,9 @@ Engine selection across builds. The Engine is updated separately.
 
 After rebuilding the Engine at the same path, return to Studio or click
 **Engine → Refresh Engine Status**. To switch paths, use **Settings → Engine**.
-If a different compatible daemon is already running, Studio displays both
-builds. Use **Stop** and then **Start** to switch the daemon. Studio asks for
-confirmation when work is queued or running. Quitting Studio leaves the daemon
-running.
+Studio warns you if the running Engine is not the one you selected. Use **Stop** and then **Start** to switch builds.
+Wait for your image to finish first. Confirming a stop can cancel it.
+Quitting Studio leaves the Engine running in the background.
 
 To remove Studio, quit and remove its app copy and unwanted build output. To
 remove its preferences, run `defaults delete de.brampf.resut.studio`. Move the

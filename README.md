@@ -24,9 +24,9 @@
   </picture>
 </p>
 
-No account, no subscription, no queue, and no one reading along. Type what you would
-like to see, press Return, and a few seconds later the picture is there. Everything
-happens on your Mac, even without an internet connection.
+No account, no subscription, and no one reading along. Type what you would like to see,
+press Return, and a little later the picture is there. Everything happens on your Mac, even
+without an internet connection once you have a model.
 
 Studio is the friendly face. The drawing is done by
 **[Resut Engine](https://github.com/brampf/resut-engine)**, which we wrote from scratch in Swift and
@@ -35,8 +35,10 @@ Metal for Apple silicon.
 ## What you can do
 
 - **Create.** Choose a shape and size up to 2560 × 1440, watch the progress, cancel at any time.
-- **Look back.** Studio remembers your last 200 pictures with their descriptions. Click one to continue from there.
-- **Repeat.** Every picture comes with its recipe: model, size, steps and seed. The same recipe gives the same picture.
+- **Look back.** Studio remembers your last 200 pictures with their descriptions. Save the ones you want to keep: after a
+  while the Engine deletes its full-size copies, and a small preview remains.
+- **Repeat.** Every picture comes with its recipe: model, size, steps and seed. With the same Engine, the same recipe
+  gives the same picture.
 - **Share.** Save as PNG, drag it into another app, copy it or use the Share menu.
 - **Switch models.** Five models, each with strengths of its own.
 
@@ -131,7 +133,9 @@ Studio uses only the Engine's public command line, so you can script whatever it
 | [How it works](docs/how-it-works.md) | Privacy, parts, design choices, limits |
 
 For contributors: [requirements](docs/requirements/Resut_Studio_Requirements.md) ·
-[design](DESIGN.md) · [decisions](docs/adr/) · [validation records](docs/validation/) · [plan](PLAN.md)
+[design](DESIGN.md) · [decisions](docs/adr/README.md) · [testing](docs/testing.md) · [plan](PLAN.md) · [agent instructions](AGENTS.md)
+
+AI agents wrote the code, and a person made the decisions. [How Resut was made](https://github.com/brampf/resut-engine/blob/main/docs/development-process.md)
 
 <sub>The pictures in the screenshots were made with Resut Engine, using FLUX.2 klein and Z-Image Turbo.</sub>
 

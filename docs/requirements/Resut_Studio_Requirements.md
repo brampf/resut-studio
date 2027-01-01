@@ -18,7 +18,7 @@ The interface assumptions below refer to **Resut Engine Requirements**, revision
 
 - Studio consumes the public CLI and machine-readable contracts per Engine API-001 through API-008 and REL-003. It declares supported ranges and uses the API-004 handshake before submitting work. UI-008 uses capabilities exposed at that interface and assumes Engine MOD-008 only for models that advertise them.
 - The Engine is released as source only (Engine REL-004, user decision 2026-12-18). Users build it and select its `resut` executable in Studio. Studio does not download, install, update or remove an Engine.
-- Studio supports Engine `>=0.3.0, <0.7.0` with CLI and discovery revision 1. Engine 0.5.0 adds Qwen-Image-2.1 Turbo and retires reduced-precision creation and generation.
+- Studio supports Engine `>=0.3.0, <0.8.0` with CLI and discovery revision 1. Engine 0.5.0 adds Qwen-Image-2.1 Turbo and retires reduced-precision creation and generation.
 - Studio launches the CLI as a subprocess. Its integration assumes documented CLI outcomes, with no Engine library linkage, direct IPC access, or shared writable database.
 
 ## 1. Purpose and product identity
@@ -164,6 +164,8 @@ CLI and release fixtures support development before physical workflow qualificat
 
 ### 14.2 Feasibility spikes (ordered)
 
+These gates ordered the work on the first version. Their numbers (G0 to G10) still appear as references. Current open items are in the [plan](../../PLAN.md).
+
 | Gate | Question / experiment | Required evidence and exit condition |
 |---|---|---|
 | G4 | CLI integration contracts | Freeze fixtures for supported and incompatible subprocess contracts, examples, path/permission and resource rules, app process/job states, and compatibility ranges against the published contracts in Relationship to Resut Engine. *(amended 2026-12-18)* |
@@ -184,26 +186,15 @@ CLI and release fixtures support development before physical workflow qualificat
 | AT-25 | Release review | The release commit passed CI and the reference-system checks, workflows are least-privilege and pinned, and the tree and history review is recorded. G10 failure blocks publication. *(amended 2026-12-18)* |
 | AT-26 | Resut Studio identity | Checkout and built app use section 13 identities; documented CLI examples run against the intended Engine binary, and the app works with a Minimal build without MCP. |
 
-## 15. Implementation order and agent handoff
+## 15. Working rules
 
-The phases describe dependency order. Break technical design into small, independently verifiable tasks referencing requirement IDs.
-
-| Phase | Deliverable | Gate / dependency |
-|---|---|---|
-| 0 | Local app repository, engineering charter and provenance process | GOV-001 through GOV-006 |
-| 3 | Public CLI integration fixtures and app contracts | G4 |
-| 8 | SwiftUI reference client, independent source release on GitHub, and end-to-end verification | G9, G10; app and release fixture work may begin after G4 |
-| 9 | Capability-based editing, multi-reference and LoRA controls | Approved P0 baseline, UI-008 |
+The first version is built. The [plan](../../PLAN.md) lists open items, and [AGENTS.md](../../AGENTS.md) has the daily rules.
 
 For every task: state requirements and inputs; produce focused implementation; run relevant tests; retain actual command/output evidence; update ADR, source register and changelog as appropriate; mark complete only when acceptance checks pass. Do not make broad unrelated refactors. Do not silently relax thresholds, substitute models, change provider configuration, fabricate measurements or claim tests executed on hardware that was unavailable. If blocked by missing hardware, data, access or unsupported functionality, record the precise reproduction command, expected result, observed result and remaining requirement IDs. Keep blocked items separate from completed ones.
 
 For app workflow changes, exercise public CLI compatibility fixtures and retain reproducible app evidence.
 
 Source exposure and role separation rules apply to follow-up coding agents too.
-
-### Suggested bootstrap prompt (for local design/development agent)
-
-> Use this document as the requirements baseline. Establish the local Studio repository and clean-room process. Review contradictions and the documented Engine interface assumptions, then prepare CLI fixtures and native workflow checks. Keep release blocked until its required gates pass. Use section 13 identities and maintain stable IDs, source records, changelog and traceable acceptance checks. Proceed in small, verifiable tasks without publishing.
 
 ## 16. Open decisions and risks
 
@@ -251,3 +242,4 @@ Derived defaults include macOS 27, PNG export for P0 and compatibility checks. S
 | 1.5 | 2026-12-29 | Amended UI-014 and UI-015 to recommend Qwen Turbo and preserve base selection and history (user) |
 | 1.6 | 2026-12-29 | Amended UI-015 to remember the last chosen model revision (user) |
 | 1.7 | 2027-01-01 | Amended UI-014: one Engine and models panel replaces the Models window (user) |
+| 1.8 | 2027-01-01 | Editorial. Removed the finished order of work, the start prompt for the empty repository and the names of unrelated projects. The supported range now names Engine 0.7, as implemented. No requirement changed. |

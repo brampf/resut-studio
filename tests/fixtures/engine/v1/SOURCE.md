@@ -30,8 +30,6 @@ string and the time origin use synthetic fixture values.
   in 18 events. It omits optional measurements and substitutes a fixture
   seed, output identifier and digest. No image is included.
 
-See [S15 validation](../../../../docs/validation/S15-qwen-image.md).
-
 ```text
 5fed468a7aa76060963eee6cc5336df7dea5a330edbeaddcedcb3cb6f05c800a  schemas/build-identity.schema.json
 176c023ec5be87fec5bf4a9a8adefe209d91aa334096c9550a5abb8128bbd96d  schemas/capabilities.schema.json

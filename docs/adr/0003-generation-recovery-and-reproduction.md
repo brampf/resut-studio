@@ -1,6 +1,6 @@
 # 0003 Recover acknowledged jobs and reproduce requests
 
-Status: implemented in S2. Requirements UI-002, UI-004, UI-005 and UI-007.
+Requirements UI-002, UI-004, UI-005 and UI-007.
 
 Studio submits each generation once. The queued event supplies the durable job
 ID. Each stream must deliver increasing sequence numbers. When a watcher
@@ -11,11 +11,12 @@ job stays interrupted. A missing acknowledgement tells the user to check the
 Engine's jobs. Retry requires an explicit action and a structured error with
 `retryable: true`.
 
-The app polls daemon status while open and follows an observed external active
-job to its terminal snapshot. It displays the queue count without claiming
-ownership of external jobs. Start and stop remain explicit. The elapsed clock
-measures time observed in Studio since acknowledgement. The Metrics tab shows
-the Engine's measurements separately with estimated and unavailable labels.
+Studio checks Engine status and refreshes the model list when activity changes and Studio is free.
+It does not track other apps’ jobs to completion. The waiting count appears only while Studio’s own job is in line.
+Create starts a stopped Engine. Stopping is explicit.
+
+Elapsed time starts before Studio prepares the Engine. The separate job duration uses the Engine’s
+timestamps for joining the queue and returning a result.
 
 The last successful preview carries the Engine's effective settings, result
 build and PNG digest. Both copy actions use the exact submitted revision 1

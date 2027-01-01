@@ -1,6 +1,6 @@
 # 0001 Use the public CLI from a UI-free framework
 
-Status: implemented in the S1 checkpoint. Requirements ARC-002, ARC-003, UI-001–004.
+Requirements ARC-002, ARC-003, UI-001–004.
 
 Studio resolves the configured executable and passes arguments directly to
 Foundation `Process`. Every invocation uses the same validated overrides. The

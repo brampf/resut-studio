@@ -2,7 +2,7 @@
 # Launch only the UI Testing build with a fresh mock CLI and isolated review profile.
 set -eu
 cd "$(dirname "$0")/.."
-scene=${1:?Supply a review scene from PLAN.md or the validation records}
+scene=${1:?Supply a review scene from docs/testing.md or the list below}
 appearance=${2:-light}
 frame=${3:-default}
 case "$scene" in

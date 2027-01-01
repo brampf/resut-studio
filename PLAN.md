@@ -12,26 +12,24 @@ The repository is public.
 
 ## Open items
 
-1. **VoiceOver:** labels and order are tested automatically. Nobody has listened to the whole app yet.
+1. **VoiceOver:** tests check labels, Tab access to the prompt and the visual order of model rows. Check the reading order by ear.
 2. **Editing, reference images and LoRA (S7)** wait for an Engine that offers them.
 3. **Memory preview:** Studio shows the Engine's estimate for square images. The Engine decides
    when the job is submitted. An exact preview needs an Engine addition.
+4. **Stop confirmation:** the dialog says running and queued jobs will finish, but Studio cancels its own active job before stopping.
 
 ## Milestones
 
-| ID | Result | Date |
-|---|---|---|
-| S1, S2 | First image, then the complete generation client | 2026-12-14 |
-| S3, S5 | Signed Engine downloads and a self-updater. Retired: both projects are source only | 2026-12-15/18 |
-| S4 | Work with an Engine you build yourself | 2026-12-18 |
-| S6 | [Accessibility, interface tests and source release](docs/validation/S6-qualification.md) | 2026-12-18 |
-| S8, S9 | Prompt history and model management | 2026-12-19 |
-| S10 | [New main window](docs/validation/S10-main-window.md) | 2026-12-19 |
-| S11 | [QHD sizes](docs/validation/S11-qhd.md) | 2026-12-19 |
-| S12–S14 | FLUX 3, cached models, model information | 2026-12-20 |
-| S15–S17 | Qwen-Image-2.1 and Turbo, full models only | 2026-12-29 |
-| S18 | Engine 0.7 in Swift | 2027-01-01 |
-| S19 | [Engine and models panel](DESIGN.md#s19-engine-and-models-panel) | 2027-01-01 |
+| Result | Date |
+|---|---|
+| First image, generation client, work with an Engine you build yourself | 2026-12-14/18 |
+| Accessibility, interface tests and source release | 2026-12-18 |
+| History, model management, new main window, sizes up to QHD | 2026-12-19 |
+| FLUX 3, shared Hugging Face cache, model information | 2026-12-20 |
+| Qwen-Image-2.1 and Turbo, full models only | 2026-12-29 |
+| Engine 0.7 in Swift, [Engine and models panel](DESIGN.md#engine-and-models-panel) | 2027-01-01 |
 
-Technical decisions are in [docs/adr](docs/adr/). [The full plan up to 0.7.0](https://github.com/brampf/resut-studio/blob/6b05d4cc497a4242d3d7e9780c382518b9684e1a/PLAN.md)
+Signed Engine downloads and a self-updater were built early and removed again. Both projects are source only.
+
+[The full plan up to 0.7.0](https://github.com/brampf/resut-studio/blob/6b05d4cc497a4242d3d7e9780c382518b9684e1a/PLAN.md)
 keeps the assignments, decisions and candidate commits.

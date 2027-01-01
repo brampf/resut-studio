@@ -1,78 +1,71 @@
 # AGENTS.md — Resut Studio
 
-## Start here
+The Mac app for [Resut Engine](https://github.com/brampf/resut-engine). SwiftUI, no outside packages. It controls the Engine
+only through the public `resut` command and its JSON formats.
 
-- What this is: [README.md](README.md).
-- Requirements baseline (authoritative, stable IDs): [docs/requirements/Resut_Studio_Requirements.md](docs/requirements/Resut_Studio_Requirements.md).
-- Open milestones, owners and the exact next action: [PLAN.md](PLAN.md).
-- Selected interface design and decisions: [DESIGN.md](DESIGN.md).
-- Session records: [docs/provenance/](docs/provenance/). Follow the Engine's published clean-room process.
+## Read only what your task needs
 
-Resut Studio builds on the Resut Engine only through the Engine's public CLI and
-machine-readable schemas (UI-001). It has no library or
-IPC access to Engine internals, no Benchmark dependency (UI-006), and does not copy or
-edit Engine requirements; it references them by revision.
+| Task | Read |
+|---|---|
+| Any | This file and [PLAN.md](PLAN.md): current state and open items |
+| Interface | [DESIGN.md](DESIGN.md) |
+| Starting, calling and checking the Engine | [0006](docs/adr/0006-engine-connection.md), [0001](docs/adr/0001-cli-process-and-job-watch.md), [0003](docs/adr/0003-generation-recovery-and-reproduction.md) |
+| Models and downloads | [0009](docs/adr/0009-models.md) |
+| Tests and screenshots | [Testing](docs/testing.md) |
+| User documentation | [docs/README.md](docs/README.md) |
+| Scope or acceptance | The matching IDs in the [requirements](docs/requirements/Resut_Studio_Requirements.md). Search for the ID, the file is long |
+| How we work together | [Development process](https://github.com/brampf/resut-engine/blob/main/docs/development-process.md) |
+
+These files describe the app as it is. Older designs and test records are only in Git. If documents disagree, the order
+is: requirements, design and decisions, this file, everything else. Report the contradiction.
+
+## Code map
+
+| Path | Contents |
+|---|---|
+| `macOS/Core` | Everything without an interface: Engine calls, formats, history, sizes, downloads |
+| `macOS/Studio` | The app's windows and views |
+| `macOS/CoreTests`, `macOS/UITests` | Tests |
+| `macOS/MockCLI` | A stand-in for the Engine, used by tests and screenshots |
+| `tests/fixtures/engine/v1` | Copies of the Engine's public formats, with origin and checksums |
+| `tools` | Review scenes, icon drawing, checks with real files |
+
+## Build and test
+
+The [build and test commands](docs/install.md#build-and-test) need neither the Engine nor a model. Output goes to `build/`.
+The **interface tests take over mouse and keyboard** for about five minutes. Ask the person at the Mac first, and run them once
+at the end. Use [screenshots](docs/testing.md#screenshots) in between.
 
 ## Roles
 
-| Role | Who | Does | Does not |
-|---|---|---|---|
-| Implementer / tester | Codex implementation session | Implements milestones, writes and runs native tests, explores real behavior, commits on the milestone branch, updates PLAN.md status, README and CHANGELOG. | Read the research corpus or third-party target source; approve its own milestone. |
-| Researcher / specifier | Codex research session (separate, isolated context) | Clean-room research (GOV-001/002): reads permitted sources, runs reference implementations as black boxes, writes **sanitized** specs and fixtures into `docs/specs/` and `tests/fixtures/`, records provenance. | Write product code; pass expressive code, line-by-line pseudocode, source screenshots or copied comments to implementers. |
-| Milestone reviewer | Claude session | Independent review of each milestone candidate against requirement IDs and acceptance; reviews research handoffs for sanitization. | Implement the milestone it reviews. |
-| Decision owner | The user | Approves confirmed-requirement changes, G0, frozen tolerances (G3), publication, releases, keys. | — |
+One role per session. Nobody approves their own work.
 
-A session holds exactly one role. Never reuse an implementation session for research
-or vice versa. The research corpus (third-party source checkouts, notes that quote
-source) lives outside every repository in a local research workspace and is never
-committed here. Text cannot enforce this isolation: each session records in
-`docs/provenance/sessions.md`, in one short entry, its role, inputs and handoff hashes,
-and flags any accidental exposure (GOV-002: a compromised process is not labelled
-clean-room).
+| Role | Does | Does not |
+|---|---|---|
+| Implementer | Writes the app, tests and documentation | Open the Engine's source, research files or the source of other image apps |
+| Reviewer | Checks a candidate against requirement IDs and the design, and reports findings | Edit product code |
+| Owner | Decides on requirements, design, merges, pushes, tags and releases | |
 
-## Project rules
+Add one short line per milestone to [sessions.md](docs/provenance/sessions.md). Include date, role, commit, inputs and any
+exposure to restricted material. For each outside source, give its revision and access date. Include full hashes only for handovers.
 
-- English for all artifacts, code, UI and docs. MIT for original code (LICENSE).
-- Names: app `Resut Studio.app`, bundle identifier `de.brampf.resut.studio`.
-  Never invent other owners, bundle IDs, signing identities or keys.
-- SwiftUI, native macOS. No tensor runtime, no Python.
-- No model weights, tokens or large fixtures in Git. Small deterministic fixtures go
-  in `tests/fixtures/`; large/raw evidence in ignored `artifacts/` with a provenance
-  note; model downloads use the user's normal Hugging Face cache, never implicit.
-- Generated output goes to ignored `build/`. Spike code lives in `drafts/<gate>/`.
-  Production code must be independent of `drafts/`.
-- Studio and the Engine are source-only (user, 2026-12-18): never publish app binaries,
-  add an updater, or download, build, install or update the Engine from Studio.
-- Never change system settings, permissions or global config to make a test pass.
-- Do not publish, make repositories public, create tags/releases or generate signing
-  keys without explicit user authorization.
-- These repositories are public-release material. Tracked files (above all README and
-  project documentation), commit messages and PRs never contain personal information
-  or anything identifying the user's specific machine or local environment: absolute
-  local paths, home or user names, workspace location, host names, serial numbers or
-  device identifiers, local accounts, tool or agent configuration, credentials.
-  Describing the reference hardware setup in general (chip, memory, OS version) is
-  fine, and so is the configured git author identity. Use repository-relative paths
-  and `$RESUT_GPU_LOCK`, and describe workspace-only material (logs, research) without
-  its location. Before every commit, check the changed README and documentation for
-  such references and remove them.
-- Never relax a frozen tolerance, substitute a model, fabricate a measurement or claim a
-  check ran on hardware it did not run on (requirements §15).
+## Rules
 
-## Verify and deliver
+- **Only the public command line.** No Engine library, no direct socket, no reading of its private files. No dependency on Benchmark.
+- **Native and small.** SwiftUI and Apple's frameworks only. MIT for original work. English everywhere.
+- **Names:** `Resut Studio.app`, `de.brampf.resut.studio`.
+- **Source only.** No app downloads, signing keys or updater. Studio never downloads, builds or updates the Engine.
+- **Licenses stay visible.** Never hide or accept a model's terms for the user.
+- **The user's Mac.** Do not change system settings, the model cache or a running Engine to make a test pass. No weights in Git.
+- **Honest reports.** Never claim a check or measurement that did not happen.
+- **Privacy.** This repository is public. Files, commits and pull requests contain no personal details, absolute local
+  paths, host names, device identifiers, credentials or settings of local tools. Chip, memory and macOS version
+  are fine. Check every change for this before you commit.
 
-- The Xcode project is under `macOS/` with core tests and a mock CLI.
-  Build products go to `build/` (`-derivedDataPath build/DerivedData`).
-- Use the full `xcodebuild test` command in the README or append
-  `-only-testing:<target/class>` for focused checks. S6 adds automated UI tests.
-  Verify UI and lifecycle behavior in the running app.
-- Work happens on a branch per milestone (`m/<ID>-short-name`, spikes `spike/<gate>`).
-  Commit each coherent, checked slice with tests and docs. `origin` is public. Push only with
-  the user's authorization.
-- A milestone is **ready for review** when its acceptance checks pass: set its PLAN.md
-  status to `review`, name the candidate commit, the checks run (with tier) and known
-  limits. Claude reviews; blocking findings go back to the same Codex implementation
-  context; merge to `main` only after the review passes and the full suite ran on the
-  candidate.
-- Spike results are findings, not features: write them to `docs/validation/<gate>-*.md`
-  with commands, versions, observed results and the go/no-go recommendation.
+## Deliver
+
+1. Work on a branch: `m/<ID>-short-name` for milestones, `spike/<name>` for experiments.
+2. Add real regression tests. Run `git diff --check`.
+3. Update PLAN, CHANGELOG and the affected pages. Documentation describes what **is**. History belongs in the changelog and in Git.
+4. Name the commit, the checks you ran and the ones you did not. Then ask for a review.
+5. Merging, pushing, tags and releases need the owner's approval.

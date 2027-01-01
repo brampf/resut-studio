@@ -4,7 +4,9 @@
 
 [Release notes](docs/validation/0.7.0-release-notes.md) · Source only.
 
-- Shorten the plan and the session log. Lasting decisions moved to ADR 0012. The full versions stay in the Git history.
+- Explain that file names contain the first words of a prompt, and that the Engine deletes its copies after a while.
+- Shorten the plan, design, decisions and session log to what applies today, and describe [testing](docs/testing.md)
+  on one page. Older records and prototypes stay in the Git history.
 - The README shows what Studio looks like and how to get started. The manual
   moved to [its own pages](docs/README.md).
 - The toolbar eye shows Engine status and download progress. Open it to
@@ -24,7 +26,7 @@
 
 ## 0.5.0 (2026-12-29)
 
-[Release notes](docs/validation/0.5.0-release-notes.md) · Source only.
+[Release notes](https://github.com/brampf/resut-studio/blob/6b05d4cc497a4242d3d7e9780c382518b9684e1a/docs/validation/0.5.0-release-notes.md) · Source only.
 
 - Supports Engine 0.5.0 and adds Qwen-Image-2.1 Turbo, the recommended
   Qwen model. Turbo uses eight fixed steps. Both Qwen models are for
@@ -40,7 +42,7 @@
 
 ## 0.4.0 (2026-12-29)
 
-[Release notes](docs/validation/S15-release-notes.md) · Source only.
+[Release notes](https://github.com/brampf/resut-studio/blob/6b05d4cc497a4242d3d7e9780c382518b9684e1a/docs/validation/S15-release-notes.md) · Source only.
 Build Studio and the Engine separately.
 
 - Qwen-Image-2.1 requires Engine 0.4.0. Studio still works with the
@@ -90,7 +92,7 @@ and macOS 27 or later. There are no binaries or updater.
 - A scene-writing hint and the Engine's reported token counts help with long
   prompts. Elapsed time and Cancel remain available during long runs.
 
-See the [release notes](docs/validation/S12-release-notes.md) for setup and coverage.
+See the [release notes](https://github.com/brampf/resut-studio/blob/6b05d4cc497a4242d3d7e9780c382518b9684e1a/docs/validation/S12-release-notes.md) for setup and coverage.
 
 ## 0.1.0 (never separately published)
 

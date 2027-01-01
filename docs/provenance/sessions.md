@@ -21,6 +21,9 @@ training is unknown.
 
 ## New entries
 
-Add one line per milestone: date, role, version, inputs, and any handoff or exposure.
+Add one line per milestone with the date, role, commit, inputs and any exposure to restricted material.
+Name each source read outside the repository with its revision and access date. Give full hashes only for items handed over.
 
 - 2027-01-01 · Reviewer. Shortened this log and the plan. No product code, no exposure.
+- 2027-01-01 · Reviewer. Rewrote design, decisions and agent instructions to the current state. No product code, no exposure.
+- 2027-01-01 · Implementer · Base `0f859ef` plus staged edits. Checked supplied findings against Studio code, tests and docs. No outside sources or exposure.

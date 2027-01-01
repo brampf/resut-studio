@@ -1,6 +1,6 @@
 # 0004 Migrate preferences and publish verified session images
 
-Status: implemented in S2. Requirements UI-005 and DAT-003.
+Requirements UI-005 and DAT-003.
 
 Studio stores its configuration as one revisioned UserDefaults value. On
 reading revision 1 it rewrites the value as revision 2 and drops empty

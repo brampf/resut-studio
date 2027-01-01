@@ -11,8 +11,8 @@
    for the first time. The **Engine** menu also offers Start and Stop.
 2. Open **Aspect ratio and size** for presets, custom pixels or the swap
    control. Compatible Engine builds offer **QHD** at 2560 × 1440 and
-   1440 × 2560. Studio blocks sizes above the model’s advertised pixel
-   limit. Its separate memory warning is advisory. At QHD, Z-Image Turbo
+   1440 × 2560. Once the Engine reports the model’s limits, Studio blocks sizes
+   that exceed them. Its separate memory warning is advisory. At QHD, Z-Image Turbo
    may lose detail towards the right edge in landscape or the bottom
    edge in portrait. Open **More options** to set steps, guidance when
    available, and a fixed seed. After a memory refusal, choosing the
@@ -47,38 +47,39 @@ in total. Wide presets include 1280 × 736 and 1920 × 1088. On first
 switching between models with different increments, Studio carries over
 your size and tells you if it changes. A previously saved size takes
 precedence. For custom sizes, review the suggested correction before
-applying it. Qwen allows 8,191 tokens including turn delimiters.
-The Engine adds another 14 system tokens and refuses overlong prompts.
-Recalling a base Qwen history entry still uses the base model.
+applying it. A prompt can have about 8,000 tokens, which is roughly 6,000
+English words. The Engine refuses longer ones.
 
 ## FLUX 3
 
 For FLUX 3, describe the full scene, placement, lighting and any lettering
-in quotes. Longer prompts take more time. The Engine checks the token count
-including formatting. If it refuses the prompt, shorten it yourself using
-the reported counts. The FLUX 3 limit is 8,192 rendered tokens.
+in quotes. Longer prompts take more time. The limit is about 8,000 tokens, roughly
+6,000 English words. If the Engine refuses the prompt, shorten it.
 Like FLUX.2 and Z-Image, FLUX 3 accepts sides from 256 to 2560 pixels in
 steps of 16, up to 4,194,304 pixels total. Start the Engine to see the
 full range of presets, including QHD.
-FLUX 3 uses 16 steps, no guidance, BF16 storage and FP32 arithmetic.
-Only the last eight hexadecimal seed digits affect the noise.
+FLUX 3 always uses 16 steps and has no guidance setting. Only the last eight hexadecimal seed digits affect the noise.
 
 ## History
 
-The sidebar searches up to 200 finished images, grouped by date. Select
-one to see its image and restore the prompt and settings. If the Engine
-is stopped, click **Open Full Image**. If the Engine has pruned the image,
-Studio shows the saved preview when available. Delete a selected entry
-or choose **History → Clear History…**. Prompts and small previews stay
-in a private file in the app’s Application Support folder. Details keeps
-the recorded precision of older images. Recalling an 8-bit or 4-bit entry
-restores its settings and seed for the full model and warns that the image can differ.
+The sidebar lists your last 200 images by date, and you can search them. Select
+one to get its description back. If the same version of the model is ready, its
+settings come back too. An image made with an old 8-bit or 4-bit copy can look
+different with the full model, and Studio tells you so.
 
-## Repeat an image exactly
+If the Engine is stopped, click **Open Full Image**. The Engine deletes its own
+copies after 30 days or when they fill 10 GiB. Then only a small preview remains,
+so save the images you want to keep. Delete a selected entry
+or choose **History → Clear History…**.
+
+<a id="repeat-an-image-exactly"></a>
+
+## Repeat an image
 
 For images made with the full model, in **Details → Reproduce**, choose **Copy Command** or **Copy Request**.
 Review the command before running it with the same Engine build and model
-revision. It includes the selected executable, submitted request and
+revision. Another build or other Engine settings can change the picture.
+The command includes the selected executable, submitted request and
 explicit environment overrides. To check a built executable from a terminal:
 
 ```sh

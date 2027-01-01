@@ -19,6 +19,7 @@ The Engine checks the actual request when you create an image.
 With Engine 0.7 or later, the panel shows a measured time for 1024 × 1024.
 Hover over it or use VoiceOver for the other sizes and conditions. These
 are reference measurements with Engine 0.7.0 on an M5 Pro with 64 GB.
+“Warm median” is the typical time when the model is already loaded.
 Times vary by Mac and request.
 
 | Model | 512 × 512 | 1024 × 1024 | 2560 × 1440 | Measurement |
@@ -40,7 +41,7 @@ memory or unloading it leaves it ready. If the selected model
 disappears during creation, Studio waits until the job ends before changing
 the selection and telling you what changed.
 
-- **Not downloaded** means you need the full model, even if you have an older 8-bit or 4-bit copy.
+- **Get** means the full model is missing, even if you have an older 8-bit or 4-bit copy.
 - For **Incomplete**, choose **Download Missing Files** if offered. The
   plan shows how much remains. If a file conflicts with the required version,
   the Engine cannot replace it. Review **Move to Trash…** and its warning
@@ -54,7 +55,7 @@ the selection and telling you what changed.
 - For **FLUX.2 klein** and **Z-Image Turbo**, open the model or use
   **Add from Link**, enter a Hugging Face link or `owner/name`, and click
   **Check Link**. Review the license, actual transfer and space needed before
-  confirming. The full size in the panel can exceed the remaining download.
+  confirming. The download button shows how much is left to transfer.
   **Cancel** keeps completed work for **Resume**. Closing the panel leaves
   the operation running. The Engine publishes verified files to the shared cache.
 - For **FLUX 3 Image Klein**, request access and accept the
@@ -91,7 +92,7 @@ also shows the cache location.
 The **More** menu lets you remove a private version. Studio lists 8-bit and
 4-bit versions with their sizes so you can reclaim their space. Engine 0.3
 and 0.4 can still create these versions through the CLI. Engine 0.5.0
-retired their creation and use. Studio 0.5.0 generates with full models (BF16)
+retired their creation and use. Studio generates with full models
 across all supported Engine versions.
 The **More** menu also offers removal of private originals, partial downloads or
 all Resut files for that model. When a change needs a restart, Studio asks
@@ -100,7 +101,7 @@ whether the model remains ready after removal.
 
 **Move to Trash…** moves the confirmed cache repository, including its
 other revisions. Other apps may need those files. Shared blobs outside that
-folder stay in place. Space is freed after emptying the Trash. Shared files
-and APFS clones can use less space than the listed sizes. Cache cleanup can
+folder stay in place. Space is freed after emptying the Trash. Copies that share data on disk
+can take up less space than the listed sizes. Cache cleanup can
 also remove snapshots. Studio announces a replacement selection if a model
 disappears. Saved history remains available.
