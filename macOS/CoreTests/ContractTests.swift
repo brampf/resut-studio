@@ -6,7 +6,20 @@ final class ContractTests: XCTestCase {
     func testStudioMarketingVersion() throws {
         let products = Bundle(for: ContractTests.self).bundleURL.deletingLastPathComponent()
         let studio = try XCTUnwrap(Bundle(url: products.appending(path: "Resut Studio.app")))
-        XCTAssertEqual(studio.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String, "0.7.0")
+        XCTAssertEqual(studio.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String, "0.7.1")
+        XCTAssertEqual(studio.object(forInfoDictionaryKey: "CFBundleVersion") as? String, "1")
+    }
+
+    func testStudioBuildUsesOnlyFullGitHashesAndBooleanFlags() {
+        let hash = "6cb1a5c4" + String(repeating: "0", count: 32)
+        XCTAssertEqual(studioBuild(["ResutGitCommit": hash, "ResutGitModified": false]), "6cb1a5c4")
+        XCTAssertEqual(studioBuild(["ResutGitCommit": hash, "ResutGitModified": true]), "6cb1a5c4 · modified")
+        XCTAssertEqual(studioBuild(["ResutGitCommit": hash, "ResutGitModified": "true"]), "6cb1a5c4")
+        XCTAssertEqual(studioBuild(["ResutGitCommit": hash, "ResutGitModified": NSNumber(value: 1)]), "6cb1a5c4")
+        XCTAssertEqual(studioBuild([:]), "")
+        for invalid in [123, "", "$Format:%H$", "6cb1a5c4", hash + "0", hash.dropLast() + "g"] as [Any] {
+            XCTAssertEqual(studioBuild(["ResutGitCommit": invalid, "ResutGitModified": true]), "")
+        }
     }
 
     func testElapsedTimeAcrossMinutesAndHours() {

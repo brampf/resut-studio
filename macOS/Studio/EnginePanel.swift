@@ -1,6 +1,22 @@
 import ResutStudioCore
 import SwiftUI
 
+private struct ModelTile: View {
+    var body: some View {
+        ZStack {
+            Image(systemName: "photo").font(.title2).offset(x: -2, y: 2)
+            Circle().fill(.black).frame(width: 15, height: 15)
+                .blendMode(.destinationOut).offset(x: 9, y: -7)
+            Image(systemName: "sparkles").font(.caption).offset(x: 9, y: -7)
+        }
+        .compositingGroup()
+        .foregroundStyle(.secondary)
+        .frame(width: 44, height: 44)
+        .background(.quaternary, in: .rect(cornerRadius: 10))
+        .accessibilityHidden(true)
+    }
+}
+
 struct ModelProgress: View {
     var value: Double?
 
@@ -315,7 +331,7 @@ struct EnginePanel: View {
                     studio.panelModelID = row.id
                 } label: {
                     HStack(spacing: 12) {
-                        preview(row, wide: false)
+                        ModelTile()
                         VStack(alignment: .leading, spacing: 2) {
                             Text(model.name).fontWeight(.medium)
                             Text(downloading(row) ? manager.activity ?? "Preparing…" : model.information?.summary ?? model.highlights)
@@ -342,23 +358,6 @@ struct EnginePanel: View {
                 .accessibilityIdentifier("Show \(model.name)")
             }
         }
-    }
-
-    private func preview(_ row: StoreModel, wide: Bool) -> some View {
-        let data = studio.history.first { $0.modelID == row.id && $0.preview != nil }?.preview
-        let image = data.flatMap(NSImage.init(data:))
-        return Rectangle().fill(.quaternary)
-            .frame(width: wide ? 364 : 44, height: wide ? (image == nil ? 92 : 172) : 44)
-            .overlay {
-                if let image {
-                    Image(nsImage: image).resizable().scaledToFill()
-                        .accessibilityLabel("Your latest image with \(row.catalog.name)")
-                } else {
-                    Image(systemName: "cube").font(wide ? .largeTitle : .title2).foregroundStyle(.tertiary)
-                }
-            }
-            .clipShape(.rect(cornerRadius: wide ? 15 : 10))
-            .accessibilityHidden(!wide || image == nil)
     }
 
     private func showSettings() {
@@ -406,25 +405,42 @@ struct EnginePanel: View {
     private func detail(_ row: StoreModel) -> some View {
         let model = row.catalog
         let cached = manager.cache?.repositories.first { $0.model.caseInsensitiveCompare(model.model) == .orderedSame }
+        let data = studio.history.first { $0.modelID == row.id && $0.preview != nil }?.preview
+        let image = data.flatMap(NSImage.init(data:))
+        let title = HStack {
+            if image == nil { ModelTile() }
+            Text(model.name).font(.title2.weight(.semibold))
+            Spacer()
+            if row.totalBytes > 0 || cached != nil { modelMenu(row, cached: cached) }
+        }
         return VStack(spacing: 0) {
-            preview(row, wide: true)
-                .overlay(alignment: .topLeading) {
-                    Button(action: back) {
-                        Image(systemName: "chevron.left").font(.body.bold()).foregroundStyle(.primary)
-                            .frame(width: 28, height: 28)
-                    }
-                        .buttonStyle(.plain).glassEffect(.regular.interactive(), in: .circle)
-                        .accessibilityLabel("Back to all models")
-                        .padding(8)
+            ZStack(alignment: .topLeading) {
+                if let image {
+                    Image(nsImage: image).resizable().scaledToFill()
+                        .frame(width: 364, height: 172)
+                        .clipShape(.rect(cornerRadius: 15))
+                        .accessibilityHidden(true)
+                        .overlay(alignment: .bottomLeading) {
+                            Text("Your latest image").font(.caption.weight(.medium))
+                                .padding(.horizontal, 8).padding(.vertical, 4)
+                                .background(.regularMaterial, in: .capsule)
+                                .padding(8)
+                        }
+                } else {
+                    title.padding(.leading, 48).padding(.trailing, 10)
                 }
+                Button(action: back) {
+                    Image(systemName: "chevron.left").font(.body.bold()).foregroundStyle(.primary)
+                        .frame(width: 28, height: 28)
+                }
+                .buttonStyle(.plain).glassEffect(.regular.interactive(), in: .circle)
+                .accessibilityLabel("Back to all models")
                 .padding(8)
+            }
+            .padding(8)
             ScrollView {
                 VStack(alignment: .leading, spacing: 9) {
-                    HStack {
-                        Text(model.name).font(.title2.weight(.semibold))
-                        Spacer()
-                        if row.totalBytes > 0 || cached != nil { modelMenu(row, cached: cached) }
-                    }
+                    if image != nil { title }
                     modelInformation(row)
                     if !manager.legacyEngine && (row.totalBytes > 0 || row.ready || (row.cacheBytes ?? 0) > 0) { storage(row) }
                     notices

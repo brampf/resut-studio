@@ -1,5 +1,14 @@
 import Foundation
 
+// AppKit supplies the marketing version and adds parentheses only for a nonempty build.
+public func studioBuild(_ info: [String: Any]) -> String {
+    guard let commit = info["ResutGitCommit"] as? String,
+          Wire.matches(commit, #"\A[0-9a-fA-F]{40}\z"#) else { return "" }
+    // NSNumber(1) also casts to Bool, but is not a plist boolean.
+    let modified = (info["ResutGitModified"] as? NSNumber) === kCFBooleanTrue
+    return String(commit.prefix(8)) + (modified ? " · modified" : "")
+}
+
 public struct EngineBuildDetails {
     public struct Row {
         public let label: String
@@ -53,9 +62,13 @@ public struct EngineBuildDetails {
         }
     }
 
-    public var copyText: String {
-        groups.flatMap { group in
+    public func copyText(studio: [String: Any]) -> String {
+        let version = studio["CFBundleShortVersionString"] as? String ?? ""
+        let build = studioBuild(studio)
+        let header = "Resut Studio \(version)" + (build.isEmpty ? "" : " (\(build))")
+        let lines = groups.flatMap { group in
             [group.title].compactMap { $0 } + group.rows.map { "\($0.label): \($0.value)" }
-        }.joined(separator: "\n")
+        }
+        return ([header] + lines).joined(separator: "\n")
     }
 }

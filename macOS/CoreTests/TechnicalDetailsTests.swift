@@ -10,16 +10,17 @@ final class TechnicalDetailsTests: XCTestCase {
                                           value: value, reason: reason))
     }
 
-    private func details(_ samples: [JobMeasurement]?, qwen: Bool = false, scheduler: String? = nil,
+    private func details(_ samples: [JobMeasurement]?, model: String = "black-forest-labs/FLUX.2-klein-4B",
+                         steps: Int = 4, scheduler: String = "flow_match_euler_discrete",
                          warnings: [String] = [], locale: String = "en_US", outputs: [Artifact]? = nil) throws -> TechnicalDetails {
         let data = try Data(contentsOf: ContractTests.directory.appending(path: "generation-result.json"))
         let fixtures = try JSONDecoder().decode([ContractTests.Fixture].self, from: data)
         let success = try XCTUnwrap(fixtures.first { $0.label == "succeeded" })
         let base = try Wire.decode(GenerationResult.self, from: JSONEncoder().encode(success.instance))
         let settings = EffectiveSettings(
-            model: qwen ? CatalogModel.qwen : "black-forest-labs/FLUX.2-klein-4B", revision: String(repeating: "a", count: 40),
-            width: 1024, height: 768, seed: "000000000000002a", profile: "reference", steps: qwen ? 40 : 4,
-            guidance: 3.5, scheduler: scheduler ?? (qwen ? "qwen_image_euler" : "flow_match_euler_discrete"),
+            model: model, revision: String(repeating: "a", count: 40),
+            width: 1024, height: 768, seed: "000000000000002a", profile: "reference", steps: steps,
+            guidance: 3.5, scheduler: scheduler,
             hardwarePath: "mlx_gpu", precision: ["pixels", "scheduler", "vae", "text_encoder", "denoiser"].map {
                 .init(component: $0, weights: "bf16", arithmetic: "bf16", accumulator: "f32")
             }, optimizations: ["fast_attention": true])
@@ -52,7 +53,7 @@ final class TechnicalDetailsTests: XCTestCase {
         for step in 1...40 {
             samples.append(sample("stage_time", step == 1 ? 23.4e9 : 3.4e9, stage: "denoising_step_\(step)"))
         }
-        let d = try details(samples, qwen: true)
+        let d = try details(samples, model: CatalogModel.qwen, steps: 40, scheduler: "qwen_image_euler")
         XCTAssertEqual(d.time.map(\.label), ["Waiting", "Loading the model", "Reading the description", "Drawing", "Finishing"])
         XCTAssertEqual(d.time.map(\.value), ["0.1 s", "10 s", "2.0 s", "2 min 36 s", "1.5 s"])
         XCTAssertEqual(d.time[3].secondary, "40 steps, 3.4 s each")
@@ -67,6 +68,34 @@ final class TechnicalDetailsTests: XCTestCase {
         XCTAssertEqual(copy.split(separator: "\n").filter { $0.hasPrefix("metric=") }.count, samples.count)
         XCTAssertTrue(copy.contains("stage=denoising_step_40"))
         XCTAssertFalse(copy.contains("Guidance"))
+    }
+
+    func testZImageShowsScheduledAndCalculatedSteps() throws {
+        let samples = (1...8).map { sample("stage_time", 1e9, stage: "denoising_step_\($0)") }
+            + [sample("stage_time", nil, stage: "denoising_step_9")]
+        let d = try details(samples, model: "Tongyi-MAI/Z-Image-Turbo", steps: 9, scheduler: "z_image_euler")
+        XCTAssertEqual(d.time.first?.secondary, "8 steps, 1.0 s each")
+        XCTAssertEqual(d.calculation.first?.value, "9, 8 calculated")
+        XCTAssertEqual(d.calculation.first?.help, "The last step changes nothing, so the Engine skips it.")
+        XCTAssertEqual(d.calculation.last?.value, "Euler")
+        XCTAssertEqual(d.calculation.last?.help, "z_image_euler")
+        let copy = d.plainText(prompt: "", precision: nil, duration: nil)
+        XCTAssertTrue(copy.contains("Steps: 9, 8 calculated"))
+        XCTAssertTrue(copy.contains("Scheduler: Euler (z_image_euler)"))
+    }
+
+    func testOnlyShorterZImageDrawingShowsCalculatedSteps() throws {
+        let samples = (1...10).map { sample("denoising_step_\($0)", 1e9) }
+        let shorter = try details(Array(samples.prefix(4)), model: "Tongyi-MAI/Z-Image-Turbo", steps: 5)
+        XCTAssertEqual(shorter.calculation.first?.value, "5, 4 calculated")
+        for count in [0, 9, 10] {
+            let d = try details(Array(samples.prefix(count)), model: "Tongyi-MAI/Z-Image-Turbo", steps: 9)
+            XCTAssertEqual(d.calculation.first?.value, "9")
+            XCTAssertEqual(d.calculation.first?.help, "")
+        }
+        let other = try details(Array(samples.prefix(8)), steps: 9, scheduler: "z_image_euler")
+        XCTAssertEqual(other.calculation.first?.value, "9")
+        XCTAssertEqual(other.calculation.first?.help, "")
     }
 
     func testFourStepsCacheHitAndLocale() throws {

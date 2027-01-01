@@ -54,19 +54,28 @@ public struct TechnicalDetails {
         let available = (result.outcome.measurements ?? []).filter {
             $0.observation.availability != .unavailable && ($0.observation.value ?? -1) >= 0
         }
-        time = Self.times(available, locale: locale)
+        let timing = Self.times(available, locale: locale)
+        time = timing.rows
         memory = Self.memoryRows(available, locale: locale)
         let engine = result.engine
         origin.append(Row("Engine", "\(engine.engineVersion) · ", hash: String(engine.gitCommit.prefix(8)),
                           full: "\(engine.engineVersion) · \(engine.gitCommit)"))
         if let settings = result.outcome.effectiveSettings {
-            calculation.append(Row("Steps", settings.steps.formatted(.number.locale(locale))))
+            let scheduled = settings.steps.formatted(.number.locale(locale))
+            if settings.model.lowercased() == "tongyi-mai/z-image-turbo",
+               timing.drawingSteps > 0, timing.drawingSteps < settings.steps {
+                let calculated = timing.drawingSteps.formatted(.number.locale(locale))
+                calculation.append(Row("Steps", "\(scheduled), \(calculated) calculated",
+                                       help: "The last step changes nothing, so the Engine skips it."))
+            } else {
+                calculation.append(Row("Steps", scheduled))
+            }
             if !CatalogModel.isQwenRepository(settings.model) {
                 calculation.append(Row("Guidance", settings.guidance.formatted(.number.locale(locale))))
             }
             let scheduler = settings.scheduler
             let name = scheduler.replacingOccurrences(of: "-", with: "_")
-            let euler = (name.hasPrefix("flow_match_") || name.hasPrefix("qwen_")) && name.split(separator: "_").contains("euler")
+            let euler = name.hasSuffix("_euler") || name == "flow_match_euler_discrete"
             calculation.append(Row("Scheduler", euler ? "Euler" : scheduler, help: scheduler,
                                    full: euler ? "Euler (\(scheduler))" : scheduler))
             func precision(_ value: String) -> String {
@@ -111,7 +120,7 @@ public struct TechnicalDetails {
         return studioDuration(.seconds(whole), locale: locale)
     }
 
-    private static func times(_ samples: [JobMeasurement], locale: Locale) -> [Row] {
+    private static func times(_ samples: [JobMeasurement], locale: Locale) -> (rows: [Row], drawingSteps: Int) {
         var durations: [String: Double] = [:]
         var steps: [Double] = []
         for sample in samples where sample.unit == "nanoseconds" {
@@ -157,7 +166,7 @@ public struct TechnicalDetails {
                             secondary: "\(count) \(steps.count == 1 ? "step" : "steps"), \(duration(median)) each"))
         }
         add("Finishing", ["vae", "pixels", "png"])
-        return rows
+        return (rows, steps.count)
     }
 
     private static func memoryRows(_ samples: [JobMeasurement], locale: Locale) -> [Row] {

@@ -26,10 +26,12 @@ The eye in the toolbar and **Engine and Models** in the Engine menu open the sam
 If Studio can’t use the chosen Engine, **Choose Engine…** opens Settings.
 
 - **Engine switch** with its state: on, off, starting, a download with progress, or a problem.
-- **One line per model:** the latest image made with it, its name, relative speed and strengths. A checkmark marks
-  the model in use. Research-only models say so.
-- **A page per model:** largest fitting size when known, description length, terms with a link, files and one main action: use, download, or the
-  publisher's two steps. Back returns to the same line.
+- **One line per model** shows the same photo and sparkles icon, the model's name, relative speed and strengths.
+  A checkmark marks the model in use. Research-only models say so.
+- **A page per model** shows the user's latest image made with that model, captioned **Your latest image**.
+  Without a picture, the same icon sits beside the name. Back stays at the top left and returns to the same line.
+  The page lists the largest fitting size when known, description length, terms with a link, files and one main action
+  to use or download the model or follow the publisher's two steps.
 - The panel shows the running Engine build or, when off, the chosen build. **Build Details** in Settings lets you copy both builds and their checksums.
 - **Settings** hold what rarely changes, on one page: Engine location, folders, history and Advanced.
 

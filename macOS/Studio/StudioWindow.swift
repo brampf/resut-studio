@@ -196,6 +196,11 @@ struct StudioCommands: Commands {
     @FocusedValue(\.studioDetails) private var details
 
     var body: some Commands {
+        CommandGroup(replacing: .appInfo) {
+            Button("About Resut Studio") {
+                NSApp.orderFrontStandardAboutPanel(options: [.version: studioBuild(Bundle.main.infoDictionary ?? [:])])
+            }
+        }
         CommandGroup(replacing: .newItem) {
             Button("New Image") { openWindow(id: "studio"); studio.newImage() }
                 .keyboardShortcut("n")

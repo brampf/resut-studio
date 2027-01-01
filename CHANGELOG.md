@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- All models in the Engine panel have the same neutral icon. Your latest image with a model is only on that model's
+  page, and labeled as such.
+- The details of a Z-Image picture say how many of its steps were calculated.
+- The About window names the Git commit that Studio was built from.
 - The prompt field shows how many tokens your description uses and how many the model allows. It warns you
   when a description is too long. This needs Engine 0.7.1. The writing tip for FLUX 3 is gone.
 - **Technical Details** are sorted into time, memory, calculation and origin, with one line per fact.

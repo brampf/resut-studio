@@ -549,6 +549,26 @@ final class StudioJourneys: XCTestCase {
         checkFrame()
         capture(window, named: "Qwen finished image")
 
+        window.buttons["Engine and Models"].click()
+        let panel = modelsPanel
+        let caption = panel.staticTexts["Your latest image"]
+        let back = panel.buttons["Back to all models"]
+        try wait("The model list opens") { panel.buttons["Show \(self.qwen)"].exists }
+        XCTAssertFalse(caption.exists)
+        try showModel(qwen)
+        try wait("The caption is on the image above the model name") {
+            caption.exists && panel.frame.contains(caption.frame) &&
+                caption.frame.maxY < panel.staticTexts[self.qwen].frame.minY
+        }
+        let backFrame = back.frame.offsetBy(dx: -panel.frame.minX, dy: -panel.frame.minY)
+        try backToModels()
+        try showModel(turbo)
+        XCTAssertFalse(caption.exists)
+        XCTAssertEqual(back.frame.offsetBy(dx: -panel.frame.minX, dy: -panel.frame.minY), backFrame)
+        XCTAssertEqual(panel.staticTexts[turbo].frame.midY, back.frame.midY, accuracy: 2)
+        try backToModels()
+        try dismissPopover(panel)
+
         // Change Qwen's saved settings too, so selecting the model alone cannot satisfy restoration.
         window.buttons["New Image"].click()
         size.click()

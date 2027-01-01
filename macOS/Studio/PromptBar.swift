@@ -213,7 +213,7 @@ struct PromptBar: View {
             Label {
                 Text(modelLabel).lineLimit(1).truncationMode(.tail)
             } icon: {
-                Image(menuSymbol: "cube", title: "Model").accessibilityHidden(true)
+                Image(menuSymbol: "photo", title: "Model").accessibilityHidden(true)
             }
             .foregroundStyle(promptControlColor)
         }

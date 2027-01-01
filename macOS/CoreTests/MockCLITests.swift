@@ -217,41 +217,46 @@ final class MockCLITests: XCTestCase {
         defer { harness.remove() }
         let cli = try await harness.client.version()
         let stopped = EngineBuildDetails(chosen: cli, daemon: try await harness.client.status())
+        let studio: [String: Any] = ["CFBundleShortVersionString": "0.7.1",
+                                     "ResutGitCommit": "6cb1a5c4" + String(repeating: "0", count: 32)]
         let cliHash = String(repeating: "b", count: 64)
         let serviceHash = String(repeating: "d", count: 64)
         XCTAssertEqual(stopped.summary, "Engine 0.5.0+mock.1 · aaaaaaaa")
         XCTAssertEqual(stopped.caption, "The service's checksum appears once the Engine is on.")
         XCTAssertEqual(stopped.groups.first?.rows[1].help, "Built from source files that differ from this commit.")
-        XCTAssertEqual(stopped.copyText, """
+        let chosen = """
             Version: 0.5.0+mock.1
             Build: aaaaaaaa · modified
             Variant: Standard
             Checksum of resut: \(cliHash)
-            """)
+            """
+        XCTAssertEqual(stopped.copyText(studio: studio), "Resut Studio 0.7.1 (6cb1a5c4)\n" + chosen)
+        XCTAssertEqual(stopped.copyText(studio: ["CFBundleShortVersionString": "0.7.1"]), "Resut Studio 0.7.1\n" + chosen)
         let running = EngineBuildDetails(chosen: cli, daemon: try await harness.client.start())
         XCTAssertNil(running.caption)
-        XCTAssertEqual(running.copyText, stopped.copyText + "\nChecksum of resutd: \(serviceHash)")
+        XCTAssertEqual(running.copyText(studio: studio), stopped.copyText(studio: studio) + "\nChecksum of resutd: \(serviceHash)")
         XCTAssertEqual(running.groups.first?.rows.last?.help, serviceHash)
 
         try harness.scenario("other-daemon")
         let different = EngineBuildDetails(chosen: cli, daemon: try await harness.client.status())
         XCTAssertEqual(different.summary, "Engine 0.5.0+mock.1 · eeeeeeee")
         XCTAssertEqual(different.caption, "A different Engine is still running. Turn it off and on to use the chosen one.")
-        XCTAssertEqual(different.copyText, """
+        XCTAssertEqual(different.copyText(studio: studio), """
+            Resut Studio 0.7.1 (6cb1a5c4)
             Running now
             Version: 0.5.0+mock.1
             Build: eeeeeeee
             Variant: Standard
             Checksum of resutd: \(serviceHash)
             Chosen
-            \(stopped.copyText)
+            \(chosen)
             """)
         var older = try XCTUnwrap(JSONSerialization.jsonObject(with: Wire.encode(cli)) as? [String: Any])
         older.removeValue(forKey: "binary_sha256")
         let decoder = JSONDecoder()
         decoder.keyDecodingStrategy = .convertFromSnakeCase
         let identity = try decoder.decode(BuildIdentity.self, from: JSONSerialization.data(withJSONObject: older))
-        XCTAssertFalse(EngineBuildDetails(chosen: identity, daemon: nil).copyText.contains("Checksum"))
+        XCTAssertFalse(EngineBuildDetails(chosen: identity, daemon: nil).copyText(studio: studio).contains("Checksum"))
     }
 
     func testCatalogTracksTheEngineIncludingLegacyAndUnknownModels() async throws {
