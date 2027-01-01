@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## 0.7.0 (January 2027)
+
+[Release notes](docs/validation/0.7.0-release-notes.md) · Source only.
 
 - The README shows what Studio looks like and how to get started. The manual
   moved to [its own pages](docs/README.md).
