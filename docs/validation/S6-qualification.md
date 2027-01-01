@@ -13,7 +13,7 @@ Studio is a source-only release. The candidate and reviewer are named in
 | UI build | The separate **Resut Studio UI Tests** scheme passed `build-for-testing`. The app uses the review bundle identifier and terminates if the isolated profile is absent or initialization fails. The suite waits for the profile marker before interacting and uses the mock Engine in the test bundle. |
 | Hosted | [The workflow](../../.github/workflows/build.yml) uses `xcode-27`, which GitHub documents as macOS 27 on arm64 with Xcode 27. It can build and run the core suite at the declared deployment target. Its job is skipped while the repository is private, because macOS runners are free for public repositories only. There is no hosted result yet, and a skipped job is not a pass. [GitHub runner inventory](https://github.com/actions/runner-images/blob/main/images/macos/xcode-27-arm64-Readme.md) · [availability announcement](https://blog.github.com/changelog/2026-10-15-xcode-27-runner-image-generally-available/). |
 
-The [README test command](../../README.md#build-and-test) failed at the sandboxed
+The [README test command](../install.md#build-and-test) failed at the sandboxed
 Swift macro loader. The in-process macro flags in [S4’s commands](S4-source-engine.md#commands)
 allowed compilation. The normal runner then reached the sandbox denial for
 `com.apple.testmanagerd.control`. Run the resulting bundle with
@@ -107,7 +107,7 @@ described in the [S10 review record](S10-main-window.md).
 ## Reviewer checks
 
 **Core and UI.** On the candidate in a logged-in macOS session, run the
-[README test command](../../README.md#build-and-test) with GPU opt-in unset.
+[README test command](../install.md#build-and-test) with GPU opt-in unset.
 Quit any open review copy first. Run the UI suite once, rerunning only to check
 a fix. The suite creates its own
 blank preferences, session, mock Engine state and PNG destination.
@@ -232,7 +232,7 @@ checked with ImageIO metadata extraction and binary string searches.
 | ID | Evidence or open action |
 | --- | --- |
 | REL-001 | S4 exercised independent Engine updates. Release tag and changelog version entry open with user. |
-| REL-002 | [Compatibility policy](../../README.md#get-and-choose-the-engine) and [changelog](../../CHANGELOG.md). |
+| REL-002 | [Compatibility policy](../install.md#get-and-choose-the-engine) and [changelog](../../CHANGELOG.md). |
 | REL-003 | [Pinned public contracts](../../tests/fixtures/engine/v1/SOURCE.md) and core checks above. |
 | REL-004 | Source-only. After approval, user creates the annotated `v0.1.0` tag and GitHub Release with notes and generated source archives. |
 | REL-005 | [Checks run](#checks-run) and [Final review](#final-review-result). Hosted run follows publication. |
@@ -243,7 +243,7 @@ checked with ImageIO metadata extraction and binary string searches.
 | REL-012 | Core checks cover incompatible versions and revisions and selection rechecking before generating. |
 | REL-013 | [Two-build S4 evidence](S4-source-engine.md#review-result). Stop confirmation passed in the UI suite. |
 | REL-015 | Replacement check passed. [Final review](#final-review-result). |
-| REL-016 | [Build](../../README.md#build-and-test) and [update/removal](../../README.md#update-or-remove-studio) documented. Build and removal of the checkout exercised on a second account. |
+| REL-016 | [Build](../install.md#build-and-test) and [update/removal](../install.md#update-or-remove-studio) documented. Build and removal of the checkout exercised on a second account. |
 | REL-017 | Build metadata and About show `Resut Studio`, `de.brampf.resut.studio`, version `0.1.0`. |
 | AT-15 | UI suite and accessibility names passed. [Final review](#final-review-result). VoiceOver listening open. |
 | AT-16 | Independent [clean build](#build-repeatability), S4 update and compatibility tests, [final review](#final-review-result). Published release open with user. |

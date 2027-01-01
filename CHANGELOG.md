@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- The README shows what Studio looks like and how to get started. The manual
+  moved to [its own pages](docs/README.md).
 - The toolbar eye shows Engine status and download progress. Open it to
   start or stop the Engine, choose a model, check its terms or manage files.
   Shift-Command-M opens the same panel.

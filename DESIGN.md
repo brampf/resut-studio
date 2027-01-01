@@ -268,7 +268,7 @@ from Settings. The model controls were hard to find at the end of a pop-up menu.
 6. **The prompt field stays quiet.** A model's restriction is a caption beside the
    controls. It and the terms link stay visible.
 
-Show timings only with Engine 0.7 or later. The [reference measurements](README.md#manage-models)
+Show timings only with Engine 0.7 or later. The [reference measurements](docs/models.md)
 cover 512 × 512, 1024 × 1024 and 2560 × 1440. Help and VoiceOver distinguish
 warm medians from the first image after start. The download plan stays on the
 model page, with the action below the scrolling content.

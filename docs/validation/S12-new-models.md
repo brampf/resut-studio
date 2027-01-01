@@ -12,7 +12,7 @@ The coordinator recorded the schemas in `b56f2f7`, the implementation in
 | Build | Debug test build, arm64 Release build and the separate UI scheme’s build-for-testing passed with Xcode 27.3 (27C47), Swift 6.4.4 and macOS 27.3. |
 | Scene inputs | The UI build’s mock CLI returned three inventory and discovery rows for all eight scenes. FLUX 3 had fixed 16 steps and no guidance. Both Models scenes reported it absent. Their zero-transfer plans differed in local availability. |
 
-The [README test command](../../README.md#build-and-test) encountered the
+The [README test command](../install.md#build-and-test) encountered the
 sandboxed macro loader. With the [in-process compiler flags](S4-source-engine.md#commands)
 the build succeeded and the sandbox denied `com.apple.testmanagerd.control`.
 The final run used the same flags and destination, the core scheme’s
