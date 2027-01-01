@@ -310,7 +310,8 @@ final class StudioJourneys: XCTestCase {
         disclosure.click()
         try wait("The missing file and repair instructions are readable") {
             diagnostic.exists && !diagnostic.frame.isEmpty &&
-                self.modelFact("Review the terms before use.").exists
+                self.modelFact("Read the model’s terms and check that they fit your use.").exists &&
+                license.exists && models.buttons["Copy Command"].exists
         }
     }
 
@@ -340,6 +341,10 @@ final class StudioJourneys: XCTestCase {
         try control(sheet.links["\(turbo) license, \(terms)"], in: sheet)
         let linkCopy = try control(sheet.buttons["Copy Command"], in: sheet)
         try checkQwenCopy(linkCopy, command: turboCommand)
+        app.typeKey(.escape, modifierFlags: [])
+        try wait("Escape dismisses Add from Link and restores the list") {
+            !sheet.exists && models.buttons["Add from Link"].exists
+        }
     }
 
     func testPanelSelectionAndMeasuredTimes() throws {
@@ -614,6 +619,10 @@ final class StudioJourneys: XCTestCase {
             self.staticText(in: self.app, containing: "Move FLUX.2 klein to the Trash?").exists &&
                 self.staticText(in: self.app, containing: "Other apps").exists
         }
+        app.typeKey(.escape, modifierFlags: [])
+        try wait("Escape dismisses the warning and keeps the model page") {
+            !self.staticText(in: self.app, containing: "Move FLUX.2 klein to the Trash?").exists && trash.exists && trash.isHittable
+        }
     }
 
     func testOlderEngineOpensSettings() throws {
@@ -752,6 +761,10 @@ final class StudioJourneys: XCTestCase {
         try showModel("FLUX.2 klein")
         try wait("The completed inventory offers a download") { downloadRow.exists && downloadRow.isEnabled }
         try backToModels()
+        app.typeKey(.escape, modifierFlags: [])
+        try wait("Escape closes the list without a ready model") { !models.exists }
+        app.typeKey("m", modifierFlags: [.command, .shift])
+        try wait("The model list reopens") { models.buttons["Add from Link"].isHittable }
         models.buttons["Add from Link"].click()
         let linkSheet = panel(containingButton: "Check Link")
         let source = linkSheet.textFields["Hugging Face link or owner/name"]
@@ -775,6 +788,7 @@ final class StudioJourneys: XCTestCase {
         }
         try backToModels()
         try showModel("FLUX.2 klein")
+        try wait("Escape left the download running") { cancel.exists && cancel.isEnabled }
         mainWindow.buttons["Engine and Models"].click()
         try wait("The transfer survives closing the panel") { !models.exists }
         app.typeKey("m", modifierFlags: [.command, .shift])

@@ -153,16 +153,19 @@ struct EnginePanel: View {
                 footer
             }
         }
-        .onExitCommand {
-            if studio.panelModelID != nil { back() }
-            else { studio.panelOpen = false }
-        }
         .frame(width: 380)
         .frame(maxHeight: compact ? 466 : 620)
         .fixedSize(horizontal: false, vertical: true)
         .scrollBounceBehavior(.basedOnSize)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("EnginePanel")
+        .background(EnginePanelEscape {
+            if manager.inventory?.contains(where: { $0.id == studio.panelModelID }) == true {
+                back()
+            } else {
+                studio.panelOpen = false
+            }
+        })
         .onAppear {
             if let id = studio.panelModelID, manager.inventory?.contains(where: { $0.id == id }) == false {
                 studio.panelModelID = nil
@@ -817,5 +820,41 @@ struct EnginePanel: View {
 enum ModelStorageText {
     static func bytes(_ count: UInt64) -> String {
         ByteCountFormatter.string(fromByteCount: Int64(clamping: count), countStyle: .file)
+    }
+}
+
+// Consume Escape once so it goes back or closes the list regardless of text field focus.
+private struct EnginePanelEscape: NSViewRepresentable {
+    let handleEscape: () -> Void
+
+    func makeNSView(context: Context) -> MonitorView { MonitorView() }
+
+    func updateNSView(_ view: MonitorView, context: Context) {
+        view.handleEscape = handleEscape
+    }
+
+    final class MonitorView: NSView {
+        var handleEscape: (() -> Void)?
+        private var monitor: Any?
+
+        override func viewWillMove(toWindow newWindow: NSWindow?) {
+            super.viewWillMove(toWindow: newWindow)
+            if let monitor {
+                NSEvent.removeMonitor(monitor)
+                self.monitor = nil
+            }
+            guard newWindow != nil else { return }
+            monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+                guard event.keyCode == 53,
+                      event.modifierFlags.isDisjoint(with: [.command, .option, .control, .shift]),
+                      let window = self?.window, NSApp.modalWindow == nil,
+                      window.attachedSheet == nil, window.parent?.attachedSheet == nil,
+                      let handleEscape = self?.handleEscape else { return event }
+                let target = event.window ?? NSApp.keyWindow
+                guard target == nil || target === window || target === window.parent else { return event }
+                handleEscape()
+                return nil
+            }
+        }
     }
 }
