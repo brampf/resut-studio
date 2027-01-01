@@ -8,7 +8,7 @@ Studio 0.7.0 works with the native Swift Engine 0.7 and has the new Engine and m
 Core tests, all 20 interface tests and a check with the real Engine and five models passed.
 The repository is public.
 
-**Next:** the tag `v0.7.0` and the release page, after the Engine's. Both need the owner's approval.
+The release is [`v0.7.0`](https://github.com/brampf/resut-studio/releases/tag/v0.7.0). Next are the open items below.
 
 ## Open items
 
