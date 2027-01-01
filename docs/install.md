@@ -52,7 +52,7 @@ for your Engine version.
 
 In Studio, click **Choose Engine…** on the first-run screen or **Change…**
 in **Settings → Engine**. Pick the `resut` executable, for example
-`build/engine-0.7.0/resut` in the Engine’s source directory. Put any custom
+`build/engine-0.7.1/resut` in the Engine’s source directory. Put any custom
 model store or cache location in **Settings → Folders**. **Settings → Advanced**
 holds overrides for the data folder, runtime folder and memory limit.
 

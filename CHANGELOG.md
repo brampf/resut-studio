@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## 0.7.1 (January 2027)
+
+[Release notes](docs/validation/0.7.1-release-notes.md) · Source only.
 
 Points marked ¹ need Engine 0.7.1.
 

@@ -4,13 +4,12 @@
 
 ## Current state
 
-Studio 0.7.0 works with the native Swift Engine 0.7 and has the new Engine and models panel.
-Core tests, all 20 interface tests and a check with the real Engine and five models passed.
+Studio 0.7.1 works with the native Swift Engine 0.7. Core tests, all 33 interface tests and a check with the
+real Engine 0.7.1 and two models passed.
 The repository is public.
 
-The release is [`v0.7.0`](https://github.com/brampf/resut-studio/releases/tag/v0.7.0). Changes since then
-are in the [changelog](CHANGELOG.md). Before the next release: run the interface tests and take new README pictures,
-because the current ones still show times and the old toolbar.
+The current release is [`v0.7.1`](https://github.com/brampf/resut-studio/releases/tag/v0.7.1). Changes since then
+are in the [changelog](CHANGELOG.md).
 
 ## Open items
 

@@ -64,6 +64,6 @@ Check VoiceOver reading order and these other details by hand.
 
 | | |
 |---|---|
-| Tested | Apple M5 Pro, 64 GB, macOS 27.3, Engine 0.7.0 with all five models |
+| Tested | Apple M5 Pro, 64 GB, macOS 27.3, Engine 0.7.0 with all five models, 0.7.1 with FLUX.2 klein and Qwen Turbo |
 | Not tested | Other chips, less memory, listening with VoiceOver |
 | Not supported | Intel, macOS before 27 |

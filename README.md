@@ -34,11 +34,12 @@ Metal for Apple silicon.
 
 ## What you can do
 
-- **Create.** Choose a shape and size up to 2560 × 1440, watch the progress, cancel at any time.
+- **Create.** Choose a shape and size up to 2560 × 1440, watch the progress, cancel at any time. Meanwhile you can look at
+  other pictures or write the next description.
 - **Look back.** Studio remembers your last 200 pictures with their descriptions. Save the ones you want to keep: after a
   while the Engine deletes its full-size copies, and a small preview remains.
 - **Repeat.** Every picture comes with its recipe: model, size, steps and seed. With the same Engine, the same recipe
-  gives the same picture.
+  gives the same picture. Or change a few words and compare.
 - **Share.** Save as PNG, drag it into another app, copy it or use the Share menu.
 - **Switch models.** Five models, each with strengths of its own.
 
@@ -51,7 +52,7 @@ Metal for Apple silicon.
 
 Click the eye in the toolbar. You see whether the Engine is running and which models are on
 your Mac. Each has a page with what it is good at, how long a description may be and what you may use it
-for.
+for. Studio tells you if a model may need more memory than your Mac has, before you download it.
 
 | Model | Good at | Speed | You may use it for |
 |---|---|---|---|
@@ -80,7 +81,7 @@ cd resut-engine
 mkdir -p build
 export RESUT_GPU_LOCK="$PWD/build/engine.lock"
 sh swift/build.sh
-sh swift/install.sh "$PWD/build/engine-0.7.0"
+sh swift/install.sh "$PWD/build/engine-0.7.1"
 cd ..
 ```
 
@@ -95,7 +96,7 @@ xcodebuild -project 'macOS/Resut Studio.xcodeproj' -scheme 'Resut Studio' \
 open 'build/DerivedData/Build/Products/Release/Resut Studio.app'
 ```
 
-**3. Connect them.** Click **Choose Engine…** and select `resut` in the Engine's `build/engine-0.7.0` folder.
+**3. Connect them.** Click **Choose Engine…** and select `resut` in the Engine's `build/engine-0.7.1` folder.
 
 **4. Get a model.** Click the eye, choose **FLUX.2 klein** and download it, about 16 GB.
 
