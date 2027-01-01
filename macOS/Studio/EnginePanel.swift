@@ -214,7 +214,9 @@ struct EnginePanel: View {
             guard !presentedReview, snapshot != nil, let row = manager.inventory?.first else { return }
             presentedReview = true
             let scene = studio.reviewScene ?? ""
-            if scene == "panel-detail" {
+            if scene == "memory-page" {
+                studio.panelModelID = manager.inventory?.first { $0.catalog.information == .klein }?.id
+            } else if scene == "panel-detail" {
                 studio.panelModelID = manager.inventory?.first { $0.catalog.information == .qwenTurbo }?.id
             } else if scene.hasPrefix("models-") && !["models-cache", "models-missing", "models-legacy", "models-verifying"].contains(scene) {
                 studio.panelModelID = row.id
@@ -289,6 +291,7 @@ struct EnginePanel: View {
                     Button("Cancel Check") { manager.cancelPlanCheck() }
                 }
             }
+            if studio.canCancel { Button("Cancel Current Image") { Task { await studio.cancel() } } }
             if let change = manager.awaitingStop { stopRow(change) }
             if case .remove = manager.operation, let activity = manager.activity {
                 HStack { ModelProgress(); Text(activity) }
@@ -333,12 +336,18 @@ struct EnginePanel: View {
                     HStack(spacing: 12) {
                         ModelTile()
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(model.name).fontWeight(.medium)
+                            HStack(alignment: .firstTextBaseline, spacing: 4) {
+                                Text(model.name).fontWeight(.medium)
+                                Spacer(minLength: 0)
+                                if let bytes = row.displayBytes(plan: manager.plan) {
+                                    Text(ModelStorageText.bytes(bytes)).font(.caption).foregroundStyle(.secondary).fixedSize()
+                                }
+                            }
                             Text(downloading(row) ? manager.activity ?? "Preparing…" : model.information?.summary ?? model.highlights)
                                 .font(.caption).foregroundStyle(.secondary)
                                 .fixedSize(horizontal: false, vertical: true)
+                            memoryWarning(estimate(for: row)?.warning)
                         }
-                        Spacer(minLength: 0)
                         if downloading(row) {
                             ModelProgress(value: manager.progress)
                         } else if row.ready {
@@ -357,6 +366,24 @@ struct EnginePanel: View {
                 .accessibilityValue(downloading(row) ? status : row.ready ? (selected ? "In use" : "Ready") : "Not ready")
                 .accessibilityIdentifier("Show \(model.name)")
             }
+        }
+    }
+
+    private let estimateHelp = "Estimated for the longest possible description. The Engine checks each image."
+
+    private func estimate(for row: StoreModel) -> (largest: SizePreset?, warning: String?)? {
+        studio.availableModels.first { $0.id == row.id }.map(SizePreset.memoryEstimate)
+    }
+
+    @ViewBuilder private func memoryWarning(_ warning: String?) -> some View {
+        if let warning {
+            HStack(spacing: 4) {
+                Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange).accessibilityHidden(true)
+                Text(warning).lineLimit(1).minimumScaleFactor(0.85)
+            }
+            .font(.caption)
+            .help(estimateHelp)
+            .accessibilityHint(estimateHelp)
         }
     }
 
@@ -404,6 +431,7 @@ struct EnginePanel: View {
 
     private func detail(_ row: StoreModel) -> some View {
         let model = row.catalog
+        let estimate = estimate(for: row)
         let cached = manager.cache?.repositories.first { $0.model.caseInsensitiveCompare(model.model) == .orderedSame }
         let data = studio.history.first { $0.modelID == row.id && $0.preview != nil }?.preview
         let image = data.flatMap(NSImage.init(data:))
@@ -441,7 +469,7 @@ struct EnginePanel: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 9) {
                     if image != nil { title }
-                    modelInformation(row)
+                    modelInformation(row, preset: estimate?.largest)
                     if !manager.legacyEngine && (row.totalBytes > 0 || row.ready || (row.cacheBytes ?? 0) > 0) { storage(row) }
                     notices
                     if !row.ready && !manager.legacyEngine && !downloading(row) && manager.inventoryCheck == .idle {
@@ -470,6 +498,7 @@ struct EnginePanel: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.horizontal, 18).padding(.vertical, 5)
             }
+            memoryWarning(estimate?.warning).padding(.top, 6)
             action(row, cached: cached)
                 .buttonStyle(.borderedProminent).controlSize(.large)
                 .padding(.horizontal, 18).padding(.top, 6).padding(.bottom, 16)
@@ -556,20 +585,18 @@ struct EnginePanel: View {
         }
     }
 
-    private func modelInformation(_ row: StoreModel) -> some View {
+    private func modelInformation(_ row: StoreModel, preset: SizePreset?) -> some View {
         let model = row.catalog
-        let live = running ? studio.capabilities?.models.first { $0.id == model.id } : nil
         let info = model.information
         let request = studio.countRequest(for: model)
         let limit = studio.promptCounter.limit(for: request)?.fact()
-        let preset = live.flatMap(SizePreset.largestFitting)
         let tip = info?.isQwen == true ? "If Qwen gets a direction or placement wrong, try a different seed." : ""
         return VStack(alignment: .leading, spacing: 10) {
             Text(model.highlights).foregroundStyle(.secondary).help(tip).accessibilityHint(tip)
             if preset != nil || limit != nil {
                 HStack(spacing: 10) {
                     if let preset {
-                        fact(preset.name, "largest here", "Up to \(preset.name) (\(preset.width) × \(preset.height)). Estimated from the running Engine’s memory budget. The Engine checks each request.")
+                        fact(preset.name, "largest here", "Up to \(preset.name) (\(preset.width) × \(preset.height)). \(estimateHelp)")
                     }
                     if let limit {
                         if preset != nil { Divider() }
@@ -846,7 +873,6 @@ struct EnginePanel: View {
             VStack(alignment: .leading) {
                 Button("Stop and Continue") { manager.begin(change, using: studio, consent: true, resolvingStop: true) }
                     .disabled(blocksRestart)
-                if studio.canCancel { Button("Cancel Current Image") { Task { await studio.cancel() } } }
                 Button("Keep Engine Running") { manager.dismissStop() }
             }
         }

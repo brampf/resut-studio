@@ -16,6 +16,10 @@ closes the panel. With the Engine running, **largest here** estimates the
 largest preset within its reported memory budget and image limits.
 The Engine checks the actual request when you create an image.
 
+**Does my Mac have enough memory?** An orange triangle in the list means that this model may not create every size on your
+Mac. The line beside it names the largest one. With Engine 0.7.1 or later you see this before you download a model.
+It is an estimate for the longest possible description, so a little more may work.
+
 From fastest to slowest: FLUX.2 klein, Z-Image Turbo, Qwen-Image-2.1 Turbo, FLUX 3 Image Klein, Qwen-Image-2.1.
 Studio shows no seconds, because they depend on your Mac.
 [Measured times on our test Mac](https://github.com/brampf/resut-engine/blob/main/docs/performance.md)

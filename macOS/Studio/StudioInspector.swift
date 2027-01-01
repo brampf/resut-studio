@@ -2,31 +2,61 @@ import AppKit
 import ResutStudioCore
 import SwiftUI
 
+struct CopyButton: View {
+    let title: String
+    let copy: () -> Bool
+    @State private var confirmation: UUID?
+
+    var body: some View {
+        Button {
+            guard copy() else { return }
+            confirmation = UUID()
+            AccessibilityNotification.Announcement("Copied").post()
+        } label: {
+            ZStack {
+                Text(title).opacity(confirmation == nil ? 1 : 0)
+                Label("Copied", systemImage: "checkmark")
+                    .labelStyle(.titleAndIcon)
+                    .opacity(confirmation == nil ? 0 : 1)
+            }
+        }
+        .accessibilityLabel(confirmation == nil ? title : "Copied")
+        .task(id: confirmation) {
+            guard confirmation != nil else { return }
+            do {
+                try await Task.sleep(for: .seconds(2))
+                confirmation = nil
+            } catch { }
+        }
+    }
+}
+
 struct StudioInspector: View {
     @Bindable var studio: StudioModel
     @State private var scrollerStyle = NSScroller.preferredScrollerStyle
 
     var body: some View {
         Form {
-            if studio.result != nil || studio.selectedHistory != nil {
+            if studio.hasImageDetails {
                 if !studio.displayedPrompt.isEmpty {
                     Section("Prompt") { Text(studio.displayedPrompt).textSelection(.enabled) }
                 }
                 Section("Image") {
-                    if let model = studio.effective.map({ CatalogModel.displayName(of: $0.model) }) ?? studio.selectedHistory?.modelName {
+                    if let model = studio.selectedHistory?.modelName ?? studio.effective.map({ CatalogModel.displayName(of: $0.model) }) {
                         LabeledContent("Model", value: model)
                     }
                     if let precision = studio.displayedPrecision {
                         LabeledContent("Precision", value: InstalledPrecision.label(precision))
                     }
-                    if let width = studio.effective?.width ?? studio.selectedHistory?.width,
-                       let height = studio.effective?.height ?? studio.selectedHistory?.height {
+                    if let width = studio.selectedHistory?.width ?? studio.effective?.width,
+                       let height = studio.selectedHistory?.height ?? studio.effective?.height {
                         LabeledContent("Size", value: "\(width) × \(height)")
                     }
-                    if let seed = studio.effective?.seed ?? studio.selectedHistory?.seed {
+                    if let seed = studio.selectedHistory?.seed ?? studio.effective?.seed {
                         LabeledContent("Seed", value: seed).textSelection(.enabled)
                     }
                     Button("Use These Settings") { studio.useDisplayedSettings() }
+                        .help("Starts a new image with this prompt, these settings and this seed.")
                 }
                 let performance = TechnicalDetails.performance(studio.measurements ?? [], duration: studio.displayedDuration)
                 if !performance.isEmpty {
@@ -40,8 +70,10 @@ struct StudioInspector: View {
                 }
                 if let reproduction = studio.reproduction {
                     Section("Reproduce") {
-                        Button("Copy Command") { studio.copy(reproduction.invocation) }
-                        Button("Copy Request") { studio.copy(reproduction.requestJSON) }
+                        CopyButton(title: "Copy Command") { studio.copy(reproduction.invocation) }
+                            .help("Copies a Terminal command that creates this image again.")
+                        CopyButton(title: "Copy Request") { studio.copy(reproduction.requestJSON) }
+                            .help("Copies the request as JSON for scripts.")
                     }
                 }
                 if let result = studio.result {
@@ -99,7 +131,7 @@ struct StudioInspector: View {
             }
         }
         Section {
-            Button("Copy All Details") {
+            CopyButton(title: "Copy All Details") {
                 studio.copy(details.plainText(prompt: studio.displayedPrompt, precision: studio.displayedPrecision,
                                               duration: studio.displayedDuration))
             }

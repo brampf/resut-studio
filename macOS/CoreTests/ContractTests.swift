@@ -454,20 +454,67 @@ final class ContractTests: XCTestCase {
         XCTAssertNil(try largest(), "A custom size may fit even if no preset does.")
     }
 
-    func testLargestPresetUsesOnlyTheBF16Budget() throws {
+    func testMemoryEstimateComesOnlyFromTheModelEvenBeforeDownload() throws {
         let data = try fixtureData("capabilities", "installed-precisions")
         let model = try XCTUnwrap(Wire.decode(Capabilities.self, from: data).models.first)
         XCTAssertEqual(SizePreset.largestFitting(model)?.id, "1024x1024")
         var wire = try XCTUnwrap(JSONSerialization.jsonObject(with: Wire.encode(model)) as? [String: Any])
-        var versions = try XCTUnwrap(wire["installed_precisions"] as? [[String: Any]])
-        for i in versions.indices { versions[i]["admissible_max_square"] = nil }
-        wire["installed_precisions"] = versions
-        let primaryOnly = try decodeModel(from: JSONSerialization.data(withJSONObject: wire))
-        XCTAssertEqual(SizePreset.largestFitting(primaryOnly)?.id, "1024x1024")
+        wire["admissible_max_square"] = nil
+        let unknown = try decodeModel(from: JSONSerialization.data(withJSONObject: wire))
+        XCTAssertNil(SizePreset.largestFitting(unknown))
+        XCTAssertNil(SizePreset.memoryEstimate(for: unknown).warning)
+        XCTAssertFalse(unknown.exceedsAdmissibleSquare(width: 2048, height: 2048))
         wire["precision"] = ["u8", "bf16"]
+        wire["admissible_max_square"] = 900
         let reducedPrimary = try decodeModel(from: JSONSerialization.data(withJSONObject: wire))
-        XCTAssertNil(SizePreset.largestFitting(reducedPrimary))
-        XCTAssertFalse(reducedPrimary.exceedsAdmissibleSquare(width: 2048, height: 2048))
+        XCTAssertEqual(SizePreset.largestFitting(reducedPrimary)?.id, "1024x768")
+        XCTAssertTrue(reducedPrimary.exceedsAdmissibleSquare(width: 1024, height: 1024))
+        wire["installed_precisions"] = []
+        wire["state"] = "absent"
+        let missing = try decodeModel(from: JSONSerialization.data(withJSONObject: wire))
+        XCTAssertFalse(missing.canGenerate)
+        XCTAssertEqual(SizePreset.largestFitting(missing)?.id, "1024x768")
+        XCTAssertEqual(SizePreset.memoryEstimate(for: missing).warning, "Up to 1024 × 768 on this Mac")
+        XCTAssertTrue(missing.exceedsAdmissibleSquare(width: 1024, height: 1024))
+    }
+
+    func testMemoryWarningUsesOfferedAreasAndTheReportingEngineVersion() throws {
+        let data = try fixtureData("capabilities", "bounded-area")
+        var wire = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
+        var engine = try XCTUnwrap(wire["engine"] as? [String: Any])
+        var row = try XCTUnwrap((wire["models"] as? [[String: Any]])?.first)
+        func model(_ side: Int, _ version: String = "0.7.1") throws -> ModelCapability {
+            engine["engine_version"] = version
+            wire["engine"] = engine
+            row["admissible_max_square"] = side
+            wire["models"] = [row]
+            return try XCTUnwrap(Wire.decode(Capabilities.self, from: JSONSerialization.data(withJSONObject: wire)).models.first)
+        }
+        let all = try model(1920)
+        XCTAssertNil(SizePreset.memoryEstimate(for: all).warning)
+        XCTAssertEqual(SizePreset.largestFitting(all)?.id, "2560x1440")
+        var typed = ModelSettings()
+        typed.width = "2560"
+        typed.height = "1440"
+        XCTAssertFalse(typed.exceedsMemoryEstimate(for: all))
+        typed.height = "1456"
+        XCTAssertTrue(typed.exceedsMemoryEstimate(for: all))
+        XCTAssertNoThrow(try GenerationRequest(model: all, prompt: "Pear", width: 2560, height: 1456, seed: typed.seed))
+        typed.height = ""
+        XCTAssertFalse(typed.exceedsMemoryEstimate(for: all))
+        let none = "Probably needs more memory than this Mac has"
+        XCTAssertEqual(SizePreset.memoryEstimate(for: try model(256)).warning, none)
+        XCTAssertEqual(SizePreset.memoryEstimate(for: try model(0, "0.7.0")).warning, none)
+        row["state"] = "absent"
+        let old = try model(0, "0.7.0+local")
+        XCTAssertNil(SizePreset.memoryEstimate(for: old).warning)
+        XCTAssertNil(SizePreset.memoryEstimate(for: try model(0, "0.7.1-rc.1")).warning)
+        XCTAssertFalse(old.exceedsAdmissibleSquare(width: 512, height: 512))
+        XCTAssertNotNil(SizePreset.memoryEstimate(for: try model(864, "0.6.1")).warning)
+        let absent = try model(0, "0.7.1+local")
+        XCTAssertNil(SizePreset.largestFitting(absent))
+        XCTAssertEqual(SizePreset.memoryEstimate(for: absent).warning, none)
+        XCTAssertTrue(absent.exceedsAdmissibleSquare(width: 256, height: 256))
     }
 
     func testTokenCaptionsAndModelFactsUseOnlyTheUnformattedLimit() throws {
@@ -923,9 +970,84 @@ final class ContractTests: XCTestCase {
         }
     }
 
-    func testPromptNoticeBelongsOnlyToTheFreshImage() {
+    private func selectionRequest() throws -> GenerationRequest {
+        let model = try XCTUnwrap(Wire.decode(Capabilities.self, from: fixtureData("capabilities", "minimal")).models.first)
+        return try GenerationRequest(model: model, prompt: "Pear", width: 512, height: 512, seed: "0000000000000000")
+    }
+
+    func testHistoryFrameFitsRecordedPixelsEvenForASmallPreview() throws {
+        let model = try XCTUnwrap(Wire.decode(Capabilities.self, from: fixtureData("capabilities", "minimal")).models.first)
+        func entry(_ width: Int, _ height: Int) throws -> PromptHistoryEntry {
+            let request = try GenerationRequest(model: model, prompt: "Pear", width: width, height: height,
+                                                seed: "0000000000000000")
+            return PromptHistoryEntry(request: request, lockSeed: false)
+        }
+        let area = CGSize(width: 720, height: 360)
         var selection = ImageSelection()
-        let image = UUID()
+        selection.select(try entry(768, 512))
+        let preview = CGSize(width: 256, height: 171)
+        let full = CGSize(width: 768, height: 512)
+        for size in [CGSize.zero, preview, full] {
+            XCTAssertEqual(selection.frameSize(in: area, imageSize: size), CGSize(width: 540, height: 360))
+        }
+        let narrow = CGSize(width: 300, height: 360)
+        XCTAssertEqual(selection.frameSize(in: narrow, imageSize: preview), CGSize(width: 300, height: 200))
+        selection.select(try entry(512, 768))
+        XCTAssertEqual(selection.frameSize(in: area, imageSize: preview), CGSize(width: 240, height: 360))
+        selection.select(try entry(256, 256))
+        XCTAssertEqual(selection.frameSize(in: area, imageSize: preview), CGSize(width: 360, height: 360))
+        XCTAssertEqual(selection.frameSize(in: .zero, imageSize: full), .zero)
+        selection.select(nil)
+        XCTAssertEqual(selection.frameSize(in: area, imageSize: full), CGSize(width: 540, height: 360))
+    }
+
+    func testHistoryCacheKeepsSixRecentJobsAndDropsDeletedImages() throws {
+        let request = try selectionRequest()
+        let entries = (0...6).map { PromptHistoryEntry(request: request, lockSeed: false, jobID: "job-\($0)") }
+        var cache = HistoryImageCache<Int>()
+        for i in 0..<6 { cache.insert(i, for: entries[i]) }
+        XCTAssertEqual(cache.image(for: entries[0]), 0)
+        cache.insert(6, for: entries[6])
+        XCTAssertNil(cache.image(for: entries[1]))
+        for i in [0, 2, 3, 4, 5, 6] { XCTAssertEqual(cache.image(for: entries[i]), i) }
+        cache.insert(42, for: entries[0])
+        XCTAssertEqual(cache.image(for: entries[0]), 42)
+        XCTAssertEqual(cache.image(for: entries[2]), 2)
+        let reusedID = PromptHistoryEntry(request: request, lockSeed: false, jobID: "job-0")
+        XCTAssertNil(cache.image(for: reusedID))
+        cache.retain(entries.filter { $0.id != entries[0].id })
+        XCTAssertNil(cache.image(for: entries[0]))
+        XCTAssertEqual(cache.image(for: entries[2]), 2)
+        cache.retain([])
+        for entry in entries { XCTAssertNil(cache.image(for: entry)) }
+    }
+
+    func testHistoryLoadCannotPublishAfterReselectionOrReturningToRunningJob() throws {
+        let request = try selectionRequest()
+        let first = PromptHistoryEntry(request: request, lockSeed: false, jobID: "first")
+        let second = PromptHistoryEntry(request: request, lockSeed: false, jobID: "second")
+        var selection = ImageSelection()
+        selection.begin(prompt: "Pear", modelID: first.modelID, settings: .init())
+        selection.select(first)
+        let original = selection.revision
+        selection.select(second)
+        let next = selection.revision
+        selection.select(first)
+        let latest = selection.revision
+        XCTAssertFalse(selection.acceptsHistoryImage(original))
+        XCTAssertFalse(selection.acceptsHistoryImage(next))
+        XCTAssertTrue(selection.acceptsHistoryImage(latest))
+        selection.selectRunning()
+        XCTAssertFalse(selection.acceptsHistoryImage(latest))
+        selection.select(first)
+        let deleted = selection.revision
+        selection.select(nil)
+        XCTAssertFalse(selection.acceptsHistoryImage(deleted))
+    }
+
+    func testPromptNoticeBelongsOnlyToTheFreshImage() throws {
+        var selection = ImageSelection()
+        let image = PromptHistoryEntry(request: try selectionRequest(), lockSeed: false)
         let warnings = ["unknown", "prompt_truncated: This model reads only the first 512 tokens of a description. The rest was ignored."]
         selection.select(image, warnings: ["prompt_truncated"])
         XCTAssertNotNil(selection.promptNotice)
@@ -935,10 +1057,10 @@ final class ContractTests: XCTestCase {
         XCTAssertNotNil(selection.promptNotice)
         selection.dismissPromptNotice()
         XCTAssertNil(selection.promptNotice)
-        XCTAssertEqual(selection.historyID, image)
+        XCTAssertEqual(selection.historyID, image.id)
 
         selection.select(image, warnings: warnings)
-        selection.select(UUID())
+        selection.select(PromptHistoryEntry(request: try selectionRequest(), lockSeed: false))
         XCTAssertNil(selection.promptNotice)
         selection.select(image)
         XCTAssertNil(selection.promptNotice)
@@ -948,15 +1070,182 @@ final class ContractTests: XCTestCase {
         XCTAssertNil(selection.promptNotice)
     }
 
-    func testSelectingHistoryDuringCreationKeepsTheNewImageInHistoryOnly() {
+    func testRunningRowBecomesTheSelectedResultEvenAfterVisitingHistory() throws {
+        let request = try selectionRequest()
+        for visitHistory in [false, true] {
+            var selection = ImageSelection()
+            var settings = ModelSettings()
+            settings.width = "768"
+            settings.lockSeed = true
+            let job = selection.begin(prompt: "Pear", modelID: "model@revision", settings: settings)
+            XCTAssertTrue(selection.showingCreation)
+            XCTAssertEqual(selection.rowID, job.id)
+            XCTAssertNil(selection.historyID)
+            if visitHistory {
+                let other = PromptHistoryEntry(request: request, lockSeed: false)
+                selection.select(other)
+                let opening = selection.revision
+                XCTAssertFalse(selection.showingCreation)
+                XCTAssertEqual(selection.historyID, other.id)
+                selection.selectRunning()
+                XCTAssertNotEqual(selection.revision, opening)
+                XCTAssertTrue(selection.showingCreation)
+                XCTAssertEqual(selection.running?.prompt, "Pear")
+                XCTAssertEqual(selection.running?.modelID, "model@revision")
+                XCTAssertEqual(selection.running?.settings, settings)
+            }
+            let saved = job.completed(request: request, jobID: "job", at: .now, preview: nil)
+            XCTAssertTrue(selection.finish(saved: saved, warnings: ["prompt_truncated"]))
+            XCTAssertNil(selection.running)
+            XCTAssertFalse(selection.showingCreation)
+            XCTAssertEqual(selection.historyID, job.id)
+            XCTAssertNotNil(selection.promptNotice)
+        }
+    }
+
+    func testUseSettingsKeepsEffectiveValuesAfterClearingThePicture() throws {
+        let data = try fixtureData("capabilities", "minimal")
+        let original = try XCTUnwrap(Wire.decode(Capabilities.self, from: data).models.first)
+        var wire = try XCTUnwrap(JSONSerialization.jsonObject(with: Wire.encode(original)) as? [String: Any])
+        wire["guidance"] = ["min": 0, "max": 10]
+        let model = try decodeModel(from: JSONSerialization.data(withJSONObject: wire))
+        let effective = EffectiveSettings(model: model.model, revision: model.revision, width: 768, height: 512,
+                                          seed: "000000000000002a", profile: "reference", steps: 12, guidance: 3.5,
+                                          scheduler: "fixture-schedule", hardwarePath: "", precision: [], optimizations: [:])
+        let request = try GenerationRequest(model: model, prompt: "Pear", width: 768, height: 512, seed: effective.seed)
+        let entry = PromptHistoryEntry(request: request, lockSeed: false)
+        for saved in [entry, nil] {
+            var selection = ImageSelection()
+            selection.select(saved, warnings: ["prompt_truncated"])
+            let draft = try XCTUnwrap(selection.useDisplayedSettings(
+                outputPrompt: saved == nil ? "Pear" : "", effective: effective, models: [model], live: true, current: .init()))
+            XCTAssertNil(selection.rowID)
+            XCTAssertNil(selection.promptNotice)
+            XCTAssertEqual(draft.prompt, "Pear")
+            XCTAssertEqual(draft.model?.id, model.id)
+            XCTAssertEqual(draft.settings.width, "768")
+            XCTAssertEqual(draft.settings.height, "512")
+            XCTAssertEqual(draft.settings.steps, "12")
+            XCTAssertEqual(draft.settings.guidance, "3.5")
+            XCTAssertEqual(draft.settings.seed, "000000000000002a")
+            XCTAssertTrue(draft.settings.lockSeed)
+        }
+    }
+
+    func testUseSettingsFromHistoryKeepsSeedAndLeavesRunningJobAlone() throws {
+        let model = try XCTUnwrap(Wire.decode(Capabilities.self, from: fixtureData("capabilities", "minimal")).models.first)
+        let request = try GenerationRequest(model: model, prompt: "Pear", width: 768, height: 512,
+                                            seed: "000000000000002a", steps: 7)
+        let entry = PromptHistoryEntry(request: request, lockSeed: false)
         var selection = ImageSelection()
-        selection.select(nil)
-        let creating = selection.revision
-        XCTAssertTrue(selection.showsNewImage(createdAt: creating))
-        selection.select(UUID())
-        XCTAssertFalse(selection.showsNewImage(createdAt: creating))
-        selection.select(nil)
-        XCTAssertFalse(selection.showsNewImage(createdAt: creating))
+        let job = selection.begin(prompt: "Plum", modelID: model.id, settings: .init())
+        selection.select(entry)
+        let opening = selection.revision
+        let draft = try XCTUnwrap(selection.useDisplayedSettings(
+            outputPrompt: "", effective: nil, models: [model], live: false, current: .init()))
+        XCTAssertNil(selection.rowID)
+        XCTAssertFalse(selection.acceptsHistoryImage(opening))
+        XCTAssertEqual(draft.prompt, "Pear")
+        XCTAssertEqual(draft.settings.steps, "7")
+        XCTAssertEqual(draft.settings.seed, "000000000000002a")
+        XCTAssertTrue(draft.settings.lockSeed)
+        XCTAssertFalse(entry.lockSeed)
+        XCTAssertEqual(selection.running?.id, job.id)
+        XCTAssertFalse(selection.finish(saved: entry))
+        XCTAssertNil(selection.rowID)
+    }
+
+    func testUseSettingsWithoutTheModelCarriesPromptAndSize() throws {
+        let model = try XCTUnwrap(Wire.decode(Capabilities.self, from: fixtureData("capabilities", "minimal")).models.first)
+        let request = try GenerationRequest(model: model, prompt: "Pear", width: 768, height: 640,
+                                            seed: "000000000000002a", steps: 7)
+        var selection = ImageSelection()
+        selection.select(PromptHistoryEntry(request: request, lockSeed: false))
+        var current = ModelSettings()
+        current.steps = "12"
+        let draft = try XCTUnwrap(selection.useDisplayedSettings(
+            outputPrompt: "", effective: nil, models: [], live: true, current: current))
+        XCTAssertNil(selection.rowID)
+        XCTAssertNil(draft.model)
+        XCTAssertNotNil(draft.notice)
+        XCTAssertEqual(draft.prompt, "Pear")
+        XCTAssertEqual(draft.settings.width, "768")
+        XCTAssertEqual(draft.settings.height, "640")
+        XCTAssertEqual(draft.settings.steps, "12")
+    }
+
+    func testFinishingElsewherePreservesHistoryOrNewImage() throws {
+        let request = try selectionRequest()
+        for other in [PromptHistoryEntry(request: request, lockSeed: false), nil] {
+            var selection = ImageSelection()
+            let job = selection.begin(prompt: "Pear", modelID: "model", settings: .init())
+            selection.select(other)
+            let revision = selection.revision
+            XCTAssertFalse(selection.showingCreation)
+            XCTAssertEqual(selection.rowID, other?.id)
+            XCTAssertEqual(selection.running?.id, job.id)
+            let saved = job.completed(request: request, jobID: "job", at: .now, preview: nil)
+            XCTAssertFalse(selection.finish(saved: saved, warnings: ["prompt_truncated"]))
+            XCTAssertEqual(selection.revision, revision)
+            XCTAssertEqual(selection.historyID, other?.id)
+            XCTAssertNil(selection.running)
+            XCTAssertNil(selection.promptNotice)
+        }
+    }
+
+    func testFailureAndCancellationOnlyReplaceTheSelectedJob() throws {
+        let request = try selectionRequest()
+        for selected in [true, false] {
+            for failure in ["An error.", nil] {
+                var selection = ImageSelection()
+                selection.begin(prompt: "Pear", modelID: "model", settings: .init())
+                let other = PromptHistoryEntry(request: request, lockSeed: false)
+                if !selected { selection.select(other) }
+                let stopped = selection.stop(failure: failure)
+                XCTAssertNil(selection.running)
+                XCTAssertFalse(selection.showingCreation)
+                XCTAssertEqual(selection.rowID, selected ? nil : other.id)
+                XCTAssertEqual(stopped.cancelled, selected && failure == nil)
+                XCTAssertEqual(stopped.notice, failure == nil ? nil :
+                    (selected ? "An error." : "The image in progress failed. An error."))
+            }
+        }
+    }
+
+    func testRunningImageIsFirstTodayDespiteSearchAndOnlySavedOnCompletion() throws {
+        let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = PromptHistory(directory: root)
+        let request = try selectionRequest()
+        var selection = ImageSelection()
+        let job = selection.begin(prompt: request.prompt, modelID: "model", settings: .init())
+        let now = Date()
+        let today = Calendar.current.startOfDay(for: now)
+        let old = PromptHistoryEntry(request: request, lockSeed: false, completedAt: now)
+        let hits = HistorySection.groups([old], running: job, query: "pear", today: now)
+        XCTAssertEqual(hits.map(\.day), [today])
+        XCTAssertEqual(hits.first?.rows.map(\.id), [job.id, old.id])
+        let misses = HistorySection.groups([old], running: job, query: "apple", today: now)
+        XCTAssertEqual(misses.map(\.day), [today])
+        XCTAssertEqual(misses.first?.rows.map(\.id), [job.id])
+        XCTAssertTrue(try store.load().isEmpty)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: root.appending(path: "prompt-history.json").path))
+        let entry = job.completed(request: request, jobID: "job", at: now, preview: nil)
+        let saved = try store.record(entry)
+        XCTAssertTrue(selection.finish(saved: entry))
+        XCTAssertEqual(try store.load().map(\.id), [job.id])
+        XCTAssertEqual(HistorySection.groups(saved, running: selection.running, query: "", today: now).first?.rows.map(\.id), [job.id])
+        XCTAssertTrue(HistorySection.groups(saved, running: nil, query: "apple").isEmpty)
+    }
+
+    func testDrawingRingUsesOnlyMeasuredSteps() throws {
+        XCTAssertNil(DrawingProgress(nil))
+        XCTAssertNil(DrawingProgress(.init(kind: .indeterminate, completed: nil, total: nil)))
+        XCTAssertNil(DrawingProgress(.init(kind: .steps, completed: 0, total: 0)))
+        let drawing = try XCTUnwrap(DrawingProgress(.init(kind: .steps, completed: 3, total: 8)))
+        XCTAssertEqual(drawing.caption, "Step 3 of 8")
+        XCTAssertEqual(drawing.stepLabel, "3 of 8 steps complete")
+        XCTAssertEqual(drawing.fraction, 0.375)
     }
 
     private func fixtureData(_ schema: String, _ label: String) throws -> Data {

@@ -94,11 +94,17 @@ final class StudioJourneys: XCTestCase {
         try wait("The mock job can be cancelled") {
             cancel.exists && cancel.isEnabled && self.files.fileExists(atPath: self.mockData.appending(path: "active").path)
         }
+        XCTAssertTrue(fact("2 of 500 tokens", in: mainWindow).exists)
+        replace(prompt, with: "A pear on a plate")
+        let nextCount = fact("5 of 500 tokens", in: mainWindow)
+        try wait("The next prompt is counted while drawing") { nextCount.exists && cancel.isEnabled && !generate.exists }
+        XCTAssertEqual(try String(contentsOf: mockData.appending(path: "attempts"), encoding: .utf8), "2")
         cancel.click()
         try wait("The job ends as Cancelled") {
             !cancel.exists && self.staticText(in: self.mainWindow, containing: "Creation cancelled").exists
         }
         XCTAssertTrue(preview.exists)
+        XCTAssertTrue(nextCount.exists)
     }
 
     func testKeyboardGenerationAndMainWindowLabels() throws {
@@ -149,6 +155,36 @@ final class StudioJourneys: XCTestCase {
         capture(storageSettingsWindow, named: "Storage settings")
     }
 
+    func testCopyAndUseSettingsFromDetails() throws {
+        try launch(scenario: "review-result", connected: true, scene: "use-settings")
+        let window = mainWindow
+        let inspector = window.descendants(matching: .any)["StudioInspector"].firstMatch
+        let use = try control(inspector.buttons["Use These Settings"], in: inspector)
+        let request = try Data(contentsOf: mockData.appending(path: "request"))
+        let submitted = try XCTUnwrap(JSONSerialization.jsonObject(with: request) as? [String: Any])
+        let seed = try XCTUnwrap(submitted["seed"] as? String)
+        let description = try XCTUnwrap(submitted["prompt"] as? String)
+        let history = profile.appending(path: "prompt-history.json")
+        let before = try Data(contentsOf: history)
+        try checkConfirmedCopy("Copy Command", in: inspector) {
+            $0.contains("generate --request") && $0.contains(seed)
+        }
+        try checkConfirmedCopy("Copy Request", in: inspector) { Data($0.utf8) == request }
+        replace(prompt, with: "An edit")
+        use.click()
+        try wait("A new image has the original prompt and keyboard focus") {
+            !use.exists && !window.images["Generated image"].exists && !window.buttons["Save PNG"].isEnabled &&
+                self.staticText(in: window, containing: "What would you like to see?").exists &&
+                self.prompt.value as? String == description && self.hasFocus(self.prompt)
+        }
+        app.typeText(" in winter")
+        try wait("Typing appends to the restored prompt") { self.prompt.value as? String == description + " in winter" }
+        window.buttons["More options"].click()
+        let field = app.textFields["Seed"]
+        try wait("The original seed is locked") { field.exists && field.value as? String == seed }
+        XCTAssertEqual(try Data(contentsOf: history), before)
+    }
+
     func testDetailsStartsBelowTheToolbarAtMinimumWindowSize() throws {
         try launch(scenario: "review-result", connected: true, smallWindow: true)
         replace(prompt, with: "A pear on a windowsill overlooking a garden in the early morning light")
@@ -181,7 +217,6 @@ final class StudioJourneys: XCTestCase {
         let inspector = mainWindow.descendants(matching: .any)["StudioInspector"].firstMatch
         details.click()
         let disclosure = inspector.disclosureTriangles["Technical Details"]
-        let copy = inspector.buttons["Copy All Details"]
         try wait("The inspector opens") { inspector.exists && inspector.buttons["Use These Settings"].exists }
         inspector.scroll(byDeltaX: 0, deltaY: -1200)
         let drawing = inspector.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Drawing'")).firstMatch
@@ -194,10 +229,37 @@ final class StudioJourneys: XCTestCase {
         details.click()
         try wait("The inspector reopens") { inspector.exists }
         inspector.scroll(byDeltaX: 0, deltaY: -2400)
-        try checkCopy(try control(copy, in: inspector)) { text in
+        try checkConfirmedCopy("Copy All Details", in: inspector) { text in
             text.contains(description) && text.contains("Drawing:") && text.contains("Engine checksum:") &&
             text.contains("stage=denoising_step_4 ") && text.contains("availability=measured")
         }
+    }
+
+    func testHistoryPreviewStaysInPlaceUntilVerified() throws {
+        try launch(scenario: "history-preview", connected: true, scene: "history-preview")
+        let window = mainWindow
+        let preview = window.images["Image preview"]
+        let image = window.images["Generated image"]
+        let save = window.buttons["Save PNG"]
+        let inspector = window.descendants(matching: .any)["StudioInspector"].firstMatch
+        let size = fact("768 × 512", in: inspector)
+        let progress = window.progressIndicators["Image progress"]
+        try wait("The delayed preview and its saved details are visible") {
+            preview.exists && progress.exists && size.exists
+        }
+        let frame = preview.frame
+        let sizeFrame = size.frame
+        XCTAssertGreaterThan(frame.width, 256)
+        XCTAssertEqual(frame.width, 1.5 * frame.height, accuracy: 2)
+        XCTAssertTrue(frame.contains(progress.frame))
+        XCTAssertFalse(save.isEnabled)
+        XCTAssertFalse(window.buttons["Share"].isEnabled)
+        XCTAssertFalse(fact("Opening image…", in: window).exists)
+        try wait("Verification enables export in the same frame") {
+            image.exists && save.isEnabled && !progress.exists
+        }
+        XCTAssertEqual(image.frame, frame)
+        XCTAssertEqual(size.frame, sizeFrame)
     }
 
     func testSizePresetAndPromptHistoryRestore() throws {
@@ -258,10 +320,17 @@ final class StudioJourneys: XCTestCase {
         try wait("History offers the full image while the Engine is stopped") {
             openFull.exists && openFull.isEnabled && self.prompt.value as? String == "A pear"
         }
+        let preview = mainWindow.images["Image preview"]
+        let frame = preview.frame
+        XCTAssertGreaterThan(frame.width, 256)
+        XCTAssertTrue(frame.contains(openFull.frame))
+        XCTAssertFalse(mainWindow.buttons["Save PNG"].isEnabled)
         openFull.click()
         try wait("History restores the prompt and full image") {
             self.prompt.value as? String == "A pear" && self.mainWindow.images["Generated image"].exists
         }
+        XCTAssertEqual(mainWindow.images["Generated image"].frame, frame)
+        XCTAssertTrue(mainWindow.buttons["Save PNG"].isEnabled)
         size.click()
         try wait("History restores both dimensions") {
             width.value as? String == "1152" && height.value as? String == "768"
@@ -442,6 +511,15 @@ final class StudioJourneys: XCTestCase {
         try checkCopy(button) { $0 == command }
     }
 
+    private func checkConfirmedCopy(_ title: String, in container: XCUIElement, matches: @escaping (String) -> Bool) throws {
+        let button = try control(container.buttons[title], in: container)
+        let frame = button.frame
+        try checkCopy(button, matches: matches)
+        let copied = container.buttons["Copied"]
+        try wait("Copy confirms in place") { copied.exists && copied.frame == frame }
+        try wait("The original button returns in place") { !copied.exists && button.exists && button.frame == frame }
+    }
+
     private func checkCopy(_ button: XCUIElement, matches: @escaping (String) -> Bool) throws {
         let board = NSPasteboard.general
         let before = board.changeCount
@@ -581,6 +659,9 @@ final class StudioJourneys: XCTestCase {
         try dismissPopover(keep)
         try choose(turbo)
         try wait("The new image has different settings") { !image.exists && license.exists && row.isHittable }
+        size.click()
+        try dimensions(736, 1280)
+        try dismissPopover(width)
         options.click()
         XCTAssertTrue(fact("8 (fixed)", in: app).exists)
         XCTAssertFalse(app.textFields["Guidance"].exists)
@@ -600,7 +681,13 @@ final class StudioJourneys: XCTestCase {
         try dismissPopover(keep)
 
         try choose(turbo)
-        try scenario("qwen-turbo-slow")
+        size.click()
+        try dimensions(1280, 736)
+        try dismissPopover(width)
+        let history = profile.appending(path: "prompt-history.json")
+        let before = try Data(contentsOf: history)
+        try scenario("qwen-turbo-history")
+        replace(prompt, with: "A plum")
         try control(create, in: window).click()
         let cancel = window.buttons["Cancel"]
         let steps = fact("2 of 8 steps complete", in: window)
@@ -609,10 +696,57 @@ final class StudioJourneys: XCTestCase {
         checkFrame()
         try control(cancel, in: window)
         capture(window, named: "Qwen drawing with remaining time")
-        app.typeKey(".", modifierFlags: .command)
-        try wait("Command-period cancels creation and clears the estimate") {
-            !cancel.exists && !estimate.exists && self.staticText(in: window, containing: "Creation cancelled").exists
+        let running = window.descendants(matching: .any).matching(
+            NSPredicate(format: "label == %@ AND value == %@", "A plum", "Step 2 of 8")
+        ).firstMatch
+        try wait("The running row describes the submitted prompt and step") { running.isHittable }
+        let save = window.buttons["Save PNG"]
+        XCTAssertFalse(save.isEnabled)
+        row.click()
+        try wait("The previous image has its own prompt, exports and disabled Create") {
+            image.exists && save.isEnabled && self.prompt.value as? String == "A pear" &&
+                create.exists && !create.isEnabled && !cancel.exists && !steps.exists && !estimate.exists
         }
+        XCTAssertFalse(staticText(in: window, containing: "Elapsed ").exists)
+        app.typeKey(.upArrow, modifierFlags: [])
+        try wait("Up selects the running job again") {
+            cancel.exists && cancel.isEnabled && steps.exists && estimate.exists && self.prompt.value as? String == "A plum" &&
+                (model.value as? String)?.contains(self.turbo) == true
+        }
+        app.typeKey(.delete, modifierFlags: [])
+        XCTAssertTrue(running.exists)
+        app.typeKey("n", modifierFlags: .command)
+        try wait("New Image leaves the job running") {
+            self.prompt.value as? String == "" && !cancel.exists && create.exists && !create.isEnabled &&
+                !image.exists && !estimate.exists && running.exists
+        }
+        replace(prompt, with: "A cherry")
+        app.typeKey(.return, modifierFlags: [])
+        app.typeKey(.return, modifierFlags: .command)
+        XCTAssertEqual(prompt.value as? String, "A cherry")
+        XCTAssertFalse(create.isEnabled)
+        XCTAssertEqual(try Data(contentsOf: history), before)
+        running.click()
+        try wait("Clicking the row restores the submitted prompt") {
+            self.prompt.value as? String == "A plum" && cancel.exists && cancel.isEnabled && steps.exists
+        }
+        row.click()
+        try wait("The previous image opens again") { image.exists && !cancel.exists && save.isEnabled }
+        window.buttons["Details"].click()
+        try control(window.buttons["Use These Settings"], in: window).click()
+        try wait("Reusing the previous image leaves the job running and Create disabled") {
+            !image.exists && !save.isEnabled && running.exists && create.exists && !create.isEnabled &&
+                self.prompt.value as? String == "A pear" && self.hasFocus(self.prompt)
+        }
+        window.buttons["Details"].click()
+        row.click()
+        try wait("The picture is still in history") { image.exists && save.isEnabled }
+        app.typeKey(".", modifierFlags: .command)
+        try wait("Command-period cancels elsewhere and leaves the image in place") {
+            !running.exists && create.isEnabled && image.exists && self.prompt.value as? String == "A pear"
+        }
+        XCTAssertFalse(staticText(in: window, containing: "Creation cancelled").exists)
+        XCTAssertEqual(try Data(contentsOf: history), before)
         checkFrame()
     }
 
@@ -674,10 +808,57 @@ final class StudioJourneys: XCTestCase {
         try engineToggle(in: models).click()
         try wait("The Engine is off") { models.staticTexts["The Engine is off"].exists }
         try showModel("FLUX 3 Image Klein")
-        try wait("Stopping the Engine removes the estimates") {
-            models.staticTexts["FLUX 3 Image Klein"].exists &&
-                !self.modelFact("Up to QHD").exists &&
-                !self.modelFact("Up to Large").exists
+        try wait("The last estimate covers every stopped preset") {
+            self.modelFact("Up to Large (1024 × 1024)").exists &&
+                !self.modelFact("Up to 1024 × 1024 on this Mac").exists
+        }
+    }
+
+    func testMemoryWarningsBeforeDownloadAndInTheSizeMenu() throws {
+        try launch(scenario: "models-qwen-turbo-memory", connected: true, review: true)
+        let models = modelsPanel
+        let partial = "Up to 1920 × 1280 on this Mac"
+        let none = "Probably needs more memory than this Mac has"
+        let warning = "May need more memory than this Mac has."
+        let bytes = ByteCountFormatter.string(fromByteCount: 15_980_131_745, countStyle: .file)
+        try wait("Missing models show size and memory advice") {
+            let klein = models.buttons["Show FLUX.2 klein"]
+            return klein.exists && klein.label.contains(bytes) && klein.label.contains(partial) &&
+                models.buttons["Show \(self.qwen)"].label.contains(none)
+        }
+        try showModel("FLUX.2 klein")
+        let download = models.buttons["Download FLUX.2 klein"]
+        try wait("The estimate appears above the enabled download") {
+            download.exists && download.isEnabled && self.modelFact(partial).exists &&
+                self.modelFact(partial).frame.maxY <= download.frame.minY
+        }
+        try backToModels()
+        try showModel("FLUX 3 Image Klein")
+        try wait("No fitting preset still allows choosing the model") {
+            self.modelFact(none).exists && !self.modelFact("Up to").exists && models.buttons["Use This Model"].isEnabled
+        }
+        try backToModels()
+        try engineToggle(in: models).click()
+        try wait("The stopped Engine keeps the Z-Image warning") {
+            models.staticTexts["The Engine is off"].exists && self.modelFact("Up to 768 × 768 on this Mac").exists
+        }
+        try dismissPopover(models)
+        replace(prompt, with: "A pear")
+        let size = mainWindow.buttons["Aspect ratio and size"]
+        try wait("The selected size warns without blocking Create") {
+            (size.value as? String)?.contains(warning) == true && self.mainWindow.buttons["Create"].isEnabled
+        }
+        size.click()
+        let large = app.buttons["Large · 1024 × 1024"]
+        let medium = app.buttons["Medium · 768 × 768"]
+        try wait("Only the too-large preset warns") {
+            large.exists && large.value as? String == warning && medium.exists && medium.value as? String != warning
+        }
+        medium.click()
+        try wait("Choosing a fitting preset clears the warning") { !self.app.staticTexts[warning].exists }
+        replace(app.textFields["Width"], with: "1280")
+        try wait("Typed dimensions above the stopped preset range still warn") {
+            self.app.staticTexts[warning].exists && self.mainWindow.buttons["Create"].isEnabled
         }
     }
 
@@ -788,6 +969,7 @@ final class StudioJourneys: XCTestCase {
             settings.staticTexts["Checksum of resut"].exists && settings.staticTexts["Checksum of resutd"].exists &&
             settings.buttons["Copy"].isHittable && settings.disclosureTriangles["Advanced"].isHittable
         }
+        try checkConfirmedCopy("Copy", in: settings) { $0.hasPrefix("Resut Studio ") && $0.contains("Checksum of resutd") }
         try checkSettingsHeight(settings)
     }
 
@@ -1215,11 +1397,11 @@ final class StudioJourneys: XCTestCase {
         if value == "models-leftovers" {
             try Data().write(to: mockData.appending(path: "record-commands"))
         }
-        if ["models-qwen", "models-qwen-turbo-missing", "qwen-ready", "qwen-turbo-ready"].contains(value) {
+        if ["models-qwen", "models-qwen-turbo-missing", "models-qwen-turbo-memory", "qwen-ready", "qwen-turbo-ready"].contains(value) {
             try Data().write(to: mockData.appending(path: "running"))
         }
         if scene == "settings-different" { try Data().write(to: mockData.appending(path: "different-build")) }
-        if ["review-result", "qwen-ready", "qwen-turbo-ready", "qwen-details"].contains(value) {
+        if ["history-preview", "review-result", "qwen-ready", "qwen-turbo-ready", "qwen-details"].contains(value) {
             let photo = try Data(contentsOf: resources.appending(path: "pear-1.jpg"))
             let bitmap = try XCTUnwrap(NSBitmapImageRep(data: photo))
             let png = try XCTUnwrap(bitmap.representation(using: .png, properties: [:]))

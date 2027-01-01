@@ -72,10 +72,16 @@ public final class PromptCounter {
         public static func == (lhs: Self, rhs: Self) -> Bool {
             lhs.engine == rhs.engine && lhs.model == rhs.model && lhs.input == rhs.input
         }
+
+        // A service change refreshes the count, but the same CLI and model can keep showing it.
+        fileprivate func sharesDisplay(with other: Self?) -> Bool {
+            model == other?.model && engine.stamp == other?.engine.stamp
+        }
     }
 
     @ObservationIgnored private var running: Task<PromptCount?, Never>?
-    @ObservationIgnored private var updateID = 0
+    @ObservationIgnored private var latest: Request?
+    @ObservationIgnored private var nextStart: ContinuousClock.Instant?
     @ObservationIgnored var sleep: @MainActor (Duration) async throws -> Void = { try await Task.sleep(for: $0) }
     private var unsupported: ExecutableStamp?
     private var counted: Request?
@@ -91,7 +97,7 @@ public final class PromptCounter {
     }
 
     public func display(for request: Request?) -> PromptCount? {
-        counted?.model == request?.model ? display : nil
+        counted?.sharesDisplay(with: request) == true ? display : nil
     }
 
     public func blocker(for request: Request?) -> String? {
@@ -106,38 +112,57 @@ public final class PromptCounter {
 
     public func update(_ request: Request?) async {
         guard !Task.isCancelled else { return }
-        updateID += 1
-        let id = updateID
-        if counted?.model != request?.model {
+        if request?.sharesDisplay(with: latest) != true {
+            nextStart = nil
             counted = nil
             display = nil
         }
+        latest = request
         guard let request else { return }
-        let answer = await count(request) { updateID == id }
-        guard !Task.isCancelled, updateID == id else { return }
-        counted = answer == nil ? nil : request
-        display = answer
+        // Edits share a deadline measured from the last start, never from the last keystroke.
+        let now = ContinuousClock.now
+        if let nextStart, nextStart > now {
+            do { try await sleep(nextStart - now) } catch { return }
+        }
+        await count(request, forPrompt: true)
     }
 
     public func loadLimit(_ request: Request?) async {
         guard let request, limit(for: request) == nil else { return }
-        _ = await count(request) { limit(for: request) == nil }
+        await count(request, forPrompt: false)
     }
 
-    private func count(_ request: Request, isCurrent: () -> Bool) async -> PromptCount? {
-        for delay in [Duration.milliseconds(300), .seconds(2), .seconds(5)] {
-            do { try await sleep(delay) } catch { return nil }
-            while let running { _ = await running.value }
-            guard !Task.isCancelled, isCurrent(), canCount(request) else { return nil }
-            let answer = await attempt(request)
-            guard !Task.isCancelled, isCurrent(), canCount(request) else { return nil }
-            guard let answer else { continue }
+    private func count(_ request: Request, forPrompt: Bool) async {
+        func needed() -> Bool {
+            !Task.isCancelled && canCount(request) && (forPrompt ? latest == request : limit(for: request) == nil)
+        }
+        for delay in [Duration.zero, .seconds(2), .seconds(5)] {
+            guard needed() else { return }
+            if delay > .zero {
+                do { try await sleep(delay) } catch { return }
+            }
+            while let running {
+                guard needed() else { return }
+                _ = await running.value
+            }
+            guard needed() else { return }
+            if forPrompt { nextStart = .now + .milliseconds(400) }
+            guard let answer = await attempt(request) else {
+                if forPrompt { nextStart = nil }
+                continue
+            }
+            if forPrompt {
+                // SwiftUI cancels the old task on each edit. Its count still belongs to this model.
+                guard request.sharesDisplay(with: latest),
+                      !Task.isCancelled || latest != request else { return }
+                counted = request
+                display = answer
+            } else if Task.isCancelled { return }
             if limitSource != request.engine { limits.removeAll() }
             limitSource = request.engine
             limits[request.model.id] = answer
-            return answer
+            return
         }
-        return nil
     }
 
     // Let a child finish before another starts, even if its caller was cancelled.

@@ -14,7 +14,8 @@
 2. Open **Aspect ratio and size** for presets, custom pixels or the swap
    control. Compatible Engine builds offer **QHD** at 2560 × 1440 and
    1440 × 2560. Once the Engine reports the model’s limits, Studio blocks sizes
-   that exceed them. Its separate memory warning is advisory. At QHD, Z-Image Turbo
+   that exceed them. An orange triangle marks sizes that may need more memory
+   than your Mac has. You can still try them. At QHD, Z-Image Turbo
    may lose detail towards the right edge in landscape or the bottom
    edge in portrait. Open **More options** to set steps, guidance when
    available, and a fixed seed. After a memory refusal, choosing the
@@ -23,11 +24,15 @@
    drawing steps, Studio estimates the time left to draw the image.
    Loading, decoding and saving take additional time. **Cancel** or Command-period requests
    cancellation. Wait for the Engine to confirm that the job stopped.
+   Meanwhile you can look at other images or write your next prompt with **New Image**.
+   The image in progress is at the top of the history. Click it to return.
 4. Save the verified PNG with **Save PNG** or Command-S, drag it to Finder
    or another app, or use **Copy Image** or **Share**. **Details** shows the
    settings and reported performance, with memory in the same decimal units
    as the model panel. **Technical Details** shows where the time and memory went, how the picture was
    calculated and which Engine made it. **Copy All Details** copies every measured value.
+   **Use These Settings** starts a new image with the same prompt, settings and seed. Unless you change something,
+   you get the same picture again. For a variation, turn off **Keep the same seed** in **More options**.
 
 ## What Studio remembers
 
@@ -37,9 +42,9 @@ it is ready and you have yet to edit the prompt. Otherwise, it selects the
 first ready model and keeps your saved choice for the next launch. The
 fallback stays selected while it remains ready.
 
-Studio normally starts at 1024 × 1024 when supported. It remembers size,
-steps, guidance and seed options for each model revision. Switching models
-preserves your prompt. More Options shows the count for models with fixed
+Studio normally starts at 1024 × 1024 when supported. It remembers
+steps and guidance for each model revision. Switching models keeps your prompt,
+your size and, with **Keep the same seed**, your seed. More Options shows the count for models with fixed
 steps.
 
 FLUX.2 klein and Z-Image read roughly the first 350 to 400 English words of a description
@@ -49,10 +54,9 @@ and ignore the rest. With Engine 0.7.1 or later, Studio shows a note when that h
 
 Qwen Turbo uses 8 fixed steps and base uses 40. Both omit guidance. Each side
 must be 256–2560 pixels in multiples of 32, with at most 4,194,304 pixels
-in total. Wide presets include 1280 × 736 and 1920 × 1088. On first
-switching between models with different increments, Studio carries over
-your size and tells you if it changes. A previously saved size takes
-precedence. For custom sizes, review the suggested correction before
+in total. Wide presets include 1280 × 736 and 1920 × 1088. Your
+size stays when you switch models. If the new model can't make it, Studio
+picks the closest one and tells you. For custom sizes, review the suggested correction before
 applying it. A prompt can have about 8,000 tokens, which is roughly 6,000
 English words. The Engine refuses longer ones.
 

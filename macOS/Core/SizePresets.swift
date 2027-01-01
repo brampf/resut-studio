@@ -7,17 +7,21 @@ public struct SizePreset: Identifiable {
     public var id: String { "\(width)x\(height)" }
     public var label: String { "\(name) · \(width) × \(height)" }
 
-    public static let likelyRefusal = "The Engine is likely to refuse this size at its current budget."
+    public static let memoryWarning = "May need more memory than this Mac has."
 
     /// The square describes an area budget, not a limit on the longer side.
     public static func largestFitting(_ model: ModelCapability) -> Self? {
-        guard model.canGenerate, let side = model.bf16AdmissibleMaxSquare,
-              side > 0 else { return nil }
-        // choices already enforces the grid, both axes and any advertised pixel cap.
-        let area = Double(side) * Double(side)
-        return choices(for: model)
-            .filter { Double($0.width) * Double($0.height) <= area }
-            .max { $0.width * $0.height < $1.width * $1.height }
+        memoryEstimate(for: model).largest
+    }
+
+    public static func memoryEstimate(for model: ModelCapability) -> (largest: Self?, warning: String?) {
+        guard model.admissibleMaxSquare != nil else { return (nil, nil) }
+        let offered = choices(for: model)
+        let fitting = offered.filter { !model.exceedsAdmissibleSquare(width: $0.width, height: $0.height) }
+        let largest = fitting.max { $0.width * $0.height < $1.width * $1.height }
+        guard fitting.count < offered.count else { return (largest, nil) }
+        guard let largest else { return (nil, "Probably needs more memory than this Mac has") }
+        return (largest, "Up to \(largest.width) × \(largest.height) on this Mac")
     }
 
     public static func qualityNote(for model: ModelCapability, width: Int, height: Int) -> String? {

@@ -8,23 +8,26 @@ struct StudioCanvas: View {
 
     var body: some View {
         Group {
-            if !studio.showingCreation, let image = studio.image, let output = studio.output {
-                Image(nsImage: image)
-                    .resizable().scaledToFit()
-                    .clipShape(.rect(cornerRadius: 12))
-                    .overlay {
-                        if let filename = studio.outputFilename {
-                            PreviewDrag(image: image, output: output, filename: filename)
-                                .accessibilityHidden(true)
+            if !studio.showingCreation, studio.selectedHistory != nil || studio.image != nil {
+                GeometryReader { area in
+                    let image = studio.image ?? studio.historyPreview
+                    let size = studio.imageSelection.frameSize(in: area.size, imageSize: image?.size ?? .zero)
+                    picture(image)
+                        .frame(width: size.width, height: size.height)
+                        .clipShape(.rect(cornerRadius: 12))
+                        .overlay(alignment: .topTrailing) {
+                            if studio.openingHistory {
+                                HistoryProgress().id(studio.imageSelection.revision)
+                            }
                         }
-                    }
-                    .accessibilityLabel("Generated image")
-                    .help("Drag to save a PNG")
-                    .contextMenu {
-                        Button("Copy Image") { Task { await studio.copyImage() } }
-                        Button("Save PNG…") { Task { await studio.save() } }
-                        StudioShareLink(studio: studio)
-                    }
+                        .overlay(alignment: .bottom) {
+                            historyNotice
+                                .frame(width: min(area.size.width, max(220, size.width - 16), 420))
+                                .padding(.bottom, 8)
+                        }
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                }
+                .transaction { $0.animation = nil }
             } else {
                 ViewThatFits(in: .vertical) {
                     status
@@ -39,31 +42,52 @@ struct StudioCanvas: View {
         .background(.background)
     }
 
+    @ViewBuilder private func picture(_ image: NSImage?) -> some View {
+        if let image {
+            Image(nsImage: image)
+                .resizable().interpolation(.high)
+                .overlay {
+                    if let output = studio.output, let filename = studio.outputFilename {
+                        PreviewDrag(image: image, output: output, filename: filename)
+                            .accessibilityHidden(true)
+                            .help("Drag to save a PNG")
+                    }
+                }
+                .accessibilityLabel(studio.canExport ? "Generated image" : "Image preview")
+                .contextMenu {
+                    if studio.canExport {
+                        Button("Copy Image") { Task { await studio.copyImage() } }
+                        Button("Save PNG…") { Task { await studio.save() } }
+                        StudioShareLink(studio: studio)
+                    }
+                }
+        } else {
+            Rectangle().fill(.quaternary)
+                .overlay { Image(systemName: "photo").font(.largeTitle).foregroundStyle(.secondary) }
+                .accessibilityHidden(true)
+        }
+    }
+
+    @ViewBuilder private var historyNotice: some View {
+        if let entry = studio.selectedHistory, !studio.openingHistory,
+           studio.historyImageState != nil || entry.jobID == nil {
+            VStack(spacing: 6) {
+                Text(studio.historyImageState?.notice ?? "This prompt has no saved image. Create it again.")
+                    .fixedSize(horizontal: false, vertical: true)
+                if studio.historyImageState == .engineStopped {
+                    Button("Open Full Image") { Task { await studio.openFullHistoryImage() } }
+                        .disabled(studio.busy)
+                }
+            }
+            .padding(10)
+            .background(.regularMaterial, in: .rect(cornerRadius: 10))
+        }
+    }
+
     private var status: some View {
         Group {
             if studio.showingCreation {
                 working
-            } else if let selected = studio.selectedHistory {
-                VStack(spacing: 10) {
-                    if let data = selected.preview, let image = NSImage(data: data) {
-                        Image(nsImage: image)
-                            .clipShape(.rect(cornerRadius: 10))
-                            .accessibilityLabel("Image preview")
-                    } else {
-                        Image(systemName: "photo").font(.largeTitle).foregroundStyle(.secondary)
-                            .accessibilityHidden(true)
-                    }
-                    if studio.openingHistory { ProgressView("Opening image…") }
-                    if let state = studio.historyImageState {
-                        Text(state.notice).foregroundStyle(.secondary)
-                        if state == .engineStopped {
-                            Button("Open Full Image") { Task { await studio.openFullHistoryImage() } }
-                                .disabled(studio.busy || studio.openingHistory)
-                        }
-                    } else if selected.jobID == nil {
-                        Text("This prompt has no saved image. Create it again.").foregroundStyle(.secondary)
-                    }
-                }
             } else if studio.needsEngine {
                 VStack(spacing: 8) {
                     StudioEye(progress: 0, compact: compact)
@@ -133,15 +157,9 @@ struct StudioCanvas: View {
         }
     }
 
-    private var fraction: Double? {
-        guard !studio.cancelling, let progress = studio.progress, let count = progress.completed,
-              let total = progress.total, total > 0 else { return nil }
-        return Double(count) / Double(total)
-    }
-
     private var working: some View {
         VStack(spacing: 8) {
-            StudioEye(progress: fraction ?? 0, compact: compact)
+            StudioEye(progress: studio.drawing?.fraction ?? 0, compact: compact)
             Text(studio.stageLabel).font(.title2.weight(.semibold))
             if studio.cancelling, studio.jobState?.isTerminal != true {
                 Text("Waiting for the Engine to stop the job.").foregroundStyle(.secondary)
@@ -154,8 +172,8 @@ struct StudioCanvas: View {
                         .monospacedDigit().foregroundStyle(.secondary)
                 }
             }
-            if let fraction, let label = studio.stepLabel {
-                ProgressView(value: fraction) { Text(label).font(.caption).monospacedDigit() }
+            if let drawing = studio.drawing {
+                ProgressView(value: drawing.fraction) { Text(drawing.stepLabel).font(.caption).monospacedDigit() }
                     .frame(width: 210)
                 if let remaining = studio.remainingTime {
                     Text(remaining).font(.callout).foregroundStyle(.secondary)
@@ -165,6 +183,25 @@ struct StudioCanvas: View {
             } else {
                 ProgressView().controlSize(.small).accessibilityLabel("Image progress")
             }
+        }
+    }
+}
+
+private struct HistoryProgress: View {
+    @State private var visible = false
+
+    var body: some View {
+        ZStack {
+            if visible {
+                ProgressView().controlSize(.small)
+                    .accessibilityLabel("Image progress")
+                    .padding(8).background(.regularMaterial, in: .circle)
+                    .padding(8)
+            }
+        }
+        .task {
+            try? await Task.sleep(for: .seconds(1))
+            if !Task.isCancelled { visible = true }
         }
     }
 }

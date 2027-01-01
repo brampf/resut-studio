@@ -10,7 +10,8 @@ private struct MockCLI {
     private let root: URL
     private let scenario: String
     private let files = FileManager.default
-    private let job = "job-fixture"
+    private var hasPreviousJob: Bool { scenario == "qwen-turbo-history" && exists("previous-job") }
+    private var job: String { hasPreviousJob ? "job-current" : "job-fixture" }
     private let klein = "black-forest-labs/FLUX.2-klein-4B"
     private let kleinRevision = "e7b7dc27f91deacad38e78976d1f2b499d76a294"
     private let zImage = "Tongyi-MAI/Z-Image-Turbo"
@@ -25,7 +26,12 @@ private struct MockCLI {
     private let turbo = "Qwen/Qwen-Image-2.1-Turbo"
     private let turboRevision = "fc13ba1986fcb905854dc8de2f52eee395f49b5b"
     private var qwenScene: Bool { scenario.hasPrefix("qwen-") || scenario.hasPrefix("models-qwen") }
+    private var memoryScene: Bool { scenario == "models-qwen-turbo-memory" }
     private var pins: [(String, String)] {
+        if memoryScene {
+            return [(klein, kleinRevision), (zImage, zRevision), (flux, fluxRevision),
+                    (turbo, turboRevision), (qwen, qwenRevision)]
+        }
         if scenario == "models-qwen-turbo-panel" {
             return [(klein, kleinRevision), (turbo, turboRevision), (zImage, zRevision),
                     (flux, fluxRevision), (qwen, qwenRevision)]
@@ -44,10 +50,11 @@ private struct MockCLI {
 
     private func skipSnapshot(_ model: String) -> Bool {
         switch model {
+        case klein: memoryScene
         case turbo:
             ["qwen-turbo-base-only", "qwen-turbo-neither", "models-qwen-turbo-missing", "models-qwen-turbo-link"].contains(scenario)
         case qwen:
-            ["models-qwen-turbo-panel", "qwen-turbo-only", "qwen-turbo-neither", "models-qwen-missing", "models-qwen-incomplete", "models-qwen-link"].contains(scenario)
+            memoryScene || ["models-qwen-turbo-panel", "qwen-turbo-only", "qwen-turbo-neither", "models-qwen-missing", "models-qwen-incomplete", "models-qwen-link"].contains(scenario)
         default: false
         }
     }
@@ -61,7 +68,7 @@ private struct MockCLI {
         self.root = root
         scenario = try String(contentsOf: root.appending(path: "scenario"), encoding: .utf8)
             .trimmingCharacters(in: .whitespacesAndNewlines)
-        png = (["review-result", "qwen-details", "long-prompt", "flux3-result", "qwen-ready", "qwen-turbo-ready"].contains(scenario) ? try? Data(contentsOf: root.appending(path: "review.png")) : nil)
+        png = (["history-preview", "review-result", "qwen-details", "long-prompt", "flux3-result", "qwen-ready", "qwen-turbo-ready", "qwen-turbo-history"].contains(scenario) ? try? Data(contentsOf: root.appending(path: "review.png")) : nil)
             ?? Data(base64Encoded: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGPwmG4PAAJJAR+AOmYmAAAAAElFTkSuQmCC")!
     }
 
@@ -138,12 +145,16 @@ private struct MockCLI {
         let name = arguments[3]
         let input = FileHandle.standardInput.readDataToEndOfFile()
         if scenario == "prompt-missing" { return try failure("not_found") }
-        if scenario == "prompt-slow" {
+        if scenario == "prompt-invalid" { return try failure("invalid_input", field: "/prompt") }
+        if scenario == "prompt-slow" || scenario == "prompt-typing" {
             let marker = state("counting")
             let descriptor = open(marker.path, O_WRONLY | O_CREAT | O_EXCL, 0o600)
-            guard descriptor >= 0 else { return 5 }
+            guard descriptor >= 0 else {
+                try Data().write(to: state("overlap"))
+                return 5
+            }
             close(descriptor)
-            usleep(650_000)
+            usleep(scenario == "prompt-typing" ? 200_000 : 650_000)
             try files.removeItem(at: marker)
         }
         let refused = name == flux || isQwen(name)
@@ -235,6 +246,11 @@ private struct MockCLI {
             let store = try privateStore(target)
             if !files.fileExists(atPath: store.appending(path: "partial").path) {
                 var file = try require((plan["files"] as? [Object])?.first)
+                if memoryScene, target == klein {
+                    file["size_bytes"] = 15_980_131_745
+                    plan["original_bytes_needed"] = file["size_bytes"]
+                    plan["free_bytes"] = 100_000_000_000
+                }
                 file["staged_bytes"] = 0
                 file["transfer_bytes"] = file["size_bytes"]
                 plan["files"] = [file]
@@ -382,7 +398,7 @@ private struct MockCLI {
             try files.removeItem(at: asset(klein, kleinRevision))
         }
         let rows = try pins.map { try storeModel($0.0, $0.1) }
-        if scenario == "models-qwen-turbo-panel" { return rows }
+        if scenario == "models-qwen-turbo-panel" || memoryScene { return rows }
         return scenario == "models-terms" || scenario.hasPrefix("models-qwen") ? Array(rows.reversed()) : rows
     }
 
@@ -541,7 +557,11 @@ private struct MockCLI {
             guard exists("active") else { return try failure("not_found") }
             try Data().write(to: state("cancelled"), options: .atomic)
             try emit(reply(kind: "job", values: ["job": snapshot(state: "cancelling")]))
+        case ["job", "status", "job-fixture", "--json"] where hasPreviousJob:
+            let previous = try JSONSerialization.jsonObject(with: Data(contentsOf: state("previous-job")))
+            try emit(reply(kind: "job", values: ["job": previous]))
         case ["job", "status", job, "--json"]:
+            if scenario == "history-preview" { sleep(6) }
             if scenario == "pruned" { return try failure("not_found") }
             let jobState: String
             if scenario == "interrupted" {
@@ -618,6 +638,10 @@ private struct MockCLI {
             try FileHandle.standardOutput.write(contentsOf: Data("{\"event_revision\":".utf8))
             return 5
         }
+        if scenario == "qwen-turbo-history", attempts == 1 {
+            let previous = try snapshot(state: "succeeded")
+            try JSONSerialization.data(withJSONObject: previous).write(to: state("previous-job"), options: .atomic)
+        }
         try data.write(to: state("request"))
         if exists("cancelled") { try files.removeItem(at: state("cancelled")) }
 
@@ -676,7 +700,7 @@ private struct MockCLI {
                 while !exists("cancelled"), ContinuousClock.now < deadline { usleep(10_000) }
                 guard exists("cancelled") else { return 5 }
             } else if step < total {
-                switch scenario {
+                switch hasPreviousJob ? "qwen-turbo-slow" : scenario {
                 // Show the first estimate immediately, then keep the slow job cancellable.
                 case "qwen-slow" where step < 2, "qwen-turbo-slow" where step < 2: break
                 case "qwen-slow", "qwen-turbo-slow", "flux3-slow":
@@ -775,6 +799,7 @@ private struct MockCLI {
         case "version": "0.2.0"
         case "engine-06": "0.6.0"
         case "engine-07", "models-qwen-turbo-panel": "0.7.0"
+        case _ where memoryScene: "0.7.1"
         // Preserve the reported identity of the two historical CLI captures.
         case "qwen-cancel-replay", "models-switch-replay": "0.3.0"
         case "models-leftovers": "0.5.0"
@@ -840,6 +865,9 @@ private struct MockCLI {
                     }
                 }
                 model["admissible_max_square"] = versions.first { $0["admissible_max_square"] != nil }?["admissible_max_square"]
+                if memoryScene, let name = row["model"] as? String {
+                    model["admissible_max_square"] = [klein: 1760, zImage: 864][name] ?? 0
+                }
                 model["installed_precisions"] = versions
                 model["profiles"] = Array(Set(versions.compactMap { $0["profile"] as? String })).sorted()
                 model["precision"] = versions.compactMap { $0["precision"] as? String }
@@ -990,7 +1018,9 @@ private struct MockCLI {
     }
 
     private func fixture(_ name: String, _ label: String) throws -> Object {
-        try object(row(name, label)["instance"])
+        var value = try object(row(name, label)["instance"])
+        if hasPreviousJob, value["job_id"] != nil { value["job_id"] = job }
+        return value
     }
 
     private func row(_ name: String, _ label: String) throws -> Object {

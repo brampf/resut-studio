@@ -12,10 +12,12 @@ else stays out of the way until it is needed.
    One toolbar spans the canvas and inspector, with its buttons at the right. The inspector starts below it.
    The sidebar keeps the full height.
 2. **One prompt field.** It floats below the image, with model, size and more options. Return or Command-Return creates.
-   **Create** is the only tinted button and becomes **Cancel** while working.
-   The token count beside **Create** warns when the model will ignore the end or refuse the description.
+   **Create** is the only tinted button. It becomes **Cancel** only while the image in progress is selected.
+   With any other image, **Create** is disabled until the current one is finished.
+   The token count beside **Create** follows the typing and warns when the model will ignore the end or refuse the description.
 3. **The Engine stays in the background.** Creating an image starts it when needed.
 4. **History restores the prompt** and, when the same model revision is ready, compatible settings. New Image clears the canvas.
+   An image opens at its final size and position. The stored preview fills the frame until the full image replaces it.
 5. **Problems offer the way out.** A message sits above the prompt field with one action, such as a smaller size.
 6. **The eye.** A closed papercut eyelid, after the app icon. In the empty canvas it opens with the progress of a job.
    In the toolbar it shows whether the Engine is on. Text always says the same.
@@ -26,8 +28,10 @@ The eye in the toolbar and **Engine and Models** in the Engine menu open the sam
 If Studio can’t use the chosen Engine, **Choose Engine…** opens Settings.
 
 - **Engine switch** with its state: on, off, starting, a download with progress, or a problem.
-- **One line per model** shows the same photo and sparkles icon, the model's name, relative speed and strengths.
+- **One line per model** shows the same photo and sparkles icon, the model's name, size on disk, relative speed and strengths.
   A checkmark marks the model in use. Research-only models say so.
+- **Memory warning** in the list and on the model page if this Mac may not have enough memory for every size,
+  such as **Up to 1920 × 1280 on this Mac**. It also appears before a download and never blocks anything.
 - **A page per model** shows the user's latest image made with that model, captioned **Your latest image**.
   Without a picture, the same icon sits beside the name. Back stays at the top left and returns to the same line.
   The page lists the largest fitting size when known, description length, terms with a link, files and one main action
@@ -61,16 +65,24 @@ For checks, conversion and removal, a small spinner takes their place.
 - The popover offers familiar ratios and sizes up to QHD, each moved to the model's grid. It always shows real pixels, such as 1920 × 1088.
 - While the Engine is stopped, all models except Qwen have a preset limit of 1024 pixels per side. For those models, the form accepts
   any positive multiple of 16 on each side without checking size or total pixels.
-- Once the Engine reports its limits, exceeding them blocks **Create**. A memory warning alone does not.
+- Once the Engine reports its limits, exceeding them blocks **Create**.
+- Sizes that may need more memory than the Mac has carry a small orange triangle. They can still be chosen.
 - Typed values stay editable. Studio offers a correction and never changes them silently.
 - A fixed number of steps is shown as a value, such as **8 (fixed)**. Guidance appears only if the model supports it.
-- Changing the model keeps the prompt. Each model remembers its settings. The last chosen model is restored at launch.
+- Changing the model keeps the prompt, the size and a kept seed. Studio fits the size only if the new model can't make it,
+  and says so. Steps and guidance stay with each model. The last chosen model is restored at launch.
 
 ## While drawing
 
 - Stage in plain words (**Loading model…**, **Reading prompt…**, **Finishing image…**), elapsed time and Cancel.
 - During drawing, completed steps and an estimate such as **About 19 min left**, after two measured steps.
-- The same information stays visible while the user looks at history. Cancelling shows **Cancelling…** until the Engine confirms.
+- The image in progress is the first row of the history, with a ring and **Step 3 of 8**. Selecting it returns to this view.
+  Nothing about it appears beside other images. If it fails meanwhile, a message says so.
+- Cancelling shows **Cancelling…** until the Engine confirms.
+
+## Details
+
+**Use These Settings** starts a new image with the same prompt, settings and seed. Copy buttons confirm with **Copied**.
 
 **Technical Details** starts closed and remembers its state until Studio quits. It groups time, memory, calculation, origin and notes.
 Drawing shows the total and the median time per step. **Copy All Details** includes the prompt and all measurements.

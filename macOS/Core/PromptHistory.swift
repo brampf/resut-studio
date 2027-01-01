@@ -19,8 +19,8 @@ public struct PromptHistoryEntry: Codable, Identifiable, Sendable {
     public let preview: Data?
 
     public init(request: GenerationRequest, lockSeed: Bool, jobID: String? = nil,
-                completedAt: Date? = nil, preview: Data? = nil) {
-        id = UUID()
+                completedAt: Date? = nil, preview: Data? = nil, id: UUID = UUID()) {
+        self.id = id
         prompt = request.prompt
         modelID = "\(request.model)@\(request.revision)"
         width = request.width
@@ -35,10 +35,11 @@ public struct PromptHistoryEntry: Codable, Identifiable, Sendable {
         self.preview = preview.flatMap { $0.count <= PromptHistory.previewLimit ? $0 : nil }
     }
 
-    public func restoredSettings(in models: [ModelCapability], live: Bool)
+    public func restoredSettings(in models: [ModelCapability], live: Bool, keepSeed: Bool = false)
         -> (model: ModelCapability, settings: ModelSettings, notice: String?, skipped: [String])? {
         guard let model = models.first(where: { $0.id == modelID && $0.canGenerate }) else { return nil }
         var values = ModelSettings(self)
+        if keepSeed { values.lockSeed = true }
         let notice: String?
         if let precision, precision != "bf16" {
             values.lockSeed = true
@@ -53,7 +54,65 @@ public struct PromptHistoryEntry: Codable, Identifiable, Sendable {
     public var modelName: String {
         CatalogModel.displayName(of: modelID.split(separator: "@", maxSplits: 1).first.map(String.init) ?? modelID)
     }
+}
 
+/// Display pixels only. File access always requires a fresh verified export.
+public struct HistoryImageCache<Bitmap> {
+    private var recent: [(job: String, entry: UUID, image: Bitmap)] = []
+
+    public init() {}
+
+    public mutating func image(for entry: PromptHistoryEntry) -> Bitmap? {
+        guard let index = recent.firstIndex(where: { $0.job == entry.jobID && $0.entry == entry.id }) else { return nil }
+        let hit = recent.remove(at: index)
+        recent.append(hit)
+        return hit.image
+    }
+
+    public mutating func insert(_ image: Bitmap, for entry: PromptHistoryEntry) {
+        guard let job = entry.jobID else { return }
+        recent.removeAll { $0.job == job }
+        recent.append((job, entry.id, image))
+        if recent.count > 6 { recent.removeFirst() }
+    }
+
+    public mutating func retain(_ history: [PromptHistoryEntry]) {
+        recent.removeAll { item in !history.contains { $0.id == item.entry } }
+    }
+}
+
+public struct HistorySection {
+    public enum Row: Identifiable {
+        case running(ImageSelection.RunningImage)
+        case saved(PromptHistoryEntry)
+
+        public var id: UUID {
+            switch self {
+            case .running(let image): image.id
+            case .saved(let entry): entry.id
+            }
+        }
+    }
+
+    public let day: Date?
+    public let rows: [Row]
+
+    public static func groups(_ history: [PromptHistoryEntry], running: ImageSelection.RunningImage?,
+                              query: String, today: Date = Date()) -> [Self] {
+        let calendar = Calendar.current
+        let hits = history.filter {
+            query.isEmpty || $0.prompt.localizedStandardContains(query) || $0.modelName.localizedStandardContains(query)
+        }
+        var byDay = Dictionary(grouping: hits) {
+            $0.completedAt.map { calendar.startOfDay(for: $0) }
+        }.mapValues { $0.map(Row.saved) }
+        if let running {
+            byDay[calendar.startOfDay(for: today), default: []].insert(.running(running), at: 0)
+        }
+        var groups = byDay.keys.compactMap { $0 }.sorted(by: >).map { Self(day: $0, rows: byDay[$0] ?? []) }
+        if let earlier = byDay[nil] { groups.append(Self(day: nil, rows: earlier)) }
+        return groups
+    }
 }
 
 public struct PromptHistory {

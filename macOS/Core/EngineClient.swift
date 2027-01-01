@@ -625,9 +625,9 @@ public struct EngineClient: Sendable {
         let arguments = ["prompt", "count", "--model", model.model, "--revision", model.revision, "--json"]
         let (bytes, exit) = try await collect(arguments, input: input, limit: 1_048_576, timeout: 10)
         if (exit == 2 || exit == EX_USAGE) && bytes.isEmpty { return nil }
-        // With fixed arguments and UTF-8 input, invalid_input means the command is unknown.
+        // A rejected prompt or model does not mean the command is missing.
         if exit == 2, let error = try? Wire.decode(StructuredError.self, from: bytes),
-           error.code == .invalidInput { return nil }
+           error.code == .invalidInput, error.message.hasPrefix("unknown or malformed command") { return nil }
         guard exit == 0 else { throw EngineFailure.unavailable("Prompt count failed.") }
         let count = try Wire.decode(PromptCount.self, from: bytes)
         guard count.model == model.model, count.revision == model.revision else {

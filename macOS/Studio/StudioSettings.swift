@@ -103,7 +103,7 @@ struct StudioSettings: View {
             if let caption = details.caption {
                 Text(caption).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
-            Button("Copy") { studio.copy(details.copyText(studio: Bundle.main.infoDictionary ?? [:])) }
+            CopyButton(title: "Copy") { studio.copy(details.copyText(studio: Bundle.main.infoDictionary ?? [:])) }
                 .frame(maxWidth: .infinity, alignment: .trailing)
         }
         .font(.callout)

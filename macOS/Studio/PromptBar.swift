@@ -6,18 +6,27 @@ struct PromptBar: View {
     @Bindable var studio: StudioModel
     @Environment(\.openSettings) private var openSettings
     @FocusState private var focused: Bool
+    @State private var selection: TextSelection?
     @ScaledMetric(relativeTo: .caption) private var compactCountWidth = 100
 
     var body: some View {
         VStack(spacing: 8) {
             notice
             VStack(alignment: .leading, spacing: 9) {
-                TextField("Describe an image", text: $studio.prompt, axis: .vertical)
+                TextField("Describe an image", text: $studio.prompt, selection: $selection, axis: .vertical)
                     .textFieldStyle(.plain)
                     .font(.body)
                     .lineLimit(2...5)
                     .focused($focused)
                     .defaultFocus($focused, true)
+                    .onChange(of: studio.focusPrompt, initial: true) {
+                        if studio.focusPrompt { focused = true }
+                    }
+                    .onChange(of: focused && studio.focusPrompt, initial: true) {
+                        guard focused && studio.focusPrompt else { return }
+                        selection = TextSelection(insertionPoint: studio.prompt.endIndex)
+                        studio.focusPrompt = false
+                    }
                     .accessibilityLabel("Prompt")
                     .background {
                         PromptReturnKey(active: focused) {
@@ -31,23 +40,14 @@ struct PromptBar: View {
                         terms
                     }
                 }
-                if studio.generating, !studio.showingCreation, let start = studio.startedAt {
-                    TimelineView(.periodic(from: .now, by: 1)) { _ in
-                        Text([studio.stageLabel, studio.stepLabel, "Elapsed \(studioDuration(start.duration(to: .now)))", studio.remainingTime]
-                            .compactMap { $0 }.joined(separator: " · "))
-                            .font(.caption).monospacedDigit().foregroundStyle(.secondary)
-                            .help(studio.remainingTime == nil ? "" : StepEstimate.hint)
-                            .accessibilityHint(studio.remainingTime == nil ? "" : StepEstimate.hint)
-                    }
-                }
                 if let notice = studio.sizeNotice {
                     Text(notice).font(.callout)
                 }
                 if let notice = studio.modelNotice {
                     Text(notice).font(.callout.weight(.medium))
                 }
-                if studio.models.inventoryCheck == .checking &&
-                    (studio.showingCreation || studio.image != nil || studio.selectedHistory != nil) {
+                if !studio.generating, studio.models.inventoryCheck == .checking,
+                   studio.image != nil || studio.selectedHistory != nil {
                     HStack {
                         ModelProgress()
                         Text("Checking your models…")
@@ -113,15 +113,17 @@ struct PromptBar: View {
                         }
                     }
                 }
-            if studio.generating {
+            if studio.showingCreation {
                 Button(studio.cancelling ? "Cancelling…" : "Cancel") { Task { await studio.cancel() } }
                     .disabled(!studio.canCancel)
             } else {
+                let hint = studio.generating ? "Wait until the current image is finished." : "Create Image (Return or Command-Return)"
                 Button("Create") { Task { await studio.generate() } }
                     .buttonStyle(.glassProminent)
                     .controlSize(.regular)
                     .disabled(!studio.canCreate)
-                    .help("Create Image (Return or Command-Return)")
+                    .help(hint)
+                    .accessibilityHint(hint)
             }
         }
         .controlSize(.small)
@@ -142,7 +144,7 @@ struct PromptBar: View {
 
     @ViewBuilder
     private var notice: some View {
-        let validation = studio.validationMessage
+        let validation = studio.backgroundFailure ? nil : studio.validationMessage
         let issue = validation ?? studio.error ?? studio.historyRestoreNotice ?? studio.historyError
         let note = issue == nil ? studio.imageSelection.promptNotice : nil
         if let issue = issue ?? note {
@@ -168,7 +170,7 @@ struct PromptBar: View {
                 } else if validation == nil, case .engineSettings = studio.issueAction {
                     Button("Choose Engine…") { openSettings() }
                 } else if validation == nil, case .smallerImage(let width, let height) = studio.issueAction,
-                          studio.imageSelection.historyID == nil, let smaller = smallerSize(width, height) {
+                          !studio.backgroundFailure, studio.imageSelection.historyID == nil, let smaller = smallerSize(width, height) {
                     Button {
                         apply(smaller)
                         studio.clearError()
@@ -186,9 +188,8 @@ struct PromptBar: View {
     private var presets: [SizePreset] { studio.selectedModel.map(SizePreset.choices) ?? [] }
     private var preset: SizePreset? { presets.first { $0.width == Int(studio.settings.width) && $0.height == Int(studio.settings.height) } }
     private var tooLarge: Bool {
-        guard let model = studio.selectedModel, let width = Int(studio.settings.width), let height = Int(studio.settings.height),
-              model.allowsSize(width: width, height: height) else { return false }
-        return model.exceedsAdmissibleSquare(width: width, height: height)
+        guard let model = studio.selectedModel else { return false }
+        return studio.settings.exceedsMemoryEstimate(for: model)
     }
 
     private func smallerSize(_ requestedWidth: String, _ requestedHeight: String) -> SizePreset? {
@@ -244,20 +245,25 @@ struct PromptBar: View {
             $0.width == Int(studio.settings.width) && $0.height == Int(studio.settings.height)
         } : preset
         let title = namedSize.map { "\($0.ratio) · \($0.name)" } ?? "\(studio.settings.width) × \(studio.settings.height)"
+        let exceeds = tooLarge
+        let sizeIcon = Image(systemName: exceeds ? "exclamationmark.triangle.fill" : "rectangle")
+            .foregroundStyle(exceeds ? Color.orange : promptControlColor)
+            .imageScale(exceeds ? .small : .medium)
         return Button {
             studio.promptControls = studio.promptControls == .size ? nil : .size
         } label: {
             ViewThatFits(in: .horizontal) {
-                Label(title, systemImage: tooLarge ? "exclamationmark.triangle" : "rectangle")
+                Label { Text(title) } icon: { sizeIcon }
                     .lineLimit(1).fixedSize()
-                Image(systemName: tooLarge ? "exclamationmark.triangle" : "rectangle")
+                sizeIcon
             }
             .foregroundStyle(promptControlColor)
         }
         .buttonStyle(.borderless)
         .modifier(PromptControlHover())
         .accessibilityLabel("Aspect ratio and size")
-        .accessibilityValue(title)
+        .accessibilityValue(exceeds ? "\(title). \(SizePreset.memoryWarning)" : title)
+        .help(exceeds ? SizePreset.memoryWarning : title)
         .disabled(studio.selectedModel == nil)
         .popover(isPresented: shown(.size), arrowEdge: .top) { sizePanel }
     }
@@ -318,12 +324,19 @@ struct PromptBar: View {
             Text("Size").font(.headline)
             HStack(spacing: 5) {
                 ForEach(presets.filter { $0.ratio == (preset?.ratio ?? suggested?.ratio ?? "1:1") }) { choice in
-                    Button(["Small": "S", "Medium": "M", "Large": "L", "Extra large": "XL"][choice.name] ?? choice.name) {
-                        apply(choice)
+                    let exceeds = studio.selectedModel?.exceedsAdmissibleSquare(width: choice.width, height: choice.height) == true
+                    Button { apply(choice) } label: {
+                        HStack(spacing: 3) {
+                            Text(["Small": "S", "Medium": "M", "Large": "L", "Extra large": "XL"][choice.name] ?? choice.name)
+                            if exceeds {
+                                Image(systemName: "exclamationmark.triangle.fill").font(.caption).foregroundStyle(.orange)
+                            }
+                        }
                     }
                     .modifier(PresetSelection(selected: choice.id == preset?.id))
                     .accessibilityLabel(choice.label)
-                    .help(choice.label)
+                    .accessibilityValue(exceeds ? SizePreset.memoryWarning : "")
+                    .help(exceeds ? SizePreset.memoryWarning : choice.label)
                 }
             }
             HStack {
@@ -353,8 +366,9 @@ struct PromptBar: View {
             if let message = studio.imageAreaValidationMessage {
                 Label(message, systemImage: "exclamationmark.triangle")
                     .font(.caption).foregroundStyle(.secondary)
-            } else if tooLarge {
-                Label("May be too large for the memory available now.", systemImage: "exclamationmark.triangle")
+            }
+            if tooLarge {
+                Label(SizePreset.memoryWarning, systemImage: "exclamationmark.triangle.fill")
                     .font(.caption).foregroundStyle(.orange)
             }
             if let model = studio.selectedModel, let width = Int(studio.settings.width), let height = Int(studio.settings.height),

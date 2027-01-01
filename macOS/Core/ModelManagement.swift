@@ -215,6 +215,14 @@ public struct StoreModel: Codable, Identifiable, Sendable {
     public var id: String { catalog.id }
     public var totalBytes: UInt64 { storeBytes + min(partialBytes ?? 0, UInt64.max - storeBytes) }
 
+    public func displayBytes(plan: ModelDownloadPlan? = nil) -> UInt64? {
+        let used = Self.usedBytes(in: [self])
+        if used > 0 { return used }
+        guard !ready else { return nil }
+        if let plan, plan.catalog == catalog, plan.transferBytes > 0 { return plan.transferBytes }
+        return catalog.snapshotBytes
+    }
+
     public static func usedBytes(in rows: [StoreModel]) -> UInt64 {
         var seen = Set<String>()
         var used: UInt64 = 0
@@ -322,6 +330,7 @@ public struct ModelSelection: Equatable, Sendable {
 
     public struct Startup {
         private var rememberedID: String?
+        private var hasSelectedModel = false
 
         public init(rememberedID: String?) {
             self.rememberedID = rememberedID
@@ -329,6 +338,20 @@ public struct ModelSelection: Equatable, Sendable {
 
         public mutating func cancel() {
             rememberedID = nil
+        }
+
+        public mutating func settings(for model: ModelCapability?, live: Bool, current: ModelSettings,
+                                      preferences: Preferences) -> (settings: ModelSettings, notice: String?)? {
+            guard let model else { return nil }
+            // An inventory gap doesn't start a new editing session.
+            guard hasSelectedModel else {
+                hasSelectedModel = true
+                return preferences.selection(for: model, live: live)
+            }
+            var choice = preferences.selection(for: model, live: live, from: current)
+            choice.settings.lockSeed = current.lockSeed
+            if current.lockSeed { choice.settings.seed = current.seed }
+            return choice
         }
 
         public mutating func resolve(previousID: String?, models: [ModelCapability]) -> ModelSelection {

@@ -16,8 +16,8 @@ because the current ones still show times and the old toolbar.
 
 1. **VoiceOver:** tests check labels, Tab access to the prompt and the visual order of model rows. Check the reading order by ear.
 2. **Editing, reference images and LoRA (S7)** wait for an Engine that offers them.
-3. **Memory preview:** Studio shows the Engine's estimate for square images. The Engine decides
-   when the job is submitted. An exact preview needs an Engine addition.
+3. **Memory preview:** Studio warns with the Engine's estimate for the longest description. The Engine decides
+   when the job is submitted. An exact preview for your own description needs an Engine addition.
 
 ## Milestones
 

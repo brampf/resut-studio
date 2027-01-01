@@ -47,16 +47,115 @@ public struct CreationStatus {
 }
 
 public struct ImageSelection {
-    public private(set) var historyID: UUID?
+    public struct RunningImage: Identifiable {
+        public let id = UUID()
+        public let prompt: String
+        public let modelID: String
+        public let settings: ModelSettings
+
+        public func completed(request: GenerationRequest, jobID: String, at date: Date, preview: Data?) -> PromptHistoryEntry {
+            PromptHistoryEntry(request: request, lockSeed: settings.lockSeed, jobID: jobID,
+                               completedAt: date, preview: preview, id: id)
+        }
+    }
+
+    private enum Target { case newImage, running, history(PromptHistoryEntry) }
+    private var target = Target.newImage
+    public private(set) var running: RunningImage?
     public private(set) var revision = 0
     public private(set) var promptNotice: String?
 
     public init() {}
 
-    public mutating func select(_ id: UUID?, warnings: [String] = []) {
-        historyID = id
+    public var showingCreation: Bool {
+        if case .running = target { return true }
+        return false
+    }
+
+    // Keep the displayed entry even if a background result pushes it past the history limit.
+    public var historyEntry: PromptHistoryEntry? {
+        if case .history(let entry) = target { return entry }
+        return nil
+    }
+    public var historyID: UUID? { historyEntry?.id }
+    public var rowID: UUID? { showingCreation ? running?.id : historyID }
+
+    public func frameSize(in area: CGSize, imageSize: CGSize) -> CGSize {
+        let size = historyEntry.map { CGSize(width: $0.width, height: $0.height) } ?? imageSize
+        guard size.width > 0, size.height > 0, area.width > 0, area.height > 0 else { return .zero }
+        let scale = min(area.width / size.width, area.height / size.height)
+        return CGSize(width: size.width * scale, height: size.height * scale)
+    }
+
+    // A → B → A still invalidates the first request for A.
+    public func acceptsHistoryImage(_ requestRevision: Int) -> Bool {
+        historyID != nil && revision == requestRevision
+    }
+
+    @discardableResult
+    public mutating func begin(prompt: String, modelID: String, settings: ModelSettings) -> RunningImage {
+        let image = RunningImage(prompt: prompt, modelID: modelID, settings: settings)
+        running = image
+        selectRunning()
+        return image
+    }
+
+    public mutating func selectRunning() {
+        guard running != nil else { return }
+        target = .running
+        revision += 1
+        promptNotice = nil
+    }
+
+    public mutating func select(_ entry: PromptHistoryEntry?, warnings: [String] = []) {
+        target = entry.map(Target.history) ?? .newImage
         revision += 1
         promptNotice = warnings.lazy.compactMap(Self.promptWarning).first
+    }
+
+    public mutating func useDisplayedSettings(outputPrompt: String, effective: EffectiveSettings?,
+                                              models: [ModelCapability], live: Bool, current: ModelSettings)
+        -> (prompt: String, model: ModelCapability?, settings: ModelSettings, notice: String?, skipped: [String])? {
+        let entry = historyEntry
+        guard !showingCreation, entry != nil || effective != nil else { return nil }
+        defer { select(nil) }
+        let prompt = entry?.prompt ?? outputPrompt
+        var values = current
+        if let effective, entry?.precision == nil || entry?.precision == "bf16" {
+            values.width = String(effective.width)
+            values.height = String(effective.height)
+            let id = "\(effective.model)@\(effective.revision)"
+            if let model = models.first(where: { $0.id == id && $0.canGenerate }) {
+                values.steps = String(effective.steps)
+                values.guidance = model.guidance == nil ? "" : String(effective.guidance)
+                values.seed = effective.seed
+                values.lockSeed = true
+                let skipped = values.reconcile(with: model, live: live)
+                return (prompt, model, values, nil, skipped)
+            }
+        } else if let entry {
+            if let restored = entry.restoredSettings(in: models, live: live, keepSeed: true) {
+                return (prompt, restored.model, restored.settings, restored.notice, restored.skipped)
+            }
+            values.width = String(entry.width)
+            values.height = String(entry.height)
+        }
+        return (prompt, nil, values, "This model is unavailable.", [])
+    }
+
+    /// Only replace the canvas if the job is selected at delivery time.
+    @discardableResult
+    public mutating func finish(saved: PromptHistoryEntry?, warnings: [String] = []) -> Bool {
+        running = nil
+        guard showingCreation else { return false }
+        select(saved, warnings: warnings)
+        return true
+    }
+
+    public mutating func stop(failure: String?) -> (notice: String?, cancelled: Bool) {
+        let selected = finish(saved: nil)
+        guard let failure else { return (nil, selected) }
+        return (selected ? failure : "The image in progress failed. " + failure, false)
     }
 
     static func promptWarning(_ warning: String) -> String? {
@@ -68,9 +167,19 @@ public struct ImageSelection {
     public mutating func dismissPromptNotice() {
         promptNotice = nil
     }
+}
 
-    public func showsNewImage(createdAt revision: Int) -> Bool {
-        historyID == nil && self.revision == revision
+public struct DrawingProgress {
+    public let fraction: Double
+    public let caption: String
+    public let stepLabel: String
+
+    public init?(_ steps: JobEvent.Progress?) {
+        guard steps?.kind == .steps, let count = steps?.completed, let total = steps?.total,
+              total > 0, (0...total).contains(count) else { return nil }
+        fraction = Double(count) / Double(total)
+        caption = "Step \(count) of \(total)"
+        stepLabel = "\(count) of \(total) steps complete"
     }
 }
 

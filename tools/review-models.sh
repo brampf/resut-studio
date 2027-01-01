@@ -6,6 +6,7 @@ scene=${1:?Supply a review scene from docs/testing.md or the list below}
 appearance=${2:-light}
 frame=${3:-default}
 case "$scene" in
+  memory-list|memory-page|memory-sizes|\
   models-qwen|models-qwen-stopped|models-qwen-missing|models-qwen-incomplete|models-qwen-link|\
   qwen-size|qwen-invalid|qwen-options|qwen-picker|qwen-slow|qwen-details|flux-details|\
   models-qwen-turbo|models-qwen-turbo-stopped|models-qwen-turbo-missing|models-qwen-turbo-link|\
@@ -15,7 +16,7 @@ case "$scene" in
   models-repair-plan|models-unreadable|models-checking|models-verifying|engine-missing|\
   models-owned|models-mixed|models-packed|models-leftovers|models-plan|models-downloading|\
   models-resume|models-legacy|models-legacy-main|models-loading|models-unloading|models-trash|models-remove|disappearing|flux3-picker|\
-  prompt-count|prompt-ignored|prompt-refused|settings-build|settings-different|\
+  use-settings|history-preview|job-in-history|job-selected|prompt-count|prompt-ignored|prompt-refused|settings-build|settings-different|\
   full-model-picker|history-reduced|long-prompt|panel|panel-off|panel-detail|settings|panel-attention) ;;
   *) echo "Unknown review scene" >&2; exit 2 ;;
 esac
@@ -37,14 +38,21 @@ if [ "$scene" != engine-missing ]; then
   : > "$profile/mock-engine/mlx.metallib"
 fi
 case "$scene" in
-  prompt-*) printf '%s\n' models-cache > "$profile/data/scenario" ;;
-  panel*|settings*)
-    if [ "$scene" = settings-different ]; then : > "$profile/data/different-build"; fi
-    printf '%s\n' models-qwen-turbo-panel > "$profile/data/scenario"
+  memory-*|panel*|settings*)
     for component in Metal Models Engine Contracts; do
       mkdir -p "$profile/mock-engine/Resut_Resut$component.bundle"
     done
     if [ "$scene" != panel-off ]; then : > "$profile/data/running"; fi
+    ;;
+esac
+case "$scene" in
+  use-settings) printf '%s\n' review-result > "$profile/data/scenario" ;;
+  job-in-history|job-selected) printf '%s\n' qwen-turbo-history > "$profile/data/scenario" ;;
+  prompt-*) printf '%s\n' models-cache > "$profile/data/scenario" ;;
+  memory-*) printf '%s\n' models-qwen-turbo-memory > "$profile/data/scenario" ;;
+  panel*|settings*)
+    if [ "$scene" = settings-different ]; then : > "$profile/data/different-build"; fi
+    printf '%s\n' models-qwen-turbo-panel > "$profile/data/scenario"
     sips -Z 384 design/ui/samples/fox-2.jpg --out "$profile/preview.jpg" >/dev/null
     cat > "$profile/prompt-history.json" <<JSON
 {
@@ -65,7 +73,7 @@ JSON
   qwen-history|qwen-turbo-result) printf '%s\n' qwen-turbo-ready > "$profile/data/scenario" ;;
   *) printf '%s\n' "$scene" > "$profile/data/scenario" ;;
 esac
-case "$scene" in long-prompt|qwen-turbo-result|qwen-details|flux-details)
+case "$scene" in use-settings|history-preview|job-in-history|job-selected|long-prompt|qwen-turbo-result|qwen-details|flux-details)
   sips -s format png design/ui/samples/fox-2.jpg --out "$profile/data/review.png" >/dev/null ;;
 esac
 if [ "$scene" = history-reduced ]; then

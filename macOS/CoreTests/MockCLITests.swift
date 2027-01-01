@@ -50,6 +50,87 @@ final class MockCLITests: XCTestCase {
     }
 
     @MainActor
+    func testPromptCountKeepsUpWithFiveSecondsOfContinuousTyping() async throws {
+        let harness = try Harness("prompt-typing")
+        defer { harness.remove() }
+        _ = try await harness.client.version()
+        try Data().write(to: harness.data.appending(path: "record-commands"))
+        let counter = PromptCounter()
+        var delays: [Duration] = []
+        counter.sleep = { delay in
+            delays.append(delay)
+            try await Task.sleep(for: delay)
+        }
+        var task: Task<Void, Never>?
+        var updates = Set<Int>()
+        let model = legacyModels[0]
+        let deadline = ContinuousClock.now + .seconds(5)
+        var words = 0
+        while ContinuousClock.now < deadline {
+            words += 1
+            let request = PromptCounter.Request(client: harness.client, service: nil, model: model,
+                                                prompt: String(repeating: "rain ", count: words))
+            task?.cancel()
+            task = Task { await counter.update(request) }
+            try await Task.sleep(for: .milliseconds(50))
+            if words == 1 { XCTAssertTrue(delays.isEmpty) }
+            if let count = counter.display(for: request) {
+                updates.insert(count.tokens)
+            } else {
+                XCTAssertTrue(updates.isEmpty)
+            }
+        }
+        XCTAssertGreaterThanOrEqual(updates.count, 8)
+        await task?.value
+        XCTAssertEqual(counter.display?.tokens, words)
+        XCTAssertLessThanOrEqual(try harness.promptCalls(), 14)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: harness.data.appending(path: "overlap").path))
+    }
+
+    @MainActor
+    func testPromptCountDuringGenerationOnlyRunsPromptCount() async throws {
+        let harness = try Harness("cancel")
+        defer { harness.remove() }
+        let request = try await harness.startedRequest()
+        let model = CatalogModel(model: request.model, revision: request.revision)
+        let counter = PromptCounter()
+        let result = try await harness.client.generate(request) { event in
+            guard event.event.drawingSteps?.completed == 1 else { return }
+            let status = try await harness.client.status()
+            XCTAssertEqual(status.activeJob, event.jobId)
+            try Data().write(to: harness.data.appending(path: "record-commands"))
+            await counter.update(.init(client: harness.client, service: status.engine, model: model, prompt: "next image"))
+            let log = try String(contentsOf: harness.data.appending(path: "commands"), encoding: .utf8)
+            XCTAssertEqual(log, "prompt count --model \(model.model) --revision \(model.revision) --json\n")
+            let after = try await harness.client.status()
+            XCTAssertEqual(after.activeJob, event.jobId)
+            _ = try await harness.client.cancel(event.jobId)
+        }
+        XCTAssertEqual(result.outcome.state, .cancelled)
+        XCTAssertEqual(counter.display?.tokens, 2)
+    }
+
+    @MainActor
+    func testPromptCountSurvivesServiceChangesAndFailedRefresh() async throws {
+        let harness = try Harness()
+        defer { harness.remove() }
+        let counter = PromptCounter()
+        counter.sleep = { _ in }
+        let model = legacyModels[0]
+        let stopped = PromptCounter.Request(client: harness.client, service: nil, model: model, prompt: "one")
+        await counter.update(stopped)
+        let service = try await harness.client.start().engine
+        let running = PromptCounter.Request(client: harness.client, service: service, model: model, prompt: "one")
+        XCTAssertEqual(counter.display(for: running)?.tokens, 1)
+        try harness.scenario("prompt-missing")
+        await counter.update(running)
+        XCTAssertEqual(counter.display(for: running)?.tokens, 1)
+        try harness.scenario("default")
+        await counter.update(.init(client: harness.client, service: service, model: model, prompt: "two words"))
+        XCTAssertEqual(counter.display(for: stopped)?.tokens, 2)
+    }
+
+    @MainActor
     func testPromptCountRetriesOnceAndKeepsThePreviousCountUntilAnswered() async throws {
         let harness = try Harness()
         defer { harness.remove() }
@@ -65,7 +146,7 @@ final class MockCLITests: XCTestCase {
             if delay == .seconds(2) { try harness.scenario("default") }
         }
         await counter.update(.init(client: harness.client, service: nil, model: model, prompt: "two words"))
-        XCTAssertEqual(delays, [.milliseconds(300), .seconds(2)])
+        XCTAssertEqual(delays.filter { $0 >= .seconds(1) }, [.seconds(2)])
         XCTAssertEqual(try harness.promptCalls(), 2)
         XCTAssertEqual(counter.display?.tokens, 2)
     }
@@ -80,10 +161,28 @@ final class MockCLITests: XCTestCase {
         counter.sleep = { delays.append($0) }
         let request = PromptCounter.Request(client: harness.client, service: nil, model: legacyModels[0], prompt: "one")
         await counter.update(request)
-        XCTAssertEqual(delays, [.milliseconds(300), .seconds(2), .seconds(5)])
+        XCTAssertEqual(delays, [.seconds(2), .seconds(5)])
         XCTAssertEqual(try harness.promptCalls(), 3)
         XCTAssertNil(counter.display)
         XCTAssertTrue(counter.canCount(request))
+    }
+
+    @MainActor
+    func testEditingDuringPromptRetryCountsNewTextImmediately() async throws {
+        let harness = try Harness("prompt-missing")
+        defer { harness.remove() }
+        try Data().write(to: harness.data.appending(path: "record-commands"))
+        let counter = PromptCounter()
+        let model = legacyModels[0]
+        counter.sleep = { [weak counter] delay in
+            XCTAssertEqual(delay, .seconds(2))
+            try harness.scenario("default")
+            counter?.sleep = { _ in XCTFail("New text should not wait for a retry") }
+            await counter?.update(.init(client: harness.client, service: nil, model: model, prompt: "two words"))
+        }
+        await counter.update(.init(client: harness.client, service: nil, model: model, prompt: "one"))
+        XCTAssertEqual(try harness.promptCalls(), 2)
+        XCTAssertEqual(counter.display?.tokens, 2)
     }
 
     @MainActor
@@ -98,12 +197,15 @@ final class MockCLITests: XCTestCase {
         let next = PromptCounter.Request(client: harness.client, service: nil, model: legacyModels[1], prompt: "new model")
         counter.sleep = { [weak counter] delay in
             guard delay == .seconds(2), let counter else { return }
-            try harness.scenario("default")
-            counter.sleep = { [weak counter] _ in XCTAssertNil(counter?.display) }
+            counter.sleep = { [weak counter] delay in
+                XCTAssertEqual(delay, .seconds(2))
+                XCTAssertNil(counter?.display)
+                try harness.scenario("default")
+            }
             await counter.update(next)
         }
         await counter.update(.init(client: harness.client, service: nil, model: first, prompt: "edited"))
-        XCTAssertEqual(try harness.promptCalls(), 2)
+        XCTAssertEqual(try harness.promptCalls(), 3)
         XCTAssertEqual(counter.display?.tokens, 2)
         XCTAssertEqual(counter.display?.model, next.model.model)
     }
@@ -131,7 +233,7 @@ final class MockCLITests: XCTestCase {
         defer { old.remove() }
         try Data().write(to: old.data.appending(path: "record-commands"))
         let counter = PromptCounter()
-        counter.sleep = { XCTAssertEqual($0, .milliseconds(300)) }
+        counter.sleep = { _ in XCTFail("An unsupported command should not wait or retry") }
         for text in ["one", "two"] {
             await counter.update(.init(client: old.client, service: nil, model: legacyModels[0], prompt: text))
         }
@@ -168,6 +270,9 @@ final class MockCLITests: XCTestCase {
         try current.scenario("prompt-size")
         await counter.update(request)
         XCTAssertNil(counter.display)
+        try current.scenario("prompt-invalid")
+        await counter.update(request)
+        XCTAssertTrue(counter.canCount(request))
         try current.scenario("default")
         await counter.update(request)
         XCTAssertEqual(counter.display?.tokens, 1)
@@ -288,16 +393,78 @@ final class MockCLITests: XCTestCase {
     func testPanelCatalogHasExactPinsAndOnlyBaseQwenNeedsSetup() async throws {
         let harness = try Harness("models-qwen-turbo-panel")
         defer { harness.remove() }
-        let bin = URL(fileURLWithPath: harness.configuration.cliPath).deletingLastPathComponent()
-        for component in ["Metal", "Models", "Engine", "Contracts"] {
-            try FileManager.default.createDirectory(at: bin.appending(path: "Resut_Resut\(component).bundle"),
-                                                    withIntermediateDirectories: false)
-        }
+        try harness.installBundles()
         let version = try await harness.client.version().engineVersion
         XCTAssertEqual(version, "0.7.0")
         let rows = try await harness.client.modelInventory().rows
         XCTAssertEqual(rows.map(\.catalog.information), [.klein, .qwenTurbo, .zImage, .flux3, .qwen])
         XCTAssertEqual(rows.map(\.availability), [.ready, .ready, .ready, .ready, .missing])
+    }
+
+    func testMemoryEstimatesSurviveStopOnlyForTheSameBuildBudgetAndRevision() async throws {
+        let harness = try Harness("models-qwen-turbo-memory")
+        defer { harness.remove() }
+        try harness.installBundles()
+        let chosen = try await harness.client.version()
+        _ = try await harness.client.start()
+        let inventory = try await harness.client.modelInventory()
+        let live = try XCTUnwrap(inventory.capabilities)
+        XCTAssertEqual(live.engine.engineVersion, "0.7.1")
+        XCTAssertEqual(live.models.map(\.catalog.information), [.klein, .zImage, .flux3, .qwenTurbo, .qwen])
+        XCTAssertEqual(live.models.map(\.admissibleMaxSquare), [1760, 864, 0, 0, 0])
+        XCTAssertEqual(inventory.rows.map(\.ready), [false, true, true, true, false])
+        XCTAssertEqual(inventory.rows.map { $0.displayBytes() },
+                       [15_980_131_745, 32_848_305_533, 20_321_000_992, 32_451_624_677, 33_131_616_761])
+        let plan = try await harness.client.modelDownloadPlan(source: inventory.rows[0].model)
+        XCTAssertEqual(plan.transferBytes, inventory.rows[0].displayBytes())
+        XCTAssertTrue(plan.hasSpace)
+        let none = "Probably needs more memory than this Mac has"
+        XCTAssertEqual(live.models.map { SizePreset.memoryEstimate(for: $0).warning },
+                       ["Up to 1920 × 1280 on this Mac", "Up to 768 × 768 on this Mac", none, none, none])
+        _ = try await harness.client.stop()
+        let stopped = try await harness.client.modelInventory()
+        XCTAssertNil(stopped.capabilities)
+        let defaults = MemoryDefaults()
+        func estimates(_ report: Capabilities? = nil, build: BuildIdentity? = nil,
+                       budget: String? = nil, rows: [StoreModel]? = nil) -> [String: Int] {
+            var configuration = harness.configuration
+            configuration.overrides["RESUT_MEMORY_BUDGET_BYTES"] = budget
+            return Preferences(defaults: defaults).memoryEstimates(for: rows ?? stopped.rows, live: report,
+                                                                  chosen: build ?? chosen, configuration: configuration)
+        }
+        XCTAssertTrue(estimates().isEmpty)
+        let saved = estimates(live)
+        XCTAssertEqual(estimates(), saved)
+        let offline = stopped.rows.map { ModelCapability.whileStopped($0, estimate: saved[$0.id]) }
+        XCTAssertEqual(offline.map(\.admissibleMaxSquare), [1760, 864, 0, 0, 0])
+        XCTAssertEqual(SizePreset.memoryEstimate(for: offline[4]).warning, none)
+        var typed = ModelSettings()
+        typed.width = "2560"
+        typed.height = "1440"
+        XCTAssertTrue(typed.exceedsMemoryEstimate(for: offline[0]))
+        XCTAssertTrue(estimates(budget: "4096").isEmpty)
+        XCTAssertTrue(estimates().isEmpty)
+        XCTAssertEqual(estimates(live), saved)
+        let preferences = Preferences(defaults: defaults)
+        try preferences.save(EngineConfiguration(overrides: ["RESUT_MEMORY_BUDGET_BYTES": "4096"]))
+        try preferences.save(EngineConfiguration())
+        XCTAssertTrue(estimates().isEmpty)
+        XCTAssertEqual(estimates(live), saved)
+        var revised = stopped.rows
+        let row = revised[0]
+        revised[0] = StoreModel(model: row.model, revision: String(repeating: "a", count: 40), state: row.state,
+                                storeBytes: 0, cacheBytes: nil, installedPrecisions: [], originalBytes: nil,
+                                partialBytes: nil, license: nil)
+        XCTAssertNil(revised[0].displayBytes(plan: plan))
+        XCTAssertNil(estimates(rows: revised)[revised[0].id])
+        XCTAssertNil(estimates()[row.id])
+        XCTAssertEqual(estimates().count, 4)
+        try Data().write(to: harness.data.appending(path: "different-build"))
+        let changed = try await harness.client.start().engine
+        XCTAssertNotEqual(changed.gitCommit, chosen.gitCommit)
+        XCTAssertTrue(estimates(build: changed).isEmpty)
+        XCTAssertTrue(estimates().isEmpty)
+        XCTAssertTrue(estimates(live, build: changed).isEmpty)
     }
 
     func testSharedCatalogWorksStoppedAndLiveWithoutAcquisition() async throws {
@@ -312,6 +479,7 @@ final class MockCLITests: XCTestCase {
         XCTAssertTrue(rows.allSatisfy { !$0.canAcquire(repair: .downloadMissing) })
         XCTAssertEqual(rows.map(\.totalBytes), [0, 0, 0])
         XCTAssertEqual(rows.map(\.cacheBytes), [32, 32, 32])
+        XCTAssertEqual(rows.map { $0.displayBytes() }, [32, 32, 32])
         XCTAssertTrue(rows.allSatisfy { $0.bf16?.source == .cache && $0.bf16?.storeBytes == 0 })
         let offline = rows.map(ModelCapability.whileStopped)
         XCTAssertTrue(offline.allSatisfy(\.canGenerate))
@@ -337,7 +505,7 @@ final class MockCLITests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: harness.root.appending(path: "store").path))
     }
 
-    func testModelInformationScenesUseOnlyLivePresetEstimates() async throws {
+    func testModelInformationScenesStartWithoutPresetEstimates() async throws {
         for scene in ["models-info", "models-info-stopped", "models-info-small", "models-info-menu"] {
             let harness = try Harness(scene)
             defer { harness.remove() }
@@ -518,6 +686,111 @@ final class MockCLITests: XCTestCase {
         }
     }
 
+    func testOnlyFirstReadyModelRestoresSizeAcrossInventoryGaps() async throws {
+        let harness = try Harness("qwen-turbo-ready")
+        defer { harness.remove() }
+        let models = try await harness.client.prepareGeneration(GenerationLaunch()).models
+        let flux = try XCTUnwrap(models.first { $0.catalog.information == .klein })
+        let turbo = try XCTUnwrap(models.first { $0.model == CatalogModel.qwenTurbo })
+        let prefs = Preferences(defaults: MemoryDefaults())
+        var saved = ModelSettings()
+        (saved.width, saved.height) = ("1024", "768")
+        prefs.saveSettings(saved, for: flux.id)
+        var startup = ModelSelection.Startup(rememberedID: flux.id)
+        var current = ModelSettings()
+        var id: String?
+        func refresh(_ inventory: [ModelCapability]) {
+            id = startup.resolve(previousID: id, models: inventory).id
+            let model = inventory.first { $0.id == id }
+            let choice = startup.settings(for: model, live: true, current: current, preferences: prefs)
+            XCTAssertNil(choice?.notice)
+            if let choice { current = choice.settings }
+        }
+
+        refresh([])
+        refresh([turbo, flux])
+        XCTAssertEqual(id, flux.id)
+        XCTAssertEqual([current.width, current.height], ["1024", "768"])
+        (current.width, current.height) = ("768", "512")
+        current.lockSeed = true
+        current.seed = "0123456789abcdef"
+        prefs.saveSettings(current, for: flux.id)
+        refresh([])
+        XCTAssertNil(id)
+        refresh([turbo])
+        XCTAssertEqual(id, turbo.id)
+        XCTAssertEqual([current.width, current.height], ["768", "512"])
+        XCTAssertEqual(current.steps, "8")
+        XCTAssertTrue(current.lockSeed)
+        XCTAssertEqual(current.seed, "0123456789abcdef")
+        (current.width, current.height) = ("0896", "608")
+        current.lockSeed = false
+        refresh([selectionModel(revision: "missing", state: "error")])
+        XCTAssertNil(id)
+        refresh([flux])
+        XCTAssertEqual(id, flux.id)
+        XCTAssertEqual([current.width, current.height], ["0896", "608"])
+        XCTAssertFalse(current.lockSeed)
+    }
+
+    func testFallbackPreservesUnfinishedSizeAndFitsOnlyCompleteDimensions() throws {
+        let original = selectionModel(revision: "first")
+        let fallback = selectionModel(revision: "fallback")
+        let prefs = Preferences(defaults: MemoryDefaults())
+        var startup = ModelSelection.Startup(rememberedID: nil)
+        var draft = ModelSettings()
+        func select(_ model: ModelCapability) throws -> String? {
+            let choice = try XCTUnwrap(startup.settings(for: model, live: true, current: draft, preferences: prefs))
+            draft = choice.settings
+            return choice.notice
+        }
+
+        XCTAssertNil(try select(original))
+        (draft.width, draft.height) = ("832", "")
+        draft.lockSeed = true
+        draft.seed = "0123"
+        XCTAssertNil(try select(fallback))
+        XCTAssertEqual(draft.reconcile(with: fallback, live: true, editing: true), [])
+        XCTAssertEqual([draft.width, draft.height], ["832", ""])
+        XCTAssertTrue(draft.lockSeed)
+        XCTAssertEqual(draft.seed, "0123")
+        draft.height = "600"
+        XCTAssertEqual(try select(original), "Adjusted 832 × 600 to 832 × 608 for \(original.name).")
+        XCTAssertEqual([draft.width, draft.height], ["832", "608"])
+    }
+
+    func testSwitchingAllFiveModelsKeepsSizeAndEachModelsOptions() async throws {
+        let harness = try Harness("qwen-turbo-ready")
+        defer { harness.remove() }
+        let models = try await harness.client.prepareGeneration(GenerationLaunch()).models
+        XCTAssertEqual(models.count, 5)
+        let prefs = Preferences(defaults: MemoryDefaults())
+        for (index, model) in models.enumerated() {
+            var saved = ModelSettings()
+            (saved.width, saved.height) = ("1024", "1024")
+            saved.steps = model.steps.map { String($0.min) } ?? ""
+            saved.guidance = model.guidance.map { String($0.min) } ?? ""
+            saved.seed = "000000000000000\(index)"
+            saved.lockSeed = true
+            prefs.saveSettings(saved, for: model.id)
+        }
+        let first = try XCTUnwrap(models.first)
+        var current = prefs.settings(for: first, live: true)
+        XCTAssertEqual([current.width, current.height], ["1024", "1024"])
+        (current.width, current.height) = ("1280", "736")
+        for model in models.dropFirst() + [first] {
+            XCTAssertTrue(model.allowsSize(width: 1280, height: 736))
+            var expected = prefs.settings(for: model, live: true)
+            (expected.width, expected.height) = ("1280", "736")
+            let choice = prefs.selection(for: model, live: true, from: current)
+            XCTAssertEqual(choice.settings, expected, model.name)
+            XCTAssertNil(choice.notice)
+            current = choice.settings
+            prefs.saveSettings(current, for: model.id)
+        }
+        XCTAssertEqual(prefs.settings(for: first, live: true), current)
+    }
+
     func testQwenStoppedAndLiveGridsSwitchingAndSavedRecipes() async throws {
         let harness = try Harness("qwen-ready")
         defer { harness.remove() }
@@ -560,8 +833,8 @@ final class MockCLITests: XCTestCase {
             XCTAssertNotNil(saved.notice)
             prefs.saveSettings(saved.settings, for: model.id)
             let again = prefs.selection(for: model, live: live, from: selected.settings)
-            XCTAssertEqual(again.settings, saved.settings)
-            XCTAssertTrue(try XCTUnwrap(again.notice).contains("saved size"))
+            XCTAssertEqual([again.settings.width, again.settings.height], ["1280", "736"])
+            XCTAssertNil(again.notice)
             let request = try GenerationRequest(model: model, prompt: "A still life", width: 1280, height: 736,
                                                 seed: "000000000000002a")
             let old = try request.withWireSize(width: 720, height: 1280)
@@ -1115,6 +1388,28 @@ final class MockCLITests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: harness.data.appending(path: "attempts").path))
     }
 
+    func testReviewHistoryOpensThePreviousImageDuringAnotherJob() async throws {
+        let harness = try Harness("qwen-turbo-history")
+        defer { harness.remove() }
+        let client = harness.client
+        let live = try await client.prepareGeneration(GenerationLaunch())
+        let first = try harness.request(XCTUnwrap(live.models.first))
+        let result = try await client.generate(first) { _ in }
+        let entry = PromptHistoryEntry(request: first, lockSeed: false, jobID: result.jobId)
+        let model = try XCTUnwrap(live.models.first { $0.model == CatalogModel.qwenTurbo })
+        let next = try GenerationRequest(model: model, prompt: "Another image", width: 768, height: 512,
+                                         seed: "000000000000002a")
+        let outcome = try await client.generate(next) { event in
+            guard event.event.drawingSteps?.completed == 2 else { return }
+            XCTAssertNotEqual(event.jobId, result.jobId)
+            let previous = try await client.historyImage(entry)
+            XCTAssertNotNil(try previous?.output?.verifiedBytes())
+            _ = try await client.cancel(event.jobId)
+        }
+        XCTAssertEqual(outcome.outcome.state, .cancelled)
+        XCTAssertEqual(try harness.attempts(), 2)
+    }
+
     func testHistoryRestoresVerifiedImageAndHandlesPrunedJob() async throws {
         let harness = try Harness()
         defer { harness.remove() }
@@ -1263,7 +1558,9 @@ final class MockCLITests: XCTestCase {
         let request = try GenerationRequest(model: first, prompt: "Pear", width: 256, height: 256, seed: "000000000000002a")
         XCTAssertEqual(request.profile, "reference")
         XCTAssertEqual(request.parameters.precision, "bf16")
-        XCTAssertTrue(first.exceedsAdmissibleSquare(width: 2048, height: 2048))
+        XCTAssertEqual(first.admissibleMaxSquare, 2048)
+        XCTAssertFalse(first.exceedsAdmissibleSquare(width: 2048, height: 2048))
+        XCTAssertTrue(first.exceedsAdmissibleSquare(width: 2064, height: 2048))
         XCTAssertEqual(first.bf16?.admissibleMaxSquare, 2000)
         _ = try await client.stop()
         try await client.removeModel(model, removal: .precision("u4"))
@@ -1290,6 +1587,7 @@ final class MockCLITests: XCTestCase {
         try await client.removeModel(model, removal: .precision("u8"))
         let empty = try await client.models()
         XCTAssertEqual(empty.first?.availability, .missing)
+        XCTAssertEqual(empty.first?.displayBytes(plan: plan), plan.transferBytes)
         XCTAssertTrue(try XCTUnwrap(empty.first).afterRemoval.contains("set up"))
     }
 
@@ -1783,7 +2081,7 @@ final class MockCLITests: XCTestCase {
         var selection = ImageSelection()
         let warnings = try XCTUnwrap(result.outcome.warnings)
         XCTAssertEqual(warnings, ["prompt_truncated: This model reads only the first 512 tokens of a description. The rest was ignored."])
-        selection.select(UUID(), warnings: warnings)
+        selection.select(PromptHistoryEntry(request: request, lockSeed: false), warnings: warnings)
         XCTAssertEqual(selection.promptNotice,
                        "This model read only the beginning of your description. Shorten it, or put the most important things first.")
     }
@@ -2322,6 +2620,14 @@ private struct Harness {
         } catch {
             try? manager.removeItem(at: root)
             throw error
+        }
+    }
+
+    func installBundles() throws {
+        let bin = URL(fileURLWithPath: configuration.cliPath).deletingLastPathComponent()
+        for component in ["Metal", "Models", "Engine", "Contracts"] {
+            try FileManager.default.createDirectory(at: bin.appending(path: "Resut_Resut\(component).bundle"),
+                                                    withIntermediateDirectories: false)
         }
     }
 

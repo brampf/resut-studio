@@ -55,7 +55,7 @@ public struct BuildIdentity: Codable, Equatable, Sendable {
         "\(engineVersion) · \(variant.capitalized) · \(gitCommit.prefix(8))" + (dirty ? " · Dirty build" : "")
     }
 
-    fileprivate func matchesBuild(_ other: Self) -> Bool {
+    func matchesBuild(_ other: Self) -> Bool {
         // The CLI and daemon are separate executables with their own digests.
         engineVersion == other.engineVersion && gitCommit == other.gitCommit && dirty == other.dirty &&
         target == other.target && toolchain == other.toolchain && cargoLockSha256 == other.cargoLockSha256 &&
@@ -107,6 +107,25 @@ public struct Capabilities: Codable, Sendable {
     }
 }
 
+extension Capabilities {
+    public init(from decoder: Decoder) throws {
+        let fields = try decoder.container(keyedBy: CodingKeys.self)
+        discoveryRevision = try fields.decode(Int.self, forKey: .discoveryRevision)
+        engine = try fields.decode(BuildIdentity.self, forKey: .engine)
+        interfaces = try fields.decode(Interfaces.self, forKey: .interfaces)
+        limits = try fields.decode(Limits.self, forKey: .limits)
+        var rows = try fields.decode([ModelCapability].self, forKey: .models)
+        // Before 0.7.1 an absent model's zero meant the Engine had no estimate.
+        let version = engine.engineVersion
+        if version.compare("0.7.1", options: .numeric) == .orderedAscending || version.hasPrefix("0.7.1-") {
+            for i in rows.indices where rows[i].state == "absent" && rows[i].admissibleMaxSquare == 0 {
+                rows[i].admissibleMaxSquare = nil
+            }
+        }
+        models = rows
+    }
+}
+
 public struct ModelCapability: Codable, Identifiable, Sendable {
     public struct Dimension: Codable, Sendable {
         public let min: Int
@@ -143,7 +162,7 @@ public struct ModelCapability: Codable, Identifiable, Sendable {
     public let maxPromptTokens: Int?
     public let steps: Steps?
     public let guidance: Guidance?
-    public let admissibleMaxSquare: Int?
+    public fileprivate(set) var admissibleMaxSquare: Int?
     public let storeBytes: UInt64?
     public let cacheBytes: UInt64?
     public let originalBytes: UInt64?
@@ -158,6 +177,10 @@ public struct ModelCapability: Codable, Identifiable, Sendable {
     public var isQwen: Bool { catalog.information?.isQwen == true }
 
     public static func whileStopped(_ model: StoreModel) -> Self {
+        whileStopped(model, estimate: nil)
+    }
+
+    public static func whileStopped(_ model: StoreModel, estimate: Int?) -> Self {
         let rows = model.installedPrecisions ?? []
         // Only the validated Qwen pins have a known 32-pixel grid before discovery.
         let steps = model.catalog.information?.qwenSteps
@@ -168,7 +191,7 @@ public struct ModelCapability: Codable, Identifiable, Sendable {
                     width: dimension, height: dimension, maxImageArea: qwen ? 4_194_304 : nil,
                     maxPromptTokens: qwen ? ModelInformation.qwenRenderedTokenLimit : nil,
                     steps: steps.map { Steps(min: $0, max: $0) }, guidance: nil,
-                    admissibleMaxSquare: nil, storeBytes: model.storeBytes, cacheBytes: model.cacheBytes,
+                    admissibleMaxSquare: estimate, storeBytes: model.storeBytes, cacheBytes: model.cacheBytes,
                     originalBytes: model.originalBytes, partialBytes: model.partialBytes, installedPrecisions: rows)
     }
 
@@ -190,11 +213,6 @@ public struct ModelCapability: Codable, Identifiable, Sendable {
         let version = InstalledPrecision(source: nil, precision: "bf16", profile: profile, state: state,
                                          storeBytes: 0, admissibleMaxSquare: admissibleMaxSquare)
         return version.usable ? version : nil
-    }
-
-    var bf16AdmissibleMaxSquare: Int? {
-        guard let bf16 else { return nil }
-        return bf16.admissibleMaxSquare ?? (precision.first == "bf16" ? admissibleMaxSquare : nil)
     }
 
     public var dimensionHint: String {
@@ -227,7 +245,7 @@ public struct ModelCapability: Codable, Identifiable, Sendable {
     }
 
     public func exceedsAdmissibleSquare(width: Int, height: Int) -> Bool {
-        guard let side = bf16AdmissibleMaxSquare, width > 0, height > 0 else { return false }
+        guard let side = admissibleMaxSquare, width > 0, height > 0 else { return false }
         return Double(width) * Double(height) > Double(side) * Double(side)
     }
 }

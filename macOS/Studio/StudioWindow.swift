@@ -35,11 +35,17 @@ struct StudioWindow: View {
         }
         .onAppear { if studio.reviewSmallWindow { compact = true; columns = .detailOnly } }
         .onChange(of: studio.daemon?.state) { _, state in
-            if state == .ready, studio.historyImageState == .engineStopped, !studio.openingHistory,
-               let id = studio.imageSelection.historyID {
-                Task { await studio.selectHistory(id, action: .reloadImage) }
+            if state == .ready, studio.historyImageState == .engineStopped {
+                studio.loadHistoryImage()
             }
         }
+        #if DEBUG
+        .onChange(of: studio.jobID) { _, id in
+            if id != nil, studio.reviewScene == "job-in-history", let previous = studio.history.first {
+                studio.selectHistory(previous.id)
+            }
+        }
+        #endif
         .task(id: studio.promptRequest) { [request = studio.promptRequest] in
             await studio.promptCounter.update(request)
         }
@@ -74,6 +80,7 @@ struct StudioWindow: View {
             #if DEBUG
             switch studio.reviewScene {
             case "models-legacy-main": break
+            case "memory-list", "memory-page": studio.panelOpen = true
             case let scene? where scene.hasPrefix("models") || scene.hasPrefix("panel"): studio.panelOpen = true
             case let scene? where scene.hasPrefix("settings"): openSettings()
             default: break
@@ -83,14 +90,14 @@ struct StudioWindow: View {
                 studio.showTechnicalDetails = true
                 details = true
             }
-            if ["history-reduced", "qwen-history", "qwen-turbo-result"].contains(studio.reviewScene) { details = true }
+            if ["history-preview", "history-reduced", "qwen-history", "qwen-turbo-result", "use-settings"].contains(studio.reviewScene) { details = true }
             #endif
             await studio.monitorEngine()
         }
     }
 
     private var title: String {
-        guard !studio.showingCreation, studio.image != nil || studio.selectedHistory != nil else { return "New Image" }
+        guard studio.showingCreation || studio.image != nil || studio.selectedHistory != nil else { return "New Image" }
         let line = studio.displayedPrompt.split(whereSeparator: \.isNewline).first ?? ""
         return line.isEmpty ? "New Image" : String(line.prefix(90))
     }
@@ -99,10 +106,7 @@ struct StudioWindow: View {
         if studio.needsEngine { return "No Engine connected" }
         if studio.selectionError != nil { return "Check the Engine connection" }
         if studio.client == nil { return "Checking Engine…" }
-        if studio.cancelling { return "Cancelling…" }
-        if studio.generating, studio.imageSelection.historyID == nil { return "Creating image" }
-        if studio.generating { return "Creating another image" }
-        if studio.openingHistory { return "Opening image…" }
+        if studio.showingCreation { return studio.cancelling ? "Cancelling…" : "Creating image" }
         if studio.creationCancelled { return "Creation cancelled" }
         if studio.daemon?.maintenanceLocked == true { return "Engine maintenance" }
         if let status = studio.daemon, let identity = studio.identity, status.isDifferentBuild(from: identity) {
@@ -155,7 +159,9 @@ struct StudioDetail: View {
         GeometryReader { viewport in
             StudioCanvas(studio: studio, compact: compact)
                 .safeAreaBar(edge: .bottom, spacing: 0) {
-                    if !studio.needsEngine && (!studio.needsModel || studio.generating || studio.selectedHistory != nil || studio.image != nil) {
+                    if studio.historyRestoreNotice != nil ||
+                       !studio.needsEngine && (!studio.needsModel || studio.generating || studio.backgroundFailure ||
+                                               studio.selectedHistory != nil || studio.image != nil) {
                         // Use the bar's natural height at the actual width. Reserve room
                         // for the canvas even if a diagnostic spans many lines.
                         ScrollView { PromptBar(studio: studio) }
@@ -231,7 +237,7 @@ struct StudioCommands: Commands {
             Button("More Options…") { showPromptControls(.options) }
                 .disabled(studio.needsEngine || studio.needsModel)
             Button("Use These Settings") { studio.useDisplayedSettings() }
-                .disabled(studio.result == nil && studio.selectedHistory == nil)
+                .disabled(!studio.hasImageDetails)
         }
         CommandMenu("Model") {
             ModelChoices(studio: studio)

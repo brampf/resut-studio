@@ -9,6 +9,7 @@ public struct Preferences {
     private static let revision = 2
     private static let key = "studioPreferences"
     private static let lastModelKey = "lastChosenModelID"
+    private static let estimatesKey = "modelMemoryEstimates"
     private let defaults: UserDefaults
 
     public init(defaults: UserDefaults = .standard) {
@@ -21,6 +22,33 @@ public struct Preferences {
 
     public func saveModelChoice(_ id: String) {
         defaults.set(Data(id.utf8), forKey: Self.lastModelKey)
+    }
+
+    private struct MemoryEstimates: Codable {
+        let build: BuildIdentity
+        let budget: String?
+        let sides: [String: Int]
+    }
+
+    /// Keep a single inventory, keyed by repository@revision. A different running
+    /// build can supply live warnings but cannot predict the next selected launch.
+    public func memoryEstimates(for rows: [StoreModel], live: Capabilities?, chosen: BuildIdentity,
+                                configuration: EngineConfiguration) -> [String: Int] {
+        let budget = configuration.overrides[EngineConfiguration.Override.memoryBudget.rawValue]
+        var sides: [String: Int] = [:]
+        if let live {
+            if live.engine.matchesBuild(chosen) {
+                for model in live.models { sides[model.id] = model.admissibleMaxSquare }
+            }
+        } else if let data = defaults.data(forKey: Self.estimatesKey),
+                  let saved = try? JSONDecoder().decode(MemoryEstimates.self, from: data),
+                  saved.build == chosen, saved.budget == budget {
+            for row in rows { sides[row.id] = saved.sides[row.id] }
+            if sides == saved.sides { return sides }
+        }
+        let value = MemoryEstimates(build: chosen, budget: budget, sides: sides)
+        defaults.set(sides.isEmpty ? nil : try? JSONEncoder().encode(value), forKey: Self.estimatesKey)
+        return sides
     }
 
     public func load() throws -> EngineConfiguration {
@@ -40,10 +68,15 @@ public struct Preferences {
     }
 
     public func save(_ engine: EngineConfiguration) throws {
-        _ = try load()
+        let previous = try load()
         if !engine.cliPath.isEmpty { _ = try engine.selectionURL() }
         _ = try engine.environment()
-        try store(normalized(engine))
+        let updated = normalized(engine)
+        try store(updated)
+        let budget = EngineConfiguration.Override.memoryBudget.rawValue
+        if previous.overrides[budget] != updated.overrides[budget] {
+            defaults.set(nil, forKey: Self.estimatesKey)
+        }
     }
 
     private func normalized(_ engine: EngineConfiguration) -> EngineConfiguration {
@@ -67,6 +100,11 @@ public struct ModelSettings: Codable, Equatable, Sendable {
     public var lockSeed = false
 
     public init() {}
+
+    public func exceedsMemoryEstimate(for model: ModelCapability) -> Bool {
+        guard let width = Int(width), let height = Int(height) else { return false }
+        return model.exceedsAdmissibleSquare(width: width, height: height)
+    }
 
     /// Start at the large square preset where possible. Prefer the largest
     /// smaller square the model accepts before falling back to its grid.
@@ -94,16 +132,18 @@ public struct ModelSettings: Codable, Equatable, Sendable {
     /// Validate dimensions as a pair. Mixing one historical axis with a
     /// previous form value can exceed the current model's area limit.
     @discardableResult
-    public mutating func reconcile(with model: ModelCapability, live: Bool) -> [String] {
+    public mutating func reconcile(with model: ModelCapability, live: Bool, editing: Bool = false) -> [String] {
         var changed: [String] = []
-        if !GenerationRequest.isValidSeed(seed.lowercased()) {
+        if !editing && !GenerationRequest.isValidSeed(seed.lowercased()) {
             seed = GenerationRequest.randomSeed()
             lockSeed = false
             changed.append("seed")
         }
         guard live || model.isQwen else { return changed }
-        if !model.allowsSize(width: Int(width) ?? 0, height: Int(height) ?? 0) {
-            if let pair = model.fittedSize(width: Int(width) ?? 0, height: Int(height) ?? 0) {
+        let x = Int(width) ?? 0, y = Int(height) ?? 0
+        // Leave unfinished fields in the editor for validation at submission.
+        if (!editing || (x > 0 && y > 0)) && !model.allowsSize(width: x, height: y) {
+            if let pair = model.fittedSize(width: x, height: y) {
                 width = String(pair.width)
                 height = String(pair.height)
             } else if let preset = SizePreset.choices(for: model).first {
@@ -143,24 +183,21 @@ extension Preferences {
         selection(for: model, live: live).settings
     }
 
-    /// Keep a revision's saved settings. When crossing grids for the first time,
-    /// carry the current dimensions without inheriting steps, guidance or seed.
+    /// Restore the saved size at launch. On a model switch only the dimensions carry over.
     public func selection(for model: ModelCapability, live: Bool, from previous: ModelSettings? = nil)
         -> (settings: ModelSettings, notice: String?) {
         let data = defaults.data(forKey: "settings.\(model.id)")
         let saved = data.flatMap { try? JSONDecoder().decode(ModelSettings.self, from: $0) }
         var values = saved ?? ModelSettings(firstUse: model)
-        if saved == nil, let previous {
+        if let previous {
             values.width = previous.width
             values.height = previous.height
         }
         let original = values
-        let changes = values.reconcile(with: model, live: live)
+        let changes = values.reconcile(with: model, live: live, editing: previous != nil)
         let notice: String?
         if changes.contains("size") {
             notice = "Adjusted \(original.width) × \(original.height) to \(values.width) × \(values.height) for \(model.name)."
-        } else if let previous, previous.width != values.width || previous.height != values.height {
-            notice = "Restored \(model.name)’s saved size of \(values.width) × \(values.height)."
         } else {
             notice = nil
         }
