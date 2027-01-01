@@ -2,8 +2,8 @@
 
 Requirements: [docs/requirements/Resut_Studio_Requirements.md](docs/requirements/Resut_Studio_Requirements.md).
 Roles and review flow: [AGENTS.md](AGENTS.md). Engine interface baseline:
-`brampf/resut-engine` 0.5.0, with CLI, IPC and discovery
-revision 1 and unchanged [public contract hashes](tests/fixtures/engine/v1/SOURCE.md)
+`brampf/resut-engine` 0.6.0 candidate at `4438be3`, with CLI, IPC and discovery
+revision 1 and unchanged [public schema hashes](tests/fixtures/engine/v1/SOURCE.md)
 from the 0.4.0 baseline at `6d1c2ea`.
 S11 used P4 at `bf39ec3` with its public `schemas/v1` and
 fixtures. S9 used the release’s public model management CLI at `5915b77`.
@@ -61,6 +61,8 @@ build the app with Xcode. There is no app download, updater or signing key.
 | S15 | Qwen-Image-2.1 and Engine 0.4 compatibility | S14, Engine revision 1 | `done` (2026-12-29) |
 | S16 | Full models only | S15 | `done` (2026-12-29) |
 | S17 | Qwen-Image-2.1 Turbo | S16, Engine T1 and P7 | `done` (2026-12-29) |
+| S18 | Engine 0.7 (native Swift) compatibility | S17, Engine SW7 | `review` (2027-01-01: core tests passed; engine journey, five cached models with Engine `585a329` and all 19 interface tests passed; VoiceOver listening not run) |
+| S19 | Engine and models panel, one-page Settings | S18, [DESIGN.md](DESIGN.md#s19-engine-and-models-panel) | `review` (2027-01-01: candidate `302e1d1`; core tests and all 20 interface tests passed there; engine journey and five cached models with Engine `585a329` passed at `064b8c1`; VoiceOver listening not run) |
 
 Each milestone is implemented by a Codex **implementation** session on its own branch
 and closed by a Claude review before merge (AGENTS.md). The implementer makes the
@@ -82,7 +84,7 @@ reads the Engine's private store.
    a trust problem.
 2. **Check.** Before submitting any work, Studio runs `resut --version --json` (build
    identity) and `resut capabilities --json`, and checks them against its declared range.
-   Studio supports Engine `>=0.3.0, <0.6.0`, CLI revision 1 and discovery revision 1
+   Studio supports Engine `>=0.3.0, <0.7.0`, CLI revision 1 and discovery revision 1
    (ADR 0001). If either is out of range, Studio reports the Engine as incompatible and
    names both versions (UI-002). Builds with `dirty: true` are accepted for development
    but marked as such.
@@ -965,6 +967,36 @@ done
   passed on `843dcc5`, including all five models with Engine 0.5.0.
   UI automation and VoiceOver listening did not run for this version.
 
+## Engine 0.6 compatibility
+
+- **Status** `review`. The candidate is on `m/engine-0.6`. Claude reviewed
+  the change without findings. The check with a real Engine 0.6.0 is pending.
+- **Scope** Accept Engine 0.6.x under UI-002 and preserve the existing
+  prerelease rule. Under UI-004 the UI displays the job event’s completed
+  and total evaluations. The estimate uses the same total minus completed
+  evaluations and clears at eight of eight for a default Z-Image Turbo job
+  on Engine 0.6. Settings continue to use nine steps.
+- **Contract tier** All 21 public revision-1 schemas at Engine `4438be3`
+  matched. The one fixture refresh adds the upstream retired-precision
+  IPC response. The two Studio-only captures in labelled fixtures and
+  both older JSONL replays retain their original inputs. All 44 recorded
+  digests passed after the refresh.
+- **Build and CPU tiers** The Codex sandbox could not run Xcode. Claude ran
+  the build and core tests below outside it on 2026-12-30. 108 tests, 0
+  failures, 2 skipped because they need a real Engine. No UI tests ran.
+- **Next action** Run the real-Engine check with the 0.6.0 candidate.
+
+```sh
+nice -n 10 xcodebuild -jobs 4 -project 'macOS/Resut Studio.xcodeproj' \
+  -scheme 'Resut Studio' -configuration Debug -destination 'platform=macOS,arch=arm64' \
+  -derivedDataPath build/DerivedData build
+
+RESUT_STUDIO_REAL_ENGINE=0 nice -n 10 xcodebuild -jobs 4 \
+  -project 'macOS/Resut Studio.xcodeproj' -scheme 'Resut Studio' \
+  -destination 'platform=macOS,arch=arm64' -derivedDataPath build/DerivedData \
+  -only-testing:ResutStudioCoreTests test
+```
+
 ## Decisions for the user
 
 Only product and identity choices. Each has a recommendation. Everything technical is
@@ -983,4 +1015,16 @@ decided above.
 
 ## Next action
 
-No milestone is open. Publication remains with the owner (U4).
+S19 is ready for coordinator inspection against UI-002 and UI-014–016.
+The candidate is the uncommitted change on `m/S19-engine-panel` based on
+`b0a2d15`. The CPU tier passed in direct XCTest (110 passed, two opt-in
+tests skipped). Xcode built the unit bundle but could not contact the test
+service. The UI scheme compiled for testing. UI and live Engine runs remain
+outside this implementation session.
+
+The coordinator checks the running app, including small windows, keyboard
+focus, VoiceOver, confirmation dialogs and reopening during a download.
+Use `sh tools/review-models.sh panel dark small` or substitute `panel-off`,
+`panel-detail`, `panel-attention`, `settings` or the existing model scenes.
+Record the candidate commit for Claude’s independent review. Publication
+remains with the owner (U4).

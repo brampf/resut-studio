@@ -54,7 +54,7 @@ S6 resolves the physical path before requesting export.
 
 ## Commands
 
-Use the full test command in the [README](../../README.md#build-and-test).
+Use the full test command in the [README](../install.md#build-and-test).
 The following reproduces the sandbox fallback. Keep real-Engine opt-in disabled
 for the CPU suite.
 

@@ -64,7 +64,6 @@ final class ModelManager {
     private var checkCancellation: ModelTransferCancellation?
     private var operationFinished: (() -> Void)?
 
-    var windowVisible = false
     func waitForInventory() async { await inventoryTask?.value }
 
     var busy: Bool { planning || operation != nil || trashing }
@@ -177,7 +176,7 @@ final class ModelManager {
         let sources = inventory?.map { $0.bf16?.source }
         checkStore(using: studio)
         await waitForInventory()
-        guard windowVisible, inventoryCheck == .idle,
+        guard studio.panelOpen, inventoryCheck == .idle,
               before != inventory?.map(\.availability) || sources != inventory?.map({ $0.bf16?.source }) else { return }
         await refresh(using: studio, check: false)
     }
@@ -202,7 +201,7 @@ final class ModelManager {
             cache = nil
             cacheError = error.localizedDescription
         }
-        guard inventoryCheck == .idle, let client = studio.client, windowVisible else { return }
+        guard inventoryCheck == .idle, let client = studio.client, studio.panelOpen else { return }
         for row in inventory ?? [] where row.availability == .incomplete {
             diagnostics[row.id] = nil
             let diagnostic: Diagnostic
@@ -247,19 +246,19 @@ final class ModelManager {
             let prepared = try await client.modelDownloadPlan(source: input, cancellation: cancellation) { [weak self] event in
                 await self?.receivePlan(event)
             }
-            guard !cancellation.isRequested else { throw CancellationError() }
-            // Files may have arrived after the window opened. Recheck a local
+            // Files may have arrived after the panel opened. Recheck a local
             // BF16 plan before offering to finish an interrupted download.
-            if prepared.transferBytes == 0,
+            if !cancellation.isRequested, prepared.transferBytes == 0,
                !prepared.alreadyReady(in: inventory ?? []) {
                 await recheck(using: studio)
             }
             guard !cancellation.isRequested else { throw CancellationError() }
             plan = prepared
         } catch {
+            if cancellation.isRequested && source.isEmpty { return }
             errorDetail = Self.structured(error)?.message ?? error.localizedDescription
             if cancellation.isRequested {
-                message = "Link check cancelled."
+                message = "Check cancelled."
             } else if let failure = Self.structured(error), failure.code == .unsupportedCapability {
                 unsupported = CatalogModel.qwenTurboFirst(failure.context.supportedModels ?? catalog, by: \.model)
                 self.error = "Check the model and revision. Choose a supported model below."
@@ -288,18 +287,18 @@ final class ModelManager {
         revision += 1
         refreshing = false
         cancelStoreCheck()
+        // Any transfer or removal can change staged bytes and free space.
+        // Never offer a previously displayed plan for a second transfer.
+        choose(nil)
         operation = change
         awaitingStop = nil
-        message = nil
-        error = nil
-        errorDetail = nil
         progress = nil
         activity = "Preparing…"
         cancellation = ModelTransferCancellation()
         if case .download(let plan) = change {
             transferProgress = ModelTransferProgress(plan: plan)
         }
-        // Owned by the app so closing the window only hides the progress.
+        // Owned by the app so closing the panel only hides the progress.
         Task { await perform(change, client: client, studio: studio, consent: consent, resolvingStop: resolvingStop) }
     }
 
@@ -402,7 +401,7 @@ final class ModelManager {
             do { studio.setMaintenanceStatus(try await client.start()) }
             catch {
                 let previous = self.error.map { $0 + " " } ?? ""
-                self.error = previous + "Studio couldn’t restart the Engine. Check its status in Settings."
+                self.error = previous + "Studio couldn’t restart the Engine. Check its status in Engine and Models."
                 errorDetail = error.localizedDescription
             }
         }
@@ -420,6 +419,11 @@ final class ModelManager {
         activity = event.phase?.label ?? "Working…"
         if event.phase == .download, let transferred = transferProgress?.total, transferred > 0 {
             let bytes = transferProgress?.update(event) ?? 0
+            let done = ModelStorageText.bytes(bytes)
+            let total = ModelStorageText.bytes(transferred)
+            let parts = done.split(separator: " ")
+            let count = parts.count == 2 && parts.last == total.split(separator: " ").last ? String(parts[0]) : done
+            activity = "\(count) of \(total)"
             progress = Double(bytes) / Double(transferred)
         } else {
             progress = Self.fraction(event)
@@ -431,6 +435,7 @@ final class ModelManager {
             error = "Wait for the current model operation to finish."
             return
         }
+        choose(nil)
         trashing = true
         defer { trashing = false }
         let cache = HuggingFaceCache(root: studio.configuration.huggingFaceCache)

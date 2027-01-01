@@ -35,7 +35,7 @@ final class StudioModel {
 
     private(set) var historyImageState: HistoryImageState?
     private(set) var creationCancelled = false
-    private var startingForCreation = false
+    private(set) var startingForCreation = false
     enum IssueAction { case smallerImage(width: String, height: String), engineSettings }
     private(set) var issueAction: IssueAction?
     private(set) var issueDetail: String?
@@ -207,7 +207,19 @@ final class StudioModel {
     private(set) var image: NSImage?
     private(set) var output: VerifiedImage?
     var effective: EffectiveSettings? { result?.outcome.effectiveSettings }
+    var panelOpen = false
+    var panelModelID: String?
+    var addingModel = false
+
+    func addFromLink() {
+        models.choose(nil)
+        panelOpen = false
+        addingModel = true
+    }
+
     var confirmStop = false
+    private(set) var starting = false
+    private(set) var stopping = false
     var confirmClearHistory = false
 
     private var startupModelSelection: ModelSelection.Startup
@@ -353,6 +365,7 @@ final class StudioModel {
         guard !busy, !models.locksConfiguration else { return }
         try preferences.save(isolated(value))
         configuration = isolated(try preferences.load())
+        panelModelID = nil
         models.reset()
         await connect()
     }
@@ -496,14 +509,26 @@ final class StudioModel {
     func start() async {
         await refreshSelectionIfNeeded()
         guard !busy, let client, daemon?.state == .stopped else { return }
+        starting = true
+        defer { starting = false }
         await lifecycle(retry: { [weak self] in await self?.start() }) {
             daemon = try await client.start()
         }
     }
 
+    var canRequestStop: Bool {
+        !connecting && !modelMaintenance && (!generating || jobID != nil) && daemon?.state == .ready
+    }
+
     func requestStop() async {
+        if generating && canRequestStop {
+            confirmStop = true
+            return
+        }
         await refreshSelectionIfNeeded()
         guard !busy, let client else { return }
+        stopping = true
+        defer { stopping = false }
         await lifecycle(retry: { [weak self] in await self?.requestStop() }) {
             let status = try await client.status()
             daemon = status
@@ -517,13 +542,18 @@ final class StudioModel {
     }
 
     func stop() async {
-        guard !busy, let client else { return }
+        guard !connecting, !modelMaintenance, let client else { return }
         if selection.shouldRecheck(isBusy: false) {
             // A rebuild can happen while the confirmation is on screen.
             await requestStop()
             return
         }
-        await lifecycle(retry: { [weak self] in await self?.requestStop() }) { daemon = try await client.stop() }
+        stopping = true
+        defer { stopping = false }
+        await lifecycle(retry: { [weak self] in await self?.requestStop() }) {
+            if let jobID, !cancelling, canCancel { daemon = try await client.stop(cancelling: jobID) }
+            else { daemon = try await client.stop() }
+        }
     }
 
     private func lifecycle(retry: @escaping @MainActor () async -> Void, _ operation: () async throws -> Void) async {
@@ -641,7 +671,7 @@ final class StudioModel {
             if result.outcome.state == .succeeded {
                 message = "Finishing image…"
                 await stage(result, request: request, locked: locked, reproduction: reproduction, client: client, revision: revision)
-            } else if let failure = result.outcome.error, result.outcome.state != .cancelled {
+            } else if let failure = result.outcome.reportableError {
                 report(failure, requestedSize: (inputWidth, inputHeight))
             }
         } catch is CancellationError {

@@ -69,8 +69,8 @@ public struct BuildIdentity: Codable, Sendable {
         let base = engineVersion.split(separator: "+", maxSplits: 1)[0].split(separator: "-", maxSplits: 1)
         let version = base[0].split(separator: ".")
         guard Wire.matches(engineVersion, Self.semver), version.count == 3,
-              version[0] == "0", ["3", "4", "5"].contains(version[1]), version[2] != "0" || base.count == 1 else {
-            throw EngineFailure.incompatible("Found Engine \(engineVersion). Studio works with Engine 0.3.x, 0.4.x, or 0.5.x. Choose a supported resut build.")
+              version[0] == "0", ["3", "4", "5", "6", "7"].contains(version[1]), version[2] != "0" || base.count == 1 else {
+            throw EngineFailure.incompatible("Found Engine \(engineVersion). Studio works with Engine 0.3.x, 0.4.x, 0.5.x, 0.6.x, or 0.7.x. Choose a supported resut build.")
         }
     }
 }
@@ -493,6 +493,8 @@ public struct GenerationResult: Codable, Sendable {
         public let warnings: [String]?
         public let measurements: [JobMeasurement]?
         public let error: StructuredError?
+
+        public var reportableError: StructuredError? { state == .cancelled ? nil : error }
 
         func validate() throws {
             switch state {

@@ -36,6 +36,22 @@ final class MockCLITests: XCTestCase {
         }
     }
 
+    func testPanelCatalogHasExactPinsAndOnlyBaseQwenNeedsSetup() async throws {
+        let harness = try Harness("models-qwen-turbo-panel")
+        defer { harness.remove() }
+        let bin = URL(fileURLWithPath: harness.configuration.cliPath).deletingLastPathComponent()
+        for component in ["Metal", "Models", "Engine", "Contracts"] {
+            try FileManager.default.createDirectory(at: bin.appending(path: "Resut_Resut\(component).bundle"),
+                                                    withIntermediateDirectories: false)
+        }
+        let version = try await harness.client.version().engineVersion
+        XCTAssertEqual(version, "0.7.0")
+        let rows = try await harness.client.modelInventory().rows
+        XCTAssertEqual(rows.map(\.catalog.information), [.klein, .qwenTurbo, .zImage, .flux3, .qwen])
+        XCTAssertEqual(rows.map(\.availability), [.ready, .ready, .ready, .ready, .missing])
+        XCTAssertTrue(rows.allSatisfy { $0.catalog.information?.timing(engineVersion: version) != nil })
+    }
+
     func testSharedCatalogWorksStoppedAndLiveWithoutAcquisition() async throws {
         let harness = try Harness("models-cache")
         defer { harness.remove() }
@@ -45,6 +61,7 @@ final class MockCLITests: XCTestCase {
         XCTAssertTrue(inventory.reportsOwnership)
         let rows = inventory.rows
         XCTAssertEqual(rows.map(\.availability), [.ready, .ready, .ready])
+        XCTAssertTrue(rows.allSatisfy { !$0.canAcquire(repair: .downloadMissing) })
         XCTAssertEqual(rows.map(\.totalBytes), [0, 0, 0])
         XCTAssertEqual(rows.map(\.cacheBytes), [32, 32, 32])
         XCTAssertTrue(rows.allSatisfy { $0.bf16?.source == .cache && $0.bf16?.storeBytes == 0 })
@@ -89,9 +106,9 @@ final class MockCLITests: XCTestCase {
                            ["2560x1440", "2560x1440", scene == "models-info-small" ? "1024x1024" : "2560x1440"])
             for model in models.prefix(2) {
                 let catalog = model.inventoryRow.catalog
-                XCTAssertEqual(catalog.promptLimit(reportedTokens: model.maxPromptTokens), "\(16_384.formatted()) characters")
-                XCTAssertEqual(catalog.promptLimit(reportedTokens: nil, locale: Locale(identifier: "en_US")), "16,384 characters")
-                XCTAssertEqual(catalog.promptLimit(reportedTokens: nil, locale: Locale(identifier: "de_DE")), "16.384 characters")
+                XCTAssertEqual(catalog.promptLimit(reportedTokens: model.maxPromptTokens), "\(16_384.formatted()) prompt characters")
+                XCTAssertEqual(catalog.promptLimit(reportedTokens: nil, locale: Locale(identifier: "en_US")), "16,384 prompt characters")
+                XCTAssertEqual(catalog.promptLimit(reportedTokens: nil, locale: Locale(identifier: "de_DE")), "16.384 prompt characters")
                 XCTAssertEqual(catalog.promptLimit(reportedTokens: 256), "256 tokens")
                 XCTAssertEqual(catalog.information?.licenseTitle, "Apache 2.0")
                 XCTAssertEqual(catalog.information?.imageUse, "Commercial use allowed.")
@@ -877,6 +894,22 @@ final class MockCLITests: XCTestCase {
         XCTAssertNil(pruned)
         XCTAssertEqual(entry.preview, preview)
     }
+    func testLeavingDownloadPageRejectsPlanEvenIfCheckFinishes() async throws {
+        let harness = try Harness("models")
+        defer { harness.remove() }
+        let rows = try await harness.client.models()
+        let row = try XCTUnwrap(rows.first)
+        XCTAssertTrue(row.canAcquire(repair: nil))
+        let check = ModelTransferCancellation()
+        do {
+            _ = try await harness.client.modelDownloadPlan(source: row.model, cancellation: check) { _ in
+                check.interrupt()
+            }
+            XCTFail("A cancelled check must not publish a plan.")
+        } catch is CancellationError {}
+        XCTAssertTrue(check.isRequested)
+    }
+
     func testModelPlanCancelResumeAndDeferredPublication() async throws {
         let harness = try Harness("models")
         defer { harness.remove() }
@@ -1156,6 +1189,30 @@ final class MockCLITests: XCTestCase {
         } catch is CancellationError {}
     }
 
+    func testCompanionsFollowReportedEngineVersion() async throws {
+        let harness = try Harness()
+        defer { harness.remove() }
+        let bin = URL(fileURLWithPath: harness.configuration.cliPath).deletingLastPathComponent()
+        let session = harness.client.session
+        let manager = FileManager.default
+        try harness.scenario("engine-07")
+        for name in ["Resut_ResutMetal.bundle", "Resut_ResutModels.bundle",
+                     "Resut_ResutEngine.bundle", "Resut_ResutContracts.bundle"] {
+            try await assertSelectionProblem(harness.configuration, session: session, contains: name)
+            try manager.createDirectory(at: bin.appending(path: name), withIntermediateDirectories: false)
+        }
+        try manager.removeItem(at: bin.appending(path: "mlx.metallib"))
+        let selection = try await EngineSelection.inspect(harness.configuration, session: session)
+        XCTAssertNotNil(selection.client)
+        XCTAssertEqual(selection.identity?.engineVersion, "0.7.0")
+        XCTAssertFalse(selection.shouldRecheck(isBusy: false))
+
+        try harness.scenario("engine-06")
+        try await assertSelectionProblem(harness.configuration, session: session, contains: "mlx.metallib")
+        try manager.removeItem(at: bin.appending(path: "Resut_ResutModels.bundle"))
+        XCTAssertTrue(selection.shouldRecheck(isBusy: false))
+    }
+
     func testSourceEngineFirstRunAndUnusableSelections() async throws {
         let harness = try Harness()
         defer { harness.remove() }
@@ -1180,7 +1237,7 @@ final class MockCLITests: XCTestCase {
         for (scenario, reason) in [("invalid-version", "invalid version information"),
                                    ("large-version", "invalid version information"),
                                    ("hang-version", "didn’t respond"),
-                                   ("version", "Found Engine 0.2.0. Studio works with Engine 0.3.x, 0.4.x, or 0.5.x")] {
+                                   ("version", "Found Engine 0.2.0. Studio works with Engine 0.3.x, 0.4.x, 0.5.x, 0.6.x, or 0.7.x")] {
             try harness.scenario(scenario)
             try await assertSelectionProblem(harness.configuration, session: session, contains: reason)
         }
@@ -1330,7 +1387,7 @@ final class MockCLITests: XCTestCase {
         XCTAssertTrue(checked.shouldRecheck(isBusy: false))
         let rejected = try await EngineSelection.inspect(harness.configuration, session: session)
         XCTAssertNil(rejected.client)
-        XCTAssertTrue(rejected.failure?.localizedDescription.contains("Engine 0.3.x, 0.4.x, or 0.5.x") == true)
+        XCTAssertTrue(rejected.failure?.localizedDescription.contains("Engine 0.3.x, 0.4.x, 0.5.x, 0.6.x, or 0.7.x") == true)
         XCTAssertFalse(FileManager.default.fileExists(atPath: harness.data.appending(path: "running").path))
         let commands = try String(contentsOf: harness.data.appending(path: "commands"), encoding: .utf8)
         XCTAssertEqual(commands, "--version --json\n")
@@ -1469,6 +1526,24 @@ final class MockCLITests: XCTestCase {
         let leftoverRequests = try FileManager.default.contentsOfDirectory(atPath: client.session.directory.path)
             .filter { $0.hasPrefix("request-") }
         XCTAssertTrue(leftoverRequests.isEmpty)
+    }
+
+    func testConfirmedStopCancelsStudioGeneration() async throws {
+        let harness = try Harness("cancel")
+        defer { harness.remove() }
+        let client = harness.client
+        let request = try await harness.startedRequest()
+        let result = try await client.generate(request) { event in
+            if event.event.progress?.completed == 1 {
+                let stopped = try await client.stop(cancelling: event.jobId)
+                XCTAssertEqual(stopped.state, .stopped)
+            }
+        }
+        XCTAssertEqual(result.outcome.state, .cancelled)
+        XCTAssertNil(result.outcome.reportableError)
+        let status = try await client.status()
+        XCTAssertEqual(status.state, .stopped)
+        XCTAssertFalse(status.hasWork)
     }
 
     func testCancelAJobWithLiveProgress() async throws {

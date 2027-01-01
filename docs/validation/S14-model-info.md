@@ -158,7 +158,7 @@ or moves directly below it. The redundant section heading is gone.
 
 After the UI build, run one command at a time from the repository root.
 Each uses a fresh mock profile. Append `dark` for dark appearance. The
-optional third argument `small` now sizes the Models window too.
+optional third argument `small` sets the main window to its minimum size. S19 opens the model page in the toolbar panel.
 
 ```sh
 sh tools/review-models.sh models-info

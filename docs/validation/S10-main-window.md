@@ -152,9 +152,9 @@ audit addressed these issues:
 
 | Journey | Audit findings |
 | --- | --- |
-| First run and Settings | Advanced is a disclosure control. The editor must appear before querying its fields, and the sheet must close before selecting Storage. The Storage pane has a different window query because the Engine controls disappear. |
+| First run and Settings | Advanced is a disclosure control. The editor must appear before querying its fields, and the sheet must close before selecting Storage. The S10 Storage pane required a different window query because the Engine controls disappeared. |
 | Create, save and cancel | Cancel is removed when generation ends. The wait now requires its disappearance and the cancellation status. The save-panel fallback uses the Save control without depending on a window title. |
-| Keyboard generation and main-window labels | More options must finish closing before the Model click. The pop-up query excludes the menu bar, and the journey waits for the menu to close before opening Details. The Storage tab uses its control role and the screenshot uses the Storage pane’s window query. |
+| Keyboard generation and main-window labels | More options must finish closing before the Model click. The pop-up query excludes the menu bar, and the journey waits for the menu to close before opening Details. The Storage tab used its control role and the screenshot used the Storage pane’s window query. |
 | Model plan, cancel, resume and remove | The window subtitle makes its title variable. The Add from Link control identifies the window. Link and resume have separate sheets, Cancel disappears, and the removal confirmation is resolved independently of the precision's Remove button. |
 
 The follow-up passed 48 core and mock tests through direct XCTest after the

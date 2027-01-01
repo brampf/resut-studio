@@ -5,10 +5,14 @@ The 21 schemas match Resut Engine’s public `schemas/v1` at
 the schema baseline for Engine 0.4.0. That release added an optional model
 license to five response schemas. The 21 public revision-1 schemas were
 compared byte for byte with the Engine 0.5.0 release candidate on
-2026-12-29. All matched. CLI, IPC and discovery remain at revision 1.
+2026-12-29 and the Engine 0.6.0 candidate at `4438be3` on 2026-12-30.
+All matched. CLI, IPC and discovery remain at revision 1.
 
-The 21 labelled fixture files retain the examples from the earlier
+The 21 labelled fixture files are based on the earlier
 [`bb9fe9f` pin](https://github.com/brampf/resut-engine/tree/bb9fe9fb4c619c94a1dcae49567a079cc765fba7/schemas/fixtures).
+For the Engine 0.6 compatibility update, Studio refreshed `ipc-response.json`
+from `4438be3` to include the `retired-installed-precision` case, first
+published with Engine 0.5.0.
 Studio recaptured two cases from the public CLI at `6d1c2ea`, reformatted
 in the existing fixture format. `qwen-stopped-inventory` in
 `model-operation-event.json` records `model list --events jsonl` with an
@@ -59,7 +63,7 @@ cd72fb482a6a24521519c65fe597a8c4205d267a7a0815f0d0c33d2c841fcf1d  fixtures/daemo
 b285872d9a8d107a3ca07710b172591c124e85711fdc798be8f7288a3db87319  fixtures/generation-request.json
 6ec33056eef56b128f0d3b5f4c84d16bd5f76fed27825dd2388107dad45d6702  fixtures/generation-result.json
 9ffb3b83eb4b9f558f8d45fc247cc0ab56e1da39e45c170773cb47f021111215  fixtures/ipc-request.json
-6ad7c285d267337938d2eae39303ef5eb36ab36e061402ece431eb290e7c2575  fixtures/ipc-response.json
+2931e3aa8317317bfff4181050218ea88ce93dc71c7d1e0e966c081bd253b378  fixtures/ipc-response.json
 811420375e42e2d0028fd29c337f1339080f61054382147358f85f4689fd9e0a  fixtures/job-event.json
 972a1d0d2b009c530f2a48017d76eb78ea47331943fc9c99e8b000231b0d87a2  fixtures/job-snapshot.json
 567ff3bdccc0211d7623cba431765574d13971ef6c78518673ff90ebc56d73e1  fixtures/job-submission.json

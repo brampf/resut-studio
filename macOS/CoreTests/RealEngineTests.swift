@@ -24,7 +24,7 @@ final class RealEngineTests: XCTestCase {
         guard initial.state == .stopped else { return XCTFail("Expected a fresh private Engine.") }
         let version = try await client.version()
         var required: Set<ModelInformation> = [.klein, .zImage, .flux3]
-        if version.engineVersion.hasPrefix("0.5.") {
+        if ["0.5.", "0.6.", "0.7."].contains(where: version.engineVersion.hasPrefix) {
             required.formUnion([.qwen, .qwenTurbo])
         } else if version.engineVersion.hasPrefix("0.4.") {
             required.insert(.qwen)

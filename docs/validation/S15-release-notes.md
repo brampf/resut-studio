@@ -10,7 +10,7 @@ a time estimate while Studio draws an image.
 
 Build Studio with Xcode 27 on macOS 27 or later. Build Resut Engine
 separately and choose its `resut` executable in Studio. See the
-[build instructions](../../README.md#build-and-test). The release
+[build instructions](../install.md#build-and-test). The release
 includes no app binary, Engine, model weights or updater. Your saved
 settings, Engine selection and history carry over when you rebuild.
 
@@ -26,7 +26,7 @@ If the terms allow your use, open **Manage Models…** and choose
 **Copy Command**. Run it in Terminal with the Hugging Face CLI.
 The Engine reads the required files (33.13 GB) from the shared cache.
 Studio never accepts terms or downloads Qwen for you.
-See [model setup](../../README.md#manage-models).
+See [model setup](../models.md).
 
 Try detailed scene descriptions. If Qwen gets a direction or pose wrong,
 try a different seed. In **More Options**, turn off **Keep the same seed**

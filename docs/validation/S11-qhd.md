@@ -9,7 +9,7 @@
 | Release build | arm64 Release build passed with Xcode 27.3 (27C47) on macOS 27.3. |
 | UI build | The UI scheme passed `build-for-testing`. The app and UI tests compiled. |
 
-The [README command](../../README.md#build-and-test) hit the sandboxed
+The [README command](../install.md#build-and-test) hit the sandboxed
 macro loader. The [in-process macro flags](S4-source-engine.md#commands)
 allowed compilation. The normal runner then hit the
 `com.apple.testmanagerd.control` sandbox denial. The documented direct

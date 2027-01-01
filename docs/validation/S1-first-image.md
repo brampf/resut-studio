@@ -19,7 +19,7 @@ against `66a060d` through the public CLI.
   All four environment overrides appeared as enabled, editable AX text fields.
   Each accepted typed input, and Apply became enabled. The check used an empty
   isolated profile and left Apply unpressed.
-- **CPU unit and contract tier.** The [README test command](../../README.md#build-and-test)
+- **CPU unit and contract tier.** The [README test command](../install.md#build-and-test)
   ran 17 tests with zero failures and explicitly excluded `RealEngineTests`.
   All 36 file hashes matched. All 96 fixture cases matched their labels
   (54 accepted, 42 rejected), including the two new artifact-export examples.

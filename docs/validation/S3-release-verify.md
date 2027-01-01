@@ -11,7 +11,7 @@ same Studio checkout and build products.
 | Build | Debug app and test bundle compiled. Release app built successfully and contains both release schemas. The app bundle excludes the test cases and fixture PEM files. |
 | Provenance | All 81 SHA-256 entries in the Engine source record matched, including the 45 added S3 files. |
 
-Run the full suite using the [README test command](../../README.md#build-and-test).
+Run the full suite using the [README test command](../install.md#build-and-test).
 In this sandbox, Xcode's nested subprocess sandbox blocked macro loading.
 The following invocation uses Xcode's in-process macro loader. Compilation
 succeeded, then `xcodebuild test` exited 65 because its test runner could

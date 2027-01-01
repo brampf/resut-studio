@@ -530,3 +530,84 @@ e2ac3623f39a29df52c96f9725ad7bb293fe451a196b32625e2882fa51a1e17e  schemas/README
 - No new Engine inputs or research handoff. No Engine executable, Engine
   implementation, third-party target source or research corpus accessed.
   No exposure reported.
+
+## 2026-12-30 · Engine 0.6 compatibility
+
+- Role IMPLEMENTATION, branch `m/engine-0.6` from `c418b75`. Used the
+  owner’s compatibility handoff, Studio’s project instructions, README,
+  changelog, plan, design, requirements, ADRs, provenance, source, tests
+  and the Engine 0.5 support and verification records.
+- Read the public Engine documents below from `main` at
+  `4438be3b634529b1b35c98d6256def7fee765b72` and compared the retained
+  public revision-1 schemas and labelled fixtures. See the
+  [schema and fixture digests](../../tests/fixtures/engine/v1/SOURCE.md).
+- No research handoff or Engine executable. No Engine implementation,
+  third-party target source or research corpus accessed. No exposure
+  reported. See the [verification record](../../PLAN.md#engine-06-compatibility).
+
+Public Engine input SHA-256 values:
+
+```text
+64ae86bfb0565814c9becc3da3f6011013d1d3ce53fee9da8d5b86a36bdaf480  README.md
+9d5325e6ed68ae2c2ab13eeda49c34a084f3066b0a99990f5a26f1f2d4913f12  CHANGELOG.md
+3f0d21f338b000d61dc18934dd15d5b94ce06ec4fa32f379e54a4c582e1dd5f1  schemas/README.md
+e4b9124d0d259938218fb899fdfe8b6ecd18bbd048da2dc6812a59d1bb9a3327  docs/validation/P8-z-image-terminal-step.md
+```
+
+## 2026-12-31 — Engine 0.7 compatibility
+
+Implementer/tester. Inputs were the user's version and packaging contract,
+AGENTS.md, README, CHANGELOG, PLAN, UI-002, prior session and validation
+notes, Studio's Xcode project, core, mock CLI, tests, pinned fixtures and
+cache-check script. No external handoff files or research corpus accessed.
+Eight focused contract and mock CLI tests passed in direct XCTest runs.
+The sandbox blocked the app's Swift macro build. No live Engine or UI run.
+
+## 2027-01-01 — S19 Engine and models panel
+
+Implementer/tester on `m/S19-engine-panel`. Inputs were the owner’s task
+and Engine 0.7.0 measurements, AGENTS.md, README, PLAN, CHANGELOG, DESIGN,
+UI-002 and UI-014–016, the selected demo in `design/manage/` and shared
+styles and samples in `design/ui/` at `b0a2d15`, Studio sources, Xcode
+project, tests, mock CLI, review script, ADR 0009 and prior validation and
+session records. No research handoff, external target source or research
+corpus accessed. No exposure reported.
+
+Xcode compiled the app and tests with the S4 in-process macro flags.
+The test service was unavailable. Direct XCTest ran the full CPU bundle
+with 108 passes and two real-Engine skips. The UI scheme built for testing
+only. No app, UI tests or live Engine ran. The coordinator owns screenshots
+and interaction checks. The timing figures were supplied, not remeasured.
+
+### S19 coordinator follow-up, 2027-01-01
+
+Implementer/tester. Inputs were the coordinator’s 17 findings, project
+instructions, README, PLAN, DESIGN, UI-002 and UI-014–016, selected demo
+styles, S4 validation notes, prior session record, Studio and core sources,
+mock CLI, tests, project settings and installed SDK declarations. No research
+handoff, third-party target source or corpus access. No exposure reported.
+Direct XCTest covered confirmed cancellation before shutdown and rejecting
+a cancelled plan. UI verification remains with the coordinator.
+
+### S19 footer correction, 2027-01-01
+
+Implementer/tester. Inputs were the user request, project instructions,
+README, DESIGN, PLAN, prior session record, Studio and core sources, tests
+and Xcode schemes at 064b8c1. No research handoff or corpus exposure.
+
+### S19 model page Escape, 2027-01-01
+
+Implementer/tester. Inputs were the user request, project instructions,
+README, DESIGN, PLAN, prior session record, Studio and core sources,
+mock CLI, tests and scheme configuration at 9b705e8. No research handoff
+or corpus exposure.
+
+Follow-up implementation used the user’s running-app observations, DESIGN,
+EnginePanel.swift and StudioJourneys.swift. No research handoff or corpus exposure.
+
+### S19 interface test follow-up, 2027-01-01
+
+Implementer/tester at f4cdff6. Inputs were the user’s recording observations,
+project instructions, README, PLAN, DESIGN, prior session record, Studio and
+core sources, mock CLI, download plan fixture, tests and Xcode configuration.
+No research handoff or corpus exposure.

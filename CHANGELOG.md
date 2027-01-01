@@ -1,5 +1,24 @@
 # Changelog
 
+## Unreleased
+
+- The README shows what Studio looks like and how to get started. The manual
+  moved to [its own pages](docs/README.md).
+- The toolbar eye shows Engine status and download progress. Open it to
+  start or stop the Engine, choose a model, check its terms or manage files.
+  Shift-Command-M opens the same panel.
+- Each model shows its latest preview. With Engine 0.7 or later, you can
+  compare measured image times. Qwen’s terms stay beside the prompt.
+- Settings now fits on one page with the Engine, folders, history and
+  advanced options.
+
+- Supports the native Swift Engine 0.7.x. Studio checks for its four resource
+  bundles and names any missing bundle when you choose the Engine.
+
+- Accepts Engine 0.6.x with CLI and discovery revision 1. Z-Image Turbo’s
+  default schedule still has nine steps, with progress and timing reported
+  for eight drawing evaluations by Engine 0.6.
+
 ## 0.5.0 (2026-12-29)
 
 [Release notes](docs/validation/0.5.0-release-notes.md) · Source only.
@@ -49,8 +68,7 @@ and macOS 27 or later. There are no binaries or updater.
 - **Create smaller version…** is in the model’s More menu. Storage settings
   still show the location and total size of the shared cache.
 - Verified FLUX.2 klein, Z-Image Turbo and FLUX 3 Image Klein snapshots in
-  the shared Hugging Face cache are ready to use directly. The Models window
-  no longer asks you to import or convert them. Earlier Engine builds need
+  the shared Hugging Face cache are ready to use directly. Studio no longer asks you to import or convert them. Earlier Engine builds need
   direct cache support for the new model controls.
 - Models checks again when Studio becomes active. Loading and unloading
   leave models ready. Studio keeps the selected model and version through
