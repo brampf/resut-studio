@@ -120,9 +120,10 @@ struct PromptBar: View {
     private var notice: some View {
         let validation = studio.validationMessage
         let issue = validation ?? studio.error ?? studio.historyRestoreNotice ?? studio.historyError
-        if let issue {
+        let note = issue == nil ? studio.imageSelection.promptNotice : nil
+        if let issue = issue ?? note {
             HStack(spacing: 9) {
-                Image(systemName: "exclamationmark.triangle").foregroundStyle(.secondary)
+                Image(systemName: note == nil ? "exclamationmark.triangle" : "info.circle").foregroundStyle(.secondary)
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 3) {
                     Text(issue).font(.callout.weight(.medium))
@@ -133,7 +134,12 @@ struct PromptBar: View {
                 }
                 .help(validation ?? studio.issueDetail ?? issue)
                 Spacer(minLength: 0)
-                if validation == nil, let retry = studio.retryAction {
+                if let note {
+                    Button("Dismiss", systemImage: "xmark") { studio.dismissPromptNotice() }
+                        .labelStyle(.iconOnly)
+                        .buttonStyle(.plain)
+                        .onAppear { AccessibilityNotification.Announcement(note).post() }
+                } else if validation == nil, let retry = studio.retryAction {
                     Button("Try Again") { Task { await retry() } }.disabled(studio.busy)
                 } else if validation == nil, case .engineSettings = studio.issueAction {
                     Button("Engine Settings…") { studio.panelOpen = true }

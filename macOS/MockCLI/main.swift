@@ -61,7 +61,7 @@ private struct MockCLI {
         self.root = root
         scenario = try String(contentsOf: root.appending(path: "scenario"), encoding: .utf8)
             .trimmingCharacters(in: .whitespacesAndNewlines)
-        png = (["review-result", "flux3-result", "qwen-ready", "qwen-turbo-ready"].contains(scenario) ? try? Data(contentsOf: root.appending(path: "review.png")) : nil)
+        png = (["review-result", "long-prompt", "flux3-result", "qwen-ready", "qwen-turbo-ready"].contains(scenario) ? try? Data(contentsOf: root.appending(path: "review.png")) : nil)
             ?? Data(base64Encoded: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGPwmG4PAAJJAR+AOmYmAAAAAElFTkSuQmCC")!
     }
 
@@ -776,7 +776,7 @@ private struct MockCLI {
         default: break
         }
         switch scenario {
-        case "size-qhd", "size-qhd-portrait", "size-qhd-klein", "size-over-cap", "size-memory":
+        case "size-qhd", "size-qhd-portrait", "size-qhd-klein", "size-over-cap", "size-memory", "long-prompt":
             let bounded = try fixture("capabilities", "bounded-area")
             var klein = try require((bounded["models"] as? [Object])?.first)
             klein["model"] = target
@@ -869,6 +869,9 @@ private struct MockCLI {
             effective["precision"] = [["component": "transformer", "weights": parameters["precision"] ?? "bf16",
                                        "arithmetic": request["model"] as? String == flux ? "f32" : "bf16", "accumulator": "f32"]]
             outcome["outputs"] = [artifact]
+            if scenario == "long-prompt" {
+                outcome["warnings"] = ["prompt_truncated: This model reads only the first 512 tokens of a description. The rest was ignored."]
+            }
             if scenario == "metrics" || scenario == "long" {
                 let method: Object = ["aggregation": "instant", "clock": "none"]
                 outcome["measurements"] = [

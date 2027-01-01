@@ -39,6 +39,9 @@ steps, guidance and seed options for each model revision. Switching models
 preserves your prompt. More Options shows the count for models with fixed
 steps.
 
+FLUX.2 klein and Z-Image read roughly the first 350 to 400 English words of a description
+and ignore the rest. With Engine 0.7.1 or later, Studio shows a note when that happens.
+
 ## Qwen
 
 Qwen Turbo uses 8 fixed steps and base uses 40. Both omit guidance. Each side

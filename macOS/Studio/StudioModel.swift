@@ -49,7 +49,10 @@ final class StudioModel {
     var displayedPrecision: String? { selectedHistory?.precision ?? imagePrecision }
     var showingCreation: Bool { generating && imageSelection.historyID == nil }
     var canExport: Bool { output != nil && !showingCreation }
-    var canCancel: Bool { generating && !cancelling && jobState?.isTerminal != true }
+    var creationStatus: CreationStatus {
+        CreationStatus(generating: generating, jobID: jobID, state: jobState, cancelling: cancelling)
+    }
+    var canCancel: Bool { creationStatus.canCancel }
     private var imagePrecision: String?
     private(set) var displayedDuration: Duration?
     var reviewWindowSize: CGSize? {
@@ -118,7 +121,8 @@ final class StudioModel {
             "size-memory": ("2016", "2016")
         ]
         guard let scene = reviewScene, !needsEngine,
-              sizeScenes[scene] != nil || scene.hasPrefix("qwen-") || scene.hasPrefix("flux3-") || ["result", "generating", "error", "models-downloading"].contains(scene) else { return }
+              sizeScenes[scene] != nil || scene.hasPrefix("qwen-") || scene.hasPrefix("flux3-") ||
+              ["result", "long-prompt", "generating", "error", "models-downloading"].contains(scene) else { return }
         let deadline = ContinuousClock.now.advanced(by: .seconds(5))
         while client == nil || connecting {
             guard !Task.isCancelled, ContinuousClock.now < deadline else { return }
@@ -136,6 +140,9 @@ final class StudioModel {
         await models.waitForInventory()
         guard selectedModel != nil else { return }
         prompt = "A red fox sitting in fresh snow at sunrise, soft light"
+        if scene == "long-prompt" {
+            prompt += ", frost on the tips of its whiskers, a trail of paw prints winding through the clearing, tall pines in the distance and a pale pink sky reflected in the snow."
+        }
         if scene.hasPrefix("qwen-") {
             let repository = scene.hasPrefix("qwen-turbo-") ? CatalogModel.qwenTurbo : CatalogModel.qwen
             guard let qwen = availableModels.first(where: { $0.model == repository && $0.canGenerate }) else { return }
@@ -551,7 +558,7 @@ final class StudioModel {
         stopping = true
         defer { stopping = false }
         await lifecycle(retry: { [weak self] in await self?.requestStop() }) {
-            if let jobID, !cancelling, canCancel { daemon = try await client.stop(cancelling: jobID) }
+            if let jobID = creationStatus.jobToCancelOnStop { daemon = try await client.stop(cancelling: jobID) }
             else { daemon = try await client.stop() }
         }
     }
@@ -735,7 +742,8 @@ final class StudioModel {
         updateHistory { try $0.record(entry) }
         guard imageSelection.showsNewImage(createdAt: revision) else { return }
         if full == nil && output != nil { return }
-        if history.contains(where: { $0.id == entry.id }) { imageSelection.select(entry.id) }
+        let historyID = history.first { $0.id == entry.id }?.id
+        imageSelection.select(historyID, warnings: bitmap == nil ? [] : result.outcome.warnings ?? [])
         self.result = result
         self.measurements = result.outcome.measurements
         self.reproduction = reproduction
@@ -744,6 +752,10 @@ final class StudioModel {
         self.displayedDuration = duration
         self.output = full
         self.image = bitmap
+    }
+
+    func dismissPromptNotice() {
+        imageSelection.dismissPromptNotice()
     }
 
     func newImage() {

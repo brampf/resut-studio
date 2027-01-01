@@ -30,15 +30,39 @@ public final class GenerationLaunch: Sendable {
     }
 }
 
+public struct CreationStatus {
+    public let canCancel: Bool
+    public let jobToCancelOnStop: String?
+
+    public init(generating: Bool, jobID: String?, state: JobState?, cancelling: Bool) {
+        canCancel = generating && !cancelling && state?.isTerminal != true
+        jobToCancelOnStop = canCancel ? jobID : nil
+    }
+
+    public var stopMessage: String {
+        jobToCancelOnStop == nil
+            ? "Running and queued jobs finish first. Then the Engine stops."
+            : "This cancels the image you are creating. Other jobs finish first."
+    }
+}
+
 public struct ImageSelection {
     public private(set) var historyID: UUID?
     public private(set) var revision = 0
+    public private(set) var promptNotice: String?
 
     public init() {}
 
-    public mutating func select(_ id: UUID?) {
+    public mutating func select(_ id: UUID?, warnings: [String] = []) {
         historyID = id
         revision += 1
+        promptNotice = warnings.contains { $0 == "prompt_truncated" || $0.hasPrefix("prompt_truncated:") }
+            ? "This model read only the beginning of your description. Shorten it, or put the most important things first."
+            : nil
+    }
+
+    public mutating func dismissPromptNotice() {
+        promptNotice = nil
     }
 
     public func showsNewImage(createdAt revision: Int) -> Bool {

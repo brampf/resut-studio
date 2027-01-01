@@ -15,7 +15,7 @@ case "$scene" in
   models-repair-plan|models-unreadable|models-checking|models-verifying|\
   models-owned|models-mixed|models-packed|models-leftovers|models-plan|models-downloading|\
   models-resume|models-legacy|models-legacy-main|models-loading|models-unloading|models-trash|models-remove|disappearing|flux3-picker|\
-  full-model-picker|history-reduced|panel|panel-off|panel-detail|settings|panel-attention) ;;
+  full-model-picker|history-reduced|long-prompt|panel|panel-off|panel-detail|settings|panel-attention) ;;
   *) echo "Unknown review scene" >&2; exit 2 ;;
 esac
 case "$appearance" in light|dark) ;; *) exit 2 ;; esac
@@ -59,6 +59,9 @@ JSON
   qwen-history) printf '%s\n' qwen-turbo-ready > "$profile/data/scenario" ;;
   *) printf '%s\n' "$scene" > "$profile/data/scenario" ;;
 esac
+if [ "$scene" = long-prompt ]; then
+  sips -s format png design/ui/samples/fox-2.jpg --out "$profile/data/review.png" >/dev/null
+fi
 if [ "$scene" = history-reduced ]; then
   cat > "$profile/prompt-history.json" <<'JSON'
 {

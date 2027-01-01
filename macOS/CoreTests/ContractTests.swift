@@ -824,6 +824,51 @@ final class ContractTests: XCTestCase {
         XCTAssertFalse(try String(contentsOf: url, encoding: .utf8).contains(preview.base64EncodedString()))
     }
 
+    func testStopMessageTracksTheJobThatWouldBeCancelled() {
+        let cancels = "This cancels the image you are creating. Other jobs finish first."
+        let drains = "Running and queued jobs finish first. Then the Engine stops."
+        for state in [JobState.queued, .running] {
+            let active = CreationStatus(generating: true, jobID: "own", state: state, cancelling: false)
+            XCTAssertEqual(active.stopMessage, cancels)
+            XCTAssertEqual(active.jobToCancelOnStop, "own")
+        }
+        for status in [
+            CreationStatus(generating: false, jobID: nil, state: nil, cancelling: false),
+            CreationStatus(generating: true, jobID: nil, state: nil, cancelling: false),
+            CreationStatus(generating: true, jobID: "own", state: .running, cancelling: true),
+            CreationStatus(generating: true, jobID: "own", state: .cancelling, cancelling: true),
+            CreationStatus(generating: true, jobID: "own", state: .succeeded, cancelling: false)
+        ] {
+            XCTAssertEqual(status.stopMessage, drains)
+            XCTAssertNil(status.jobToCancelOnStop)
+        }
+    }
+
+    func testPromptNoticeBelongsOnlyToTheFreshImage() {
+        var selection = ImageSelection()
+        let image = UUID()
+        let warnings = ["unknown", "prompt_truncated: This model reads only the first 512 tokens of a description. The rest was ignored."]
+        selection.select(image, warnings: ["prompt_truncated"])
+        XCTAssertNotNil(selection.promptNotice)
+        selection.select(image, warnings: ["prompt_truncated_later: The rest was ignored."])
+        XCTAssertNil(selection.promptNotice)
+        selection.select(image, warnings: warnings)
+        XCTAssertNotNil(selection.promptNotice)
+        selection.dismissPromptNotice()
+        XCTAssertNil(selection.promptNotice)
+        XCTAssertEqual(selection.historyID, image)
+
+        selection.select(image, warnings: warnings)
+        selection.select(UUID())
+        XCTAssertNil(selection.promptNotice)
+        selection.select(image)
+        XCTAssertNil(selection.promptNotice)
+        selection.select(nil, warnings: warnings)
+        XCTAssertNotNil(selection.promptNotice)
+        selection.select(nil) // New Image or the next creation
+        XCTAssertNil(selection.promptNotice)
+    }
+
     func testSelectingHistoryDuringCreationKeepsTheNewImageInHistoryOnly() {
         var selection = ImageSelection()
         selection.select(nil)

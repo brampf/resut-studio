@@ -1528,6 +1528,26 @@ final class MockCLITests: XCTestCase {
         XCTAssertTrue(leftoverRequests.isEmpty)
     }
 
+    func testTruncatedPromptStillExportsAndShowsANotice() async throws {
+        let harness = try Harness("long-prompt")
+        defer { harness.remove() }
+        _ = try await harness.client.start()
+        let models = try await harness.client.discover().models
+        let request = try GenerationRequest(model: XCTUnwrap(models.first), prompt: "A fox in the snow",
+                                            width: 768, height: 512, seed: "000000000000002a")
+        let result = try await harness.client.generate(request) { _ in }
+        XCTAssertEqual(result.outcome.state, .succeeded)
+        XCTAssertNil(result.outcome.reportableError)
+        let image = try await harness.client.exportPNG(result)
+        XCTAssertFalse(try image.verifiedBytes().isEmpty)
+        var selection = ImageSelection()
+        let warnings = try XCTUnwrap(result.outcome.warnings)
+        XCTAssertEqual(warnings, ["prompt_truncated: This model reads only the first 512 tokens of a description. The rest was ignored."])
+        selection.select(UUID(), warnings: warnings)
+        XCTAssertEqual(selection.promptNotice,
+                       "This model read only the beginning of your description. Shorten it, or put the most important things first.")
+    }
+
     func testConfirmedStopCancelsStudioGeneration() async throws {
         let harness = try Harness("cancel")
         defer { harness.remove() }

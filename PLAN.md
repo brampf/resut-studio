@@ -16,7 +16,6 @@ The release is [`v0.7.0`](https://github.com/brampf/resut-studio/releases/tag/v0
 2. **Editing, reference images and LoRA (S7)** wait for an Engine that offers them.
 3. **Memory preview:** Studio shows the Engine's estimate for square images. The Engine decides
    when the job is submitted. An exact preview needs an Engine addition.
-4. **Stop confirmation:** the dialog says running and queued jobs will finish, but Studio cancels its own active job before stopping.
 
 ## Milestones
 

@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- The question before stopping the Engine now says that your own image will be cancelled.
+- A note appears when a description was too long and the model read only its beginning. This needs Engine 0.7.1.
+
 ## 0.7.0 (January 2027)
 
 [Release notes](docs/validation/0.7.0-release-notes.md) · Source only.

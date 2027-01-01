@@ -55,7 +55,7 @@ struct StudioWindow: View {
         .confirmationDialog("Stop the Engine?", isPresented: $studio.confirmStop, titleVisibility: .visible) {
             Button("Stop Engine", role: .destructive) { Task { await studio.stop() } }
         } message: {
-            Text("The Engine will finish running and queued jobs before it stops.")
+            Text(studio.creationStatus.stopMessage)
         }
         .task {
             await studio.connect()
